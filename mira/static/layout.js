@@ -42,17 +42,30 @@ const _labelPoint = (pts, bb) => {
   return best;
 };
 window.PresenceLabelPoint = _labelPoint;
+/* A home on several floors (layout.floors): which floor each room and radio is on. */
+window.PlanFloors = function (lay) {
+  const list = Array.isArray(lay && lay.floors) && lay.floors.length >= 2 ? lay.floors : [];
+  const rf = (lay && lay.room_floors) || {}, af = (lay && lay.ap_floors) || {};
+  return { list, room: (name) => (list.length ? +rf[name] || 0 : 0), ap: (k) => (list.length ? +af[k] || 0 : 0) };
+};
 window.PresenceLayout = function (data, W, H) {
   const s = data.state, lay = data.layout || {};
-
-  const zones = Object.keys(s.zones);
-  const anchors = Object.entries(s.anchors);
+  // the floor shown: data.floor (the editor), else the one picked in the live view
+  const FL = window.PlanFloors(lay);
+  const cur = FL.list.length ? Math.min(FL.list.length - 1, Math.max(0, +(data.floor ?? window.MIRA_FLOOR ?? 0) || 0)) : 0;
+  const zoneFloor = {};                                       // zones that have a room on the plan: its floor
+  for (const name of Object.keys(lay.rooms || {})) zoneFloor[name] = FL.room(name);
+  // a room on this floor; rooms not drawn yet show on the first floor
+  const here = (z) => (z in zoneFloor ? zoneFloor[z] === cur : cur === 0);
+  const zones = Object.keys(s.zones).filter(here);
+  const anchors = Object.entries(s.anchors).filter(([, a]) => here(a.zone));
   const rooms = {}, extra = {};
-  const image = lay.image_url || null;
+  const image = (FL.list.length ? (FL.list[cur] || {}).image_url : lay.image_url) || null;
   let pw, ph;
   if (image || (lay.rooms && Object.keys(lay.rooms).length)) { // user floor plan
     [pw, ph] = lay.size || PLAN_SIZE;
     for (const [name, r] of Object.entries(lay.rooms || {})) {
+      if (FL.room(name) !== cur) continue;                     // on another floor
       const rr = { x: r[0], y: r[1], w: r[2], h: r[3] };
       if (Array.isArray(r[4]) && r[4].length >= 3) {
         rr.pts = r[4].map(([u, v]) => ({ x: r[0] + u * r[2], y: r[1] + v * r[3] }));
@@ -95,8 +108,10 @@ window.PresenceLayout = function (data, W, H) {
   const known = s.radios || {};
   const used = new Set(anchors.map(([, a]) => a.ap).filter((m) => m && known[m]));
   const radios = {}, link = {};
-  // radios that devices use; all of them while no device is set up yet (or when there are few)
-  const keys = Object.keys(known).filter((m) => used.has(m) || !used.size || Object.keys(known).length <= 4);
+  // radios that devices use; all of them while no device is set up yet (or when there are few).
+  // Several floors: the radios on this floor, and those this floor's devices use.
+  const keys = Object.keys(known).filter((m) => used.has(m) || (FL.list.length ? FL.ap(m) === cur && (!used.size || !Object.entries(s.anchors).some(([, a]) => a.ap === m))
+    : (!used.size || Object.keys(known).length <= 4)));
   if (keys.length <= 1) {                                       // single radio: one router in the middle
     const k = keys[0] || "udr", info = known[k] || {};
     radios[k] = { ...((lay.aps && lay.aps[k]) ? { x: lay.aps[k][0], y: lay.aps[k][1] } : udr), name: info.name || "Router", kind: info.kind || "gateway" };
@@ -183,7 +198,8 @@ window.PresenceLayout = function (data, W, H) {
       people.push({ key: `${name}#${i}`, zone: n.zone, sensor: name, x: p.x, y: p.y });
     });
   }
-  return { rooms, extra, udr, radios, link, anchors: pos, csi, pw, ph, image, imgSize, model, upm, people, fans };
+  return { rooms, extra, udr, radios, link, anchors: pos, csi, pw, ph, image, imgSize, model, upm, people, fans,
+    floor: { i: cur, list: FL.list } };
 };
 
 /* Plan units per metre: from `meters_wide` if set, else from the 3D model's size

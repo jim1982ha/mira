@@ -65,7 +65,7 @@ function disposeTree(o) {
 function placeModel(L, cx, cz) {
   const m = L.model;
   if (!m) {
-    model.holder.visible = false;
+    model.holder.visible = false; renderer.clippingPlanes = [];
     if (model.root) { model.holder.remove(model.root); disposeTree(model.root); model.root = null; model.url = null; }
     return 0;
   }
@@ -79,9 +79,13 @@ function placeModel(L, cx, cz) {
     }).catch((e) => console.warn("3D model failed to load", e));
   }
   const [minX, minZ, W, minY] = m.frame, k = (m.planW / W) * S;
+  // several floors: the floor shown sits where the plan is (y 0) and the floors above it are cut away
+  const fl = L.floor.list, f = fl[L.floor.i], up = fl[L.floor.i + 1], down = fl[L.floor.i - 1];
+  const base = f ? f.y : minY, storey = f ? (up ? up.y - base : base - down.y) : 0;   // the top floor: as tall as the one below
   model.holder.scale.setScalar(k);
-  model.holder.position.set(-minX * k - cx * S, -minY * k, -minZ * k - cz * S);
+  model.holder.position.set(-minX * k - cx * S, -base * k, -minZ * k - cz * S);
   model.holder.visible = true;
+  renderer.clippingPlanes = f ? [new THREE.Plane(new THREE.Vector3(0, -1, 0), storey * k * 0.92)] : [];   // ceiling and roof cut away
   return { k, perMeter: W > 200 ? 100 : 1 };
 }
 const N = 90; // particles per beam
@@ -468,7 +472,7 @@ function resize() {
 
 window.live3dUpdate = (d) => {
   data = d;
-  const k = Object.keys(d.state.zones || {}).join("|") + "#" + Object.keys(d.state.anchors || {}).join("|") + "#" + Object.keys(d.state.csi || {}).join("|") + "#" + JSON.stringify(d.layout || {});
+  const k = Object.keys(d.state.zones || {}).join("|") + "#" + Object.keys(d.state.anchors || {}).join("|") + "#" + Object.keys(d.state.csi || {}).join("|") + "#" + JSON.stringify(d.layout || {}) + "#" + (window.MIRA_FLOOR || 0);
   if (k !== key || !world) { key = k; resize(); build(); }
 };
 window.live3dRetheme = () => { if (data) build(); };

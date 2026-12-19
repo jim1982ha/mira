@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.7
+
+- Homes on several floors. A 3D model with floors gets one tab per floor in
+  the floor plan editor, each with its own top view, rooms and devices; a room
+  name used on two floors (a staircase) gets the floor's name. Drag an access
+  point on a floor to put it there. Plans from pictures: **Add floor**.
+- The live view has a floor picker next to 2D / 3D (opening a room shows its
+  floor); the 3D view cuts away the ceiling and the floors above the one shown.
+
 ## 0.1.6
 
 - Confirmations (discard changes, replace everything from a backup) use MIRA's

@@ -446,7 +446,7 @@
 
   window.liveUpdate = (d) => {
     data = d;
-    const key = Object.keys(d.state.zones || {}).join("|") + "#" + Object.keys(d.state.anchors || {}).join("|") + "#" + Object.keys(d.state.csi || {}).join("|") + "#" + JSON.stringify(d.layout || {});
+    const key = Object.keys(d.state.zones || {}).join("|") + "#" + Object.keys(d.state.anchors || {}).join("|") + "#" + Object.keys(d.state.csi || {}).join("|") + "#" + JSON.stringify(d.layout || {}) + "#" + (window.MIRA_FLOOR || 0);
     if (!plan || key !== lastKey) { lastKey = key; resize(); }
   };
   /* Which live room is under a screen point (for opening it on tap / click). */

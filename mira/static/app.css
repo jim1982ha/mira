@@ -422,3 +422,7 @@ dialog.ask .row { margin-top: 16px; }
 .btn.danger-fill { background: var(--hot); border-color: var(--hot); color: #fff; }
 .suggest .sg-item.off { opacity: .45; pointer-events: none; }
 select.open { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+/* floors: the editor's floor tabs and the live view's floor picker */
+.pe-floors { flex-wrap: wrap; }
+.pe-floorname { font: inherit; font-size: 13px; width: 110px; padding: 4px 8px; border-radius: 8px; border: 1px solid var(--accent); background: var(--bg); color: var(--fg); }

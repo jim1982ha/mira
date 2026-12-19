@@ -131,3 +131,19 @@ def test_routes(tmp_path):
     r = handle(d, Request("POST", "/api/import", {"apply": "1"}, "application/zip", handle(d, Request("GET", "/api/export", {})).body))
     folder, path, st = d.shared.take_install()
     assert r.code == 200 and path == cfg and st == state and os.path.isfile(os.path.join(folder, "config.yaml"))
+
+
+
+def test_a_backup_carries_every_floors_picture(tmp_path):
+    cfg, state, h = _home(tmp_path)
+    lay = json.loads(open(os.path.join(state, "layout.json")).read())
+    room = next(iter(lay["rooms"]))
+    lay.update(floors=[{"name": "Ground", "y": 0}, {"name": "Up", "y": 3}], room_floors={room: 1})
+    open(os.path.join(state, "layout.json"), "w").write(json.dumps(lay))
+    open(os.path.join(state, "floorplan-1.png"), "wb").write(PNG)
+    data = backup.export(cfg, state, h, now=0)
+    assert "floorplan-1.png" in zipfile.ZipFile(io.BytesIO(data)).namelist()
+    summary, files = backup.check(data)
+    assert summary["floors"] == 2 and "floorplan-1.png" in files
+    with pytest.raises(ValueError, match="two pictures for the same floor"):
+        backup.check(_rezip(data, extra={"floorplan-1.webp": b"RIFF1234WEBPxxxx"}))

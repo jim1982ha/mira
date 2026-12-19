@@ -107,3 +107,28 @@ def test_version_matches_the_addon():
     from mira import __version__
     with open(os.path.join(os.path.dirname(__file__), "..", "addon", "config.yaml")) as f:
         assert yaml.safe_load(f)["version"] == __version__        # bump both together
+
+
+def test_floors_rooms_and_pictures(tmp_path):
+    from mira import web
+    png = b"\x89PNG\r\n\x1a\n" + b"0" * 10
+    raw = {"image": "user", "size": [100, 60], "rooms": {"Living": [0, 0, 50, 30], "Gym": [0, 0, 40, 30]},
+           "floors": [{"name": "Ground", "y": 0}, {"name": "Up", "y": 3}],
+           "room_floors": {"Gym": 1, "Living": 0, "Nowhere": 1}, "ap_floors": {"aa:bb": 1, "udr": 0}}
+    v = validate(raw)                                                 # a room no longer on the plan is dropped
+    assert "Nowhere" not in v["room_floors"]
+    assert v["floors"] == [{"name": "Ground", "y": 0}, {"name": "Up", "y": 3}]
+    assert v["room_floors"] == {"Gym": 1} and v["ap_floors"] == {"aa:bb": 1}   # floor 0 is the default
+    with pytest.raises(ValueError):
+        validate({**raw, "room_floors": {"Gym": 2}})                  # no such floor
+    assert "floors" not in validate({**raw, "floors": [{"name": "Only", "y": 0}], "room_floors": {}, "ap_floors": {}})
+    s = LayoutStore(str(tmp_path))
+    s.save_image(png); s.save_image(png, 1)
+    cur = s.save(raw)
+    assert cur["floors"][1]["image_url"].startswith("api/floorplan?floor=1&")
+    assert os.path.isfile(tmp_path / "floorplan-1.png")
+    s.save({**raw, "floors": [], "room_floors": {}, "ap_floors": {}})   # back to one floor: the upper picture goes
+    assert not os.path.isfile(tmp_path / "floorplan-1.png") and os.path.isfile(tmp_path / "floorplan.png")
+    assert web._floor({"floor": "1"}) == 1 and web._floor({}) == 0 and web._floor({"floor": "x"}) == -1
+    with pytest.raises(ValueError):
+        s.save_image(png, -1)

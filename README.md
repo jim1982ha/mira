@@ -230,6 +230,13 @@ Settings → **Floor plan**:
   `config.yaml` (Living Room, Office...) shows live presence. Any other name
   (Kitchen, Bathroom...) is just a label. Room names offer your zones as
   suggestions, and the side panel lists zones that aren't on the plan yet.
+- **Several floors**: a 3D model with floors gets one tab per floor, each with
+  its own top view and rooms (floors come from the model's `vk_level` tags or,
+  for other models, from its large flat surfaces). With pictures, **Add floor**
+  adds a floor: import its picture and draw its rooms. Drag an access point on
+  a floor to put it there; double-click a floor's name to rename it. The live
+  view then has a floor picker next to 2D / 3D, and the 3D view cuts away
+  everything above the floor shown.
 - **Place devices**: drag the router, access points and devices to where they
   really are. Devices you don't move are placed automatically.
   **Auto-place devices** unpins them all.

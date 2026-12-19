@@ -236,6 +236,7 @@ function renderRooms(d) {
 
 function openRoom(z) {
   selRoom = z;
+  if (last && last.layout && last.layout.rooms && z in last.layout.rooms) setFloor(window.PlanFloors(last.layout).room(z));   // show the floor it is on
   if (window.liveSelect) window.liveSelect(z);
   if (window.live3dSelect) window.live3dSelect(z);
   showPanel("rooms");
@@ -499,6 +500,7 @@ window.MIRA.frozen = () => replay != null && !playing;
 function wavesMode() { return !wavesOn ? "off" : replay != null ? "dim" : "on"; }
 function emit(d) {
   window.__lastPresence = d;
+  paintFloors(d);
   const m = wavesMode();
   if (window.liveWaves) window.liveWaves(m);
   if (window.live3dWaves) window.live3dWaves(m);
@@ -507,7 +509,7 @@ function emit(d) {
 }
 function setView(v) {
   view = v; store.set("view", v);
-  document.querySelectorAll(".stage .seg button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.view === v)));
+  document.querySelectorAll(".stage .seg [data-view]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.view === v)));
   $("live").hidden = v !== "2d"; $("live3d").hidden = v !== "3d";
   if (v === "3d" && !window.live3dUpdate && !threeLoading) {
     threeLoading = true;
@@ -516,7 +518,27 @@ function setView(v) {
   }
   if (last) emit(shown());
 }
-document.querySelectorAll(".stage .seg button").forEach((b) => (b.onclick = () => setView(b.dataset.view)));
+document.querySelectorAll(".stage .seg [data-view]").forEach((b) => (b.onclick = () => setView(b.dataset.view)));
+/* Floor picker: a home on several floors shows one floor at a time (layout.floors) */
+window.MIRA_FLOOR = +store.get("floor", 0) || 0;
+let floorsKey = "";
+function setFloor(i) {
+  if (i === window.MIRA_FLOOR) return;
+  window.MIRA_FLOOR = i; store.set("floor", i); paintFloors(last);
+  if (last) emit(shown());
+}
+function paintFloors(d) {
+  const list = window.PlanFloors((d && d.layout) || {}).list, seg = $("floorSeg");
+  if (window.MIRA_FLOOR >= list.length) window.MIRA_FLOOR = 0;
+  seg.hidden = list.length < 2;
+  const k = list.map((f) => f.name).join("|");
+  if (k !== floorsKey) {
+    floorsKey = k;
+    seg.innerHTML = list.map((f, i) => `<button type="button" data-floor="${i}">${esc(f.name)}</button>`).join("");
+    seg.querySelectorAll("[data-floor]").forEach((b) => (b.onclick = () => setFloor(+b.dataset.floor)));
+  }
+  seg.querySelectorAll("[data-floor]").forEach((b) => b.setAttribute("aria-pressed", String(+b.dataset.floor === window.MIRA_FLOOR)));
+}
 /* Display menu: Names and Waves switches for the floor plan */
 function paintWaves() { $("wavesChk").checked = wavesOn; }
 $("wavesChk").onchange = (e) => { wavesOn = e.target.checked; store.set("waves2", wavesOn ? "on" : "off"); if (last) emit(shown()); };

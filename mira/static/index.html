@@ -89,6 +89,7 @@ try{const t=localStorage.getItem('mira.theme');if(['auto','light','dark'].includ
           <label class="dm-row"><span><b>Waves</b><small>the Wi-Fi signal paths</small></span><input id="wavesChk" type="checkbox" class="st-switch"></label>
         </div>
       </div>
+      <div class="seg" id="floorSeg" role="group" aria-label="Floor" hidden></div>
       <div class="seg" role="group" aria-label="View">
         <button data-view="2d" aria-pressed="true">2D</button><button data-view="3d" aria-pressed="false">3D</button>
       </div>
@@ -217,7 +218,9 @@ try{const t=localStorage.getItem('mira.theme');if(['auto','light','dark'].includ
           <label class="btn small ghost" title="3D model of your home (.glb). Its rooms are imported too when it has them.">Import 3D model (.glb)<input id="peGlb" type="file" accept=".glb,model/gltf-binary" hidden></label>
           <button id="peAddRoom" class="btn small ghost">Add room</button>
           <button id="peDefault" class="btn small ghost" title="Load the sample plan that ships with MIRA (plain rooms, no picture)">Sample plan</button>
+          <button id="peAddFloor" class="btn small ghost" title="A home on several floors: each floor gets its own picture and rooms">Add floor</button>
         </div>
+        <div id="peFloors" class="seg pe-floors" role="group" aria-label="Floor" hidden></div>
         <span id="peMsg" class="pe-msg" role="status"></span>
       </div>
       <div class="pe-body">
@@ -255,6 +258,7 @@ try{const t=localStorage.getItem('mira.theme');if(['auto','light','dark'].includ
         <input id="peMeters" type="number" min="1" max="1000" step="0.1"></label>
       <div class="pe-row">
         <button id="peNoImg" class="btn small ghost">Remove picture</button>
+        <button id="peDelFloor" class="btn small ghost danger" hidden>Remove this floor</button>
         <button id="peNoModel" class="btn small ghost">Remove 3D model</button>
         <button id="peUnpin" class="btn small ghost" title="Let MIRA place the router, access points and devices automatically">Auto-place devices</button>
       </div>
