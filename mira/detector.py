@@ -45,6 +45,7 @@ class AnchorState:
     ap: str = ""                                         # radio the anchor is connected to
     histories: dict = field(default_factory=dict)        # ap -> history (baseline is per radio)
     roams: int = 0
+    roamed_at: float = 0.0                              # when it last switched radio
     fresh: deque = field(default_factory=deque)         # times of fresh readings, for the rate
     std_noise: float | None = None                      # how far std normally rises above its baseline
     mean_noise: float | None = None                     # how far the mean normally wanders
@@ -61,6 +62,16 @@ def _noise(stds: list[float], means: list[float], b_std: float, b_mean: float) -
     moment but still covers the noise a noisy anchor shows all day."""
     return (_percentile(stds, 0.75) - b_std,
             _percentile([abs(m - b_mean) for m in means], 0.75))
+
+
+def _calib_noise(stds: list[float], means: list[float], b_std: float, b_mean: float) -> tuple[float, float]:
+    """The noise of a calibration: how far the empty home's own std and mean went, nearly at their
+    peak (the 98th percentile skips one stray reading). The empty home was known empty, so its
+    swings are noise: with them as the scale, the empty home's own windows stay under the
+    threshold. (The upper quartile, right for the auto baseline that may hold people, left a
+    quarter of the empty home's swings above the noise: false positives after a calibration.)"""
+    return (_percentile(stds, 0.98) - b_std,
+            _percentile([abs(m - b_mean) for m in means], 0.98))
 
 
 def _percentile(values: list[float], q: float) -> float:
@@ -192,6 +203,7 @@ class Detector:
                 # so restart the window and switch to that radio's baseline.
                 if st.ap:
                     st.roams += 1
+                    st.roamed_at = t
                     st.samples.clear()
                 if st.history:
                     st.histories[st.ap] = st.history
@@ -223,21 +235,34 @@ class Detector:
         self._calib_zones = sorted(set(zones)) if zones else None
         self._calib_stats = {mac: [] for mac, st in self.anchors.items()
                              if self._calib_zones is None or st.anchor.zone in self._calib_zones}
+        self._clear_rooms()                       # declared empty: nothing held from before
+
+    def _clear_rooms(self):
+        for z in self._calib_zones or self.zones:
+            self.last_motion.pop(z, None)
+            self.last_direct.pop(z, None)
 
     @property
     def calibrating(self) -> bool:
         return self._calib_until is not None
 
     def _finish_calibration(self):
+        # one baseline per radio the device used during the calibration (a device that roamed
+        # was heard at a different level by each)
         for mac, stats in self._calib_stats.items():
-            if len(stats) >= 3:
-                st = self.anchors.get(mac)
-                stds, means = [s for s, _ in stats], [m for _, m in stats]
+            by_ap: dict[str, list] = {}
+            for s, m, ap in stats:
+                by_ap.setdefault(ap, []).append((s, m))
+            for ap, rows in by_ap.items():
+                if len(rows) < 3:
+                    continue
+                stds, means = [s for s, _ in rows], [m for _, m in rows]
                 b_std, b_mean = statistics.median(stds), statistics.median(means)
-                std_noise, mean_noise = _noise(stds, means, b_std, b_mean)
-                self.calibration[self._cal_key(mac, st.ap if st else "")] = {
+                std_noise, mean_noise = _calib_noise(stds, means, b_std, b_mean)
+                self.calibration[self._cal_key(mac, ap)] = {
                     "std": b_std, "mean": b_mean, "std_noise": std_noise, "mean_noise": mean_noise,
                 }
+        self._clear_rooms()                       # nothing flagged during it carries on
         self._calib_until = None
         self._save_calibration()
 
@@ -292,9 +317,12 @@ class Detector:
             st.mean = statistics.fmean(vals)
             zone = st.anchor.zone
             zone_with_data[zone] += 1
+            if st.roamed_at and t - st.roamed_at < c.window_s / 2:
+                # just switched radio: a few readings at the new one, too few to tell a jump from motion
+                continue
 
             if self.calibrating and st.anchor.mac in self._calib_stats:
-                self._calib_stats[st.anchor.mac].append((st.std, st.mean))
+                self._calib_stats[st.anchor.mac].append((st.std, st.mean, st.ap))
 
             if t - st.last_hist_t >= 10:
                 st.history.append(Window(t, st.std, st.mean))
@@ -335,9 +363,11 @@ class Detector:
         sensor_online = {z: True for z in sensors}
 
         zones = {}
+        learning = set(self._calib_zones or self.zones) if self.calibrating else set()
         for z in self.zones:
             need = max(1, min(c.min_anchors, zone_with_data[z]))
-            wifi_motion = zone_ready[z] and zone_with_data[z] > 0 and zone_hits[z] >= need
+            # a room being calibrated is empty by definition: what it shows is the noise being learned
+            wifi_motion = z not in learning and zone_ready[z] and zone_with_data[z] > 0 and zone_hits[z] >= need
             # Wi-Fi sensing supports a room already flagged (still occupied, a radar sees
             # someone, or a weak Wi-Fi signal-strength score), never starts one: its
             # link to the access point runs through more than this room.

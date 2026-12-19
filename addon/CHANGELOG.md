@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.1.10
+
+Fewer false detections in an empty home. **Run one new calibration after updating.**
+
+- A calibration now takes the empty home's own signal swings, nearly up to
+  their peaks, as normal noise. Before, a quarter of them stayed above it, and
+  the strongest could flag a room just after calibrating.
+- Nothing is flagged during a calibration, and no room stays "occupied" from
+  before it.
+- A device that switches access point during a calibration gets a baseline for
+  each one, and right after a switch it waits for enough readings before it
+  can flag a room.
+
 ## 0.1.9
 
 - Each access point and device shows only on its own floor: an access point set

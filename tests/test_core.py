@@ -212,3 +212,56 @@ def test_rate_and_flat_anchor():
     a = s["anchors"][mac]
     assert a["rate"] == 2.0 and a["age"] == 0
     assert a["flat"] is True
+
+
+def test_an_empty_home_after_calibration_shows_no_motion(tmp_path):
+    """After a 30 min calibration of an empty home, the same empty home shows no motion: the
+    calibration covers the empty home's own peaks, on each access point a device used. Nothing is
+    flagged while it calibrates. Someone walking through still shows."""
+    macs = [f"aa:00:00:00:00:{i:02x}" for i in range(1, 9)]
+    anchors = [Anchor(m, f"D{i}", f"room{i}") for i, m in enumerate(macs)]
+    det = Detector(anchors, DetectorConfig(**API_PRESET), state_dir=str(tmp_path), learn_min_s=300)
+    rng, counter = random.Random(5), [0]
+    jump = lambda: rng.choice((-6, 6)) if rng.random() < 0.04 else 0   # noqa: E731 (real signals jump now and then)
+
+    def feed(t0, seconds, noise, walk=None):
+        flagged = set()
+        for t in range(t0, t0 + seconds, 10):
+            counter[0] += 1
+            ap = "ap2" if (t // 600) % 2 else "ap1"                     # the first device roams between two radios
+            # someone walking through: big swings, and their body takes a few dB off the level
+            det.ingest(t, {m: Reading(round(-62 + (rng.gauss(-4, 6.0) if m == walk else rng.gauss(0, noise)) + jump()), counter[0],
+                                      ap=ap if m == macs[0] else "ap1") for m in macs})
+            s = det.evaluate(t)
+            flagged |= {z for z, v in s["zones"].items() if v["motion"] or v["occupied"]}
+        return flagged
+
+    feed(0, 1200, 0.3)                                   # before: a quiet evening, a short auto baseline
+    det.start_calibration(1800, now=1200)
+    during = feed(1200, 1800, 1.5)
+    after = feed(3000, 2 * 3600, 1.5)
+    assert during == set()                               # nothing flagged while it calibrates
+    assert after == set()                                # two empty hours: no false positive
+    assert {k.split("@")[1] for k in det.calibration if k.startswith(macs[0])} == {"ap1", "ap2"}
+    assert "room3" in feed(3000 + 2 * 3600, 300, 1.5, walk=macs[3])
+
+
+def test_a_steady_device_with_rare_bursts_is_calibrated_on_its_bursts(tmp_path):
+    """A device whose signal is steady but now and then jumps (the UniFi API's usual picture):
+    the empty home's bursts seen during the calibration are noise, not motion, afterwards."""
+    mac = "aa:00:00:00:00:21"
+    det = Detector([Anchor(mac, "Plug", "patio")], DetectorConfig(**API_PRESET), state_dir=str(tmp_path))
+    rng, counter = random.Random(11), [0]
+
+    def feed(t0, seconds):
+        hits = 0
+        for t in range(t0, t0 + seconds, 10):
+            counter[0] += 1
+            v = -62 + rng.gauss(0, 0.3) + (rng.choice((-4, 4)) if rng.random() < 0.02 else 0)
+            det.ingest(t, {mac: Reading(round(v), counter[0])})
+            hits += det.evaluate(t)["zones"]["patio"]["motion"]
+        return hits
+
+    det.start_calibration(1800, now=0)
+    feed(0, 1800)
+    assert feed(1800, 4 * 3600) == 0                     # four empty hours
