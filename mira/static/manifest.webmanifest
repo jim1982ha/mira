@@ -1,0 +1,28 @@
+{
+  "id": "./",
+  "name": "MIRA · Motion & Indoor Radio Analytics",
+  "short_name": "MIRA",
+  "description": "MIRA (Motion & Indoor Radio Analytics): see which rooms are active, using your UniFi Dream Router's WiFi signals",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "display_override": ["window-controls-overlay", "standalone"],
+  "orientation": "any",
+  "background_color": "#0F1115",
+  "theme_color": "#0F1115",
+  "categories": ["utilities", "lifestyle"],
+  "icons": [
+    {"src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+    {"src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
+    {"src": "icons/maskable-192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable"},
+    {"src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"},
+    {"src": "favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any"}
+  ],
+  "screenshots": [
+    {"src": "screenshots/desktop.png", "sizes": "1280x800", "type": "image/png", "form_factor": "wide", "label": "Rooms and anchors on a laptop"},
+    {"src": "screenshots/phone.png", "sizes": "780x1688", "type": "image/png", "form_factor": "narrow", "label": "Rooms on a phone"}
+  ],
+  "shortcuts": [
+    {"name": "Calibrate", "short_name": "Calibrate", "url": "./?calibrate", "icons": [{"src": "icons/icon-96.png", "sizes": "96x96"}]}
+  ]
+}

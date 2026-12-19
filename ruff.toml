@@ -1,0 +1,10 @@
+# Python style check, run by tools/check.sh (and so before every commit).
+line-length = 140
+target-version = "py311"
+
+[lint]
+select = ["E", "F", "W", "B"]
+ignore = ["B905"]                 # zip() without strict=: the zipped lists are built together
+
+[lint.per-file-ignores]
+"tests/*" = ["E702"]              # short setup lines joined with ';' read better in tests

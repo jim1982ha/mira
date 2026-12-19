@@ -1,0 +1,8 @@
+{
+  "name": "mira-smoke",
+  "private": true,
+  "type": "module",
+  "description": "Read-only browser check of the running dashboard (see smoke.mjs)",
+  "scripts": { "smoke": "node smoke.mjs" },
+  "dependencies": { "puppeteer-core": "23.11.1" }
+}

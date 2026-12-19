@@ -1,0 +1,404 @@
+"""RSSI-based device-free motion / presence detection.
+
+Idea: pick static WiFi devices ("anchors": TV, smart plug, printer...). When
+nobody is around, their signal at the UDR is very stable. A person moving
+through the space between the UDR and an anchor causes multipath swings
+(variance goes up); a person standing in the path attenuates it (mean shifts).
+We score both against a baseline learned from an empty room.
+"""
+from __future__ import annotations
+
+import json
+import os
+import statistics
+import time
+from collections import deque
+from dataclasses import dataclass, field
+from typing import NamedTuple
+
+from . import roomstate
+from .config import Anchor, DetectorConfig
+from .sources import Reading
+
+
+class Window(NamedTuple):
+    """One anchor's signal over its rolling window, sampled every 10 s for the auto baseline
+    (also the row format of baseline.json: [t, std, mean])."""
+    t: float
+    std: float
+    mean: float
+
+
+@dataclass
+class AnchorState:
+    anchor: Anchor
+    samples: deque = field(default_factory=deque)       # (t, rssi)
+    last_counter: int | None = None
+    last_seen: float = 0.0
+    history: deque = field(default_factory=deque)       # Window rows, for the auto baseline
+    last_hist_t: float = 0.0
+    score: float = 0.0
+    std: float | None = None
+    mean: float | None = None
+    base_std: float | None = None
+    base_mean: float | None = None
+    ap: str = ""                                         # radio the anchor is connected to
+    histories: dict = field(default_factory=dict)        # ap -> history (baseline is per radio)
+    roams: int = 0
+    fresh: deque = field(default_factory=deque)         # times of fresh readings, for the rate
+    std_noise: float | None = None                      # how far std normally rises above its baseline
+    mean_noise: float | None = None                     # how far the mean normally wanders
+    flat: bool = False                                  # the signal never changes: this anchor sees nothing
+
+
+RATE_WINDOW_S = 600.0
+LINK_HOLD_MAX_S = 600.0   # Wi-Fi sensing alone keeps a room occupied at most this long after another source last agreed
+
+
+def _noise(stds: list[float], means: list[float], b_std: float, b_mean: float) -> tuple[float, float]:
+    """The anchor's normal spread: the upper quartile of its std above the baseline, and of
+    its mean's distance from the baseline mean. The upper quartile ignores the odd busy
+    moment but still covers the noise a noisy anchor shows all day."""
+    return (_percentile(stds, 0.75) - b_std,
+            _percentile([abs(m - b_mean) for m in means], 0.75))
+
+
+def _percentile(values: list[float], q: float) -> float:
+    s = sorted(values)
+    if not s:
+        raise ValueError("empty")
+    k = (len(s) - 1) * q
+    lo, hi = int(k), min(int(k) + 1, len(s) - 1)
+    return s[lo] + (s[hi] - s[lo]) * (k - lo)
+
+
+def fuse_sensors(csi: dict | None, zones, threshold: float) -> dict[str, dict]:
+    """Per zone with at least one online sensor (radar / CSI): {presence, motion, score, wifi, wifi_issue}.
+    A radar's presence means someone is there, maybe still; only its moving flag or its
+    score counts as movement. Wi-Fi sensing (a CSI node, or a radar board that also runs it)
+    goes to `wifi` only, and only while healthy: the detector lets it support a room another
+    source flagged, never start one. Scores are normalised (1.0 = the node's own threshold)
+    and put on the Wi-Fi scale."""
+    out: dict[str, dict] = {}
+    for node in (csi or {}).values():
+        z = node["zone"]
+        if z not in zones or not node["online"]:
+            continue
+        f = out.setdefault(z, {"presence": False, "motion": False, "score": None, "wifi": False, "wifi_issue": ""})
+        norm = node["norm"]
+        if norm is not None:
+            f["score"] = max(f["score"] or 0.0, norm * threshold)
+        over = norm is not None and norm >= 1.0
+        if node.get("kind") == "radar":
+            f["presence"] = f["presence"] or bool(node["motion"])
+            f["motion"] = f["motion"] or bool(node.get("moving")) or over
+        if node.get("kind") != "radar" or "wifi_motion" in node:
+            sensed = bool(node.get("wifi_motion", node.get("motion"))) or (node.get("kind") != "radar" and over)
+            if node.get("wifi_issue"):
+                f["wifi_issue"] = f["wifi_issue"] or node["wifi_issue"]
+            else:
+                f["wifi"] = f["wifi"] or sensed
+    return out
+
+
+class Detector:
+    def __init__(self, anchors: list[Anchor], cfg: DetectorConfig, phones: list[Anchor] | None = None,
+                 state_dir: str | None = None, learn_min_s: float = 600.0, phone_away_s: float = 180.0,
+                 extra_zones: list[str] | None = None, now: float | None = None):
+        self.cfg = cfg
+        self.anchors = {a.mac: AnchorState(a) for a in anchors}
+        self.phones = {p.mac: p for p in (phones or [])}
+        self.phone_seen: dict[str, float] = {}
+        self.zones = sorted({a.zone for a in anchors} | set(extra_zones or []))
+        self.last_motion: dict[str, float] = {}
+        self.last_direct: dict[str, float] = {}     # last time a source other than Wi-Fi sensing flagged the room
+        self.learn_min_s = learn_min_s
+        self.phone_away_s = phone_away_s
+        self.started = None
+        self.calibration: dict[str, dict] = {}
+        self._calib_until: float | None = None
+        self._calib_from: float | None = None
+        self._calib_stats: dict[str, list[tuple[float, float]]] = {}
+        self._calib_zones: list[str] | None = None   # rooms being calibrated; None = the whole home
+        self.calib_path = os.path.join(state_dir, "calibration.json") if state_dir else None
+        self.baseline_path = os.path.join(state_dir, "baseline.json") if state_dir else None
+        self._baseline_saved = 0.0
+        self._load_calibration()
+        self._load_baseline(time.time() if now is None else now)
+
+    # ------------------------------------------------------------------ io
+    def _load_calibration(self):
+        if self.calib_path and os.path.exists(self.calib_path):
+            with open(self.calib_path, encoding="utf-8") as f:
+                self.calibration = json.load(f)
+
+    def _save_calibration(self):
+        if self.calib_path:
+            os.makedirs(os.path.dirname(self.calib_path), exist_ok=True)
+            with open(self.calib_path, "w", encoding="utf-8") as f:
+                json.dump(self.calibration, f, indent=2)
+
+    def _load_baseline(self, now: float):
+        """Restore the learned (auto) baseline so a restart doesn't mean 10 more minutes of "Learning"."""
+        if not self.baseline_path or not os.path.exists(self.baseline_path):
+            return
+        try:
+            with open(self.baseline_path, encoding="utf-8") as f:
+                data = json.load(f)
+            keep = now - self.cfg.auto_baseline_hours * 3600
+            for mac, per_ap in data.items():
+                st = self.anchors.get(mac)
+                if not st:
+                    continue
+                for ap, rows in per_ap.items():
+                    h = deque(Window(*r) for r in rows if r[0] >= keep)
+                    if ap == st.ap:
+                        st.history = h
+                    else:
+                        st.histories[ap] = h
+        except (OSError, ValueError, TypeError):
+            pass
+
+    def save_baseline(self, t: float, every_s: float = 300.0):
+        if not self.baseline_path or t - self._baseline_saved < every_s:
+            return
+        self._baseline_saved = t
+        data = {}
+        for mac, st in self.anchors.items():
+            per = {ap: list(h) for ap, h in st.histories.items() if h}
+            if st.history:
+                per[st.ap] = list(st.history)
+            if per:
+                data[mac] = per
+        tmp = self.baseline_path + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(data, f)
+        os.replace(tmp, self.baseline_path)
+
+    # -------------------------------------------------------------- ingest
+    def ingest(self, t: float, readings: dict[str, Reading]):
+        if self.started is None:
+            self.started = t
+        for mac, r in readings.items():
+            if mac in self.phones:
+                self.phone_seen[mac] = t
+            st = self.anchors.get(mac)
+            if st is None:
+                continue
+            if r.counter is not None and r.counter == st.last_counter:
+                continue  # stale repeat: the radio has not heard the device again
+            if r.ap and r.ap != st.ap:
+                # Roamed to another access point: its signal level there is unrelated,
+                # so restart the window and switch to that radio's baseline.
+                if st.ap:
+                    st.roams += 1
+                    st.samples.clear()
+                if st.history:
+                    st.histories[st.ap] = st.history
+                st.history = st.histories.pop(r.ap, None) or deque()
+                st.last_hist_t = 0.0
+                st.ap = r.ap
+            st.last_counter = r.counter
+            st.last_seen = t
+            st.samples.append((t, r.rssi))
+            st.fresh.append(t)
+        horizon = t - self.cfg.window_s
+        for st in self.anchors.values():
+            while st.samples and st.samples[0][0] < horizon:
+                st.samples.popleft()
+            while st.fresh and st.fresh[0] <= t - RATE_WINDOW_S:
+                st.fresh.popleft()
+
+    def _rate(self, st: AnchorState, t: float) -> float | None:
+        """Fresh readings per minute over the last 10 minutes (None until 1 minute has passed)."""
+        span = min(RATE_WINDOW_S, t - (t if self.started is None else self.started))
+        return None if span < 60 else len(st.fresh) * 60.0 / span
+
+    # --------------------------------------------------------- calibration
+    def start_calibration(self, duration_s: float, now: float | None = None, zones=None):
+        """Learn the empty-room baseline. `zones`: only the devices in these rooms relearn,
+        the others keep theirs (so someone can stay in another room); None = every device."""
+        now = time.time() if now is None else now
+        self._calib_from, self._calib_until = now, now + duration_s
+        self._calib_zones = sorted(set(zones)) if zones else None
+        self._calib_stats = {mac: [] for mac, st in self.anchors.items()
+                             if self._calib_zones is None or st.anchor.zone in self._calib_zones}
+
+    @property
+    def calibrating(self) -> bool:
+        return self._calib_until is not None
+
+    def _finish_calibration(self):
+        for mac, stats in self._calib_stats.items():
+            if len(stats) >= 3:
+                st = self.anchors.get(mac)
+                stds, means = [s for s, _ in stats], [m for _, m in stats]
+                b_std, b_mean = statistics.median(stds), statistics.median(means)
+                std_noise, mean_noise = _noise(stds, means, b_std, b_mean)
+                self.calibration[self._cal_key(mac, st.ap if st else "")] = {
+                    "std": b_std, "mean": b_mean, "std_noise": std_noise, "mean_noise": mean_noise,
+                }
+        self._calib_until = None
+        self._save_calibration()
+
+    # ------------------------------------------------------------ evaluate
+    @staticmethod
+    def _cal_key(mac: str, ap: str) -> str:
+        return f"{mac}@{ap}" if ap else mac
+
+    def _baseline(self, st: AnchorState, t: float):
+        """(std, mean, std_noise, mean_noise) of the empty room, or Nones while learning.
+        The noise terms are None for calibrations made before they were recorded."""
+        mac = st.anchor.mac
+        cal = self.calibration.get(self._cal_key(mac, st.ap))
+        if cal is None and not any(k.startswith(mac + "@") for k in self.calibration):
+            cal = self.calibration.get(mac)       # calibrated before per-radio baselines existed
+        if cal:
+            return cal["std"], cal["mean"], cal.get("std_noise"), cal.get("mean_noise")
+        if not self.cfg.auto_baseline or not st.history:
+            return None, None, None, None
+        if t - st.history[0].t < self.learn_min_s:
+            return None, None, None, None
+        stds = [h.std for h in st.history]
+        means = [h.mean for h in st.history]
+        b_std = statistics.median(stds)
+        quiet = [h.mean for h in st.history if h.std <= max(b_std * 1.5, self.cfg.std_floor_db)]
+        b_mean = statistics.median(quiet) if quiet else statistics.median(means)
+        return (b_std, b_mean) + _noise(stds, means, b_std, b_mean)
+
+    def _is_flat(self, st: AnchorState) -> bool:
+        """An hour or more of history in which the signal never moved: nobody crosses its path
+        (often a device right next to the router), so it can never show motion."""
+        h = st.history
+        if len(h) < 2 or h[-1].t - h[0].t < 3600:
+            return False
+        means = [x.mean for x in h]
+        return max(x.std for x in h) < 0.3 and max(means) - min(means) < 1.0
+
+    def evaluate(self, t: float, csi: dict | None = None) -> dict:
+        c = self.cfg
+        zone_hits: dict[str, int] = {z: 0 for z in self.zones}
+        zone_score: dict[str, float] = {z: 0.0 for z in self.zones}
+        zone_ready: dict[str, bool] = {z: False for z in self.zones}
+        zone_with_data: dict[str, int] = {z: 0 for z in self.zones}
+
+        for st in self.anchors.values():
+            vals = [v for _, v in st.samples]
+            st.score = 0.0
+            if len(vals) < c.min_samples:
+                st.std = st.mean = None
+                continue
+            st.std = statistics.pstdev(vals)
+            st.mean = statistics.fmean(vals)
+            zone = st.anchor.zone
+            zone_with_data[zone] += 1
+
+            if self.calibrating and st.anchor.mac in self._calib_stats:
+                self._calib_stats[st.anchor.mac].append((st.std, st.mean))
+
+            if t - st.last_hist_t >= 10:
+                st.history.append(Window(t, st.std, st.mean))
+                st.last_hist_t = t
+                keep = t - c.auto_baseline_hours * 3600
+                while st.history and st.history[0].t < keep:
+                    st.history.popleft()
+
+            st.flat = self._is_flat(st)
+            b_std, b_mean, s_noise, m_noise = self._baseline(st, t)
+            st.base_std, st.base_mean = b_std, b_mean
+            st.std_noise, st.mean_noise = s_noise, m_noise
+            if b_std is None:
+                continue
+            zone_ready[zone] = True
+            # Scale by the anchor's own normal noise, so a noisy anchor's everyday swings
+            # don't read as motion; the floors keep a dead-steady anchor from over-reacting.
+            scale = max(b_std, s_noise or 0.0, c.std_floor_db)
+            var_term = max(0.0, st.std - b_std) / scale
+            mean_term = abs(st.mean - b_mean) / max(c.mean_floor_db, b_std, m_noise or 0.0)
+            st.score = var_term + c.mean_weight * max(0.0, mean_term - 1.0)
+            zone_score[zone] = max(zone_score[zone], st.score)
+            if st.score >= c.motion_threshold:
+                zone_hits[zone] += 1
+
+        if self.calibrating and t >= self._calib_until:
+            self._finish_calibration()
+
+        wifi_score = dict(zone_score)                 # before the sensors are fused in
+        sensors = fuse_sensors(csi, self.zones, c.motion_threshold)
+        for z, f in sensors.items():
+            zone_ready[z] = True
+            if f["score"] is not None:
+                zone_score[z] = max(zone_score[z], f["score"])
+        csi_motion = {z: f["motion"] for z, f in sensors.items()}
+        link_wifi = {z: f["wifi"] for z, f in sensors.items()}
+        radar_presence = {z: f["presence"] for z, f in sensors.items()}
+        sensor_online = {z: True for z in sensors}
+
+        zones = {}
+        for z in self.zones:
+            need = max(1, min(c.min_anchors, zone_with_data[z]))
+            wifi_motion = zone_ready[z] and zone_with_data[z] > 0 and zone_hits[z] >= need
+            # Wi-Fi sensing supports a room already flagged (still occupied, a radar sees
+            # someone, or a weak Wi-Fi signal-strength score), never starts one: its
+            # link to the access point runs through more than this room.
+            if wifi_motion or csi_motion.get(z, False) or radar_presence.get(z, False):
+                self.last_direct[z] = t
+            prev, direct = self.last_motion.get(z), self.last_direct.get(z)
+            held = (prev is not None and t - prev <= c.hold_s
+                    and direct is not None and t - direct <= LINK_HOLD_MAX_S)
+            flagged = held or radar_presence.get(z, False) or wifi_score[z] >= 0.5 * c.motion_threshold
+            link = link_wifi.get(z, False) and flagged
+            motion = wifi_motion or csi_motion.get(z, False) or link
+            if motion:
+                self.last_motion[z] = t
+            last = self.last_motion.get(z)
+            zones[z] = {
+                "motion": motion,
+                "occupied": (last is not None and t - last <= c.hold_s) or radar_presence.get(z, False),
+                "score": round(zone_score[z], 2),
+                "ready": zone_ready[z],
+                "last_motion": last,
+                # what each source says on its own, so the UI can show why a room is flagged
+                "wifi_score": round(wifi_score[z], 2),
+                "wifi_motion": bool(wifi_motion),
+                "sensor_online": sensor_online.get(z, False),
+                "sensor_presence": (radar_presence.get(z, False) or csi_motion.get(z, False)) if z in sensor_online else None,
+                "sensor_moving": csi_motion.get(z, False) if z in sensor_online else None,
+                "link_motion": link,                                      # Wi-Fi sensing kept it going
+                "link_alone": link_wifi.get(z, False) and not flagged,    # ... sensed, but nothing else agreed
+                "wifi_issue": sensors[z]["wifi_issue"] if z in sensors else "",
+            }
+            zones[z]["state"] = roomstate.state_of(zones[z])
+
+        phones = {}
+        for mac, p in self.phones.items():
+            seen = self.phone_seen.get(mac)
+            phones[p.name] = seen is not None and t - seen <= self.phone_away_s
+
+        return {
+            "t": t,
+            "calibrating": self.calibrating,
+            "calib_until": self._calib_until,
+            "calib_from": self._calib_from if self._calib_until is not None else None,
+            "calib_zones": self._calib_zones if self._calib_until is not None else None,
+            "calibrated": bool(self.calibration),
+            "zones": zones,
+            "phones": phones,
+            "anyone_home": any(phones.values()) or any(z["occupied"] for z in zones.values()),
+            "csi": csi or {},
+            "anchors": {
+                st.anchor.mac: {
+                    "name": st.anchor.name, "zone": st.anchor.zone, "ap": st.ap, "roams": st.roams,
+                    "n": len(st.samples),
+                    "rssi": st.samples[-1][1] if st.samples else None,
+                    "std": None if st.std is None else round(st.std, 2),
+                    "mean": None if st.mean is None else round(st.mean, 2),
+                    "base_std": None if st.base_std is None else round(st.base_std, 2),
+                    "base_mean": None if st.base_mean is None else round(st.base_mean, 2),
+                    "score": round(st.score, 2),
+                    "rate": None if (r := self._rate(st, t)) is None else round(r, 1),
+                    "age": None if not st.last_seen else round(t - st.last_seen),
+                    "flat": st.flat,
+                } for st in self.anchors.values()
+            },
+        }

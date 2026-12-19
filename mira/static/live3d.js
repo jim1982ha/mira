@@ -1,0 +1,497 @@
+/* 3D live view: the same floor plan as the 2D view, as a rotatable scene.
+ * Rooms are glass-walled tiles that glow orange on movement and green on
+ * still presence; signal beams arc from the UDR to each device as streams of
+ * light particles that swell and turn orange when disturbed; CSI nodes pulse;
+ * figures walk or stand as room-status indicators (not a detected pose), except
+ * where a positioning radar sees people: they stand or walk where it sees them.
+ */
+import * as THREE from "./vendor/three.module.min.js";
+import { OrbitControls } from "./vendor/OrbitControls.js";
+import { CSS2DRenderer, CSS2DObject } from "./vendor/CSS2DRenderer.js";
+import { loadGLB } from "./glb.js";
+
+const host = document.getElementById("live3d");
+const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const { css } = window.MIRA;
+const col = (v) => new THREE.Color(css(v) || "#888");
+
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+host.appendChild(renderer.domElement);
+const labels = new CSS2DRenderer();
+labels.domElement.className = "labels3d";
+host.appendChild(labels.domElement);
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 500);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true; controls.dampingFactor = 0.08;
+controls.maxPolarAngle = Math.PI * 0.46; controls.minDistance = 6; controls.maxDistance = 60;
+controls.autoRotate = !reduce; controls.autoRotateSpeed = 0.35;
+let idleTimer = 0;
+controls.addEventListener("start", () => { controls.autoRotate = false; clearTimeout(idleTimer); });
+controls.addEventListener("end", () => { idleTimer = setTimeout(() => (controls.autoRotate = !reduce), 15000); });
+
+scene.add(new THREE.HemisphereLight(0xffffff, 0x223344, 1.1));
+const sun = new THREE.DirectionalLight(0xffffff, 1.4); sun.position.set(8, 18, 10); scene.add(sun);
+
+// soft round sprite for particles and glows
+function dotTexture() {
+  const c = document.createElement("canvas"); c.width = c.height = 64;
+  const g = c.getContext("2d"), r = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  r.addColorStop(0, "rgba(255,255,255,1)"); r.addColorStop(0.35, "rgba(255,255,255,.55)"); r.addColorStop(1, "rgba(255,255,255,0)");
+  g.fillStyle = r; g.fillRect(0, 0, 64, 64);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+const DOT = dotTexture();
+
+let world = null, data = null, key = "", framed = false;
+const zoneAnim = {}, linkScore = {};
+const S = 0.2; // plan unit -> world unit
+
+// imported 3D model of the home (GLB), kept across rebuilds
+const model = { url: null, root: null, holder: new THREE.Group() };
+scene.add(model.holder);
+function disposeTree(o) {
+  o.traverse((c) => {
+    if (c.geometry) c.geometry.dispose();
+    if (c.material) [].concat(c.material).forEach((m) => { for (const v of Object.values(m)) if (v && v.isTexture) v.dispose(); m.dispose(); });
+  });
+}
+/* Place the model so its plan area lines up with the floor plan; returns the
+ * model-units -> world-units scale (0 when there's no model). */
+function placeModel(L, cx, cz) {
+  const m = L.model;
+  if (!m) {
+    model.holder.visible = false;
+    if (model.root) { model.holder.remove(model.root); disposeTree(model.root); model.root = null; model.url = null; }
+    return 0;
+  }
+  if (model.url !== m.url) {
+    model.url = m.url;
+    if (model.root) { model.holder.remove(model.root); disposeTree(model.root); model.root = null; }
+    const url = m.url;
+    loadGLB(url).then((root) => {
+      if (model.url !== url) { disposeTree(root); return; }
+      model.root = root; model.holder.add(root);
+    }).catch((e) => console.warn("3D model failed to load", e));
+  }
+  const [minX, minZ, W, minY] = m.frame, k = (m.planW / W) * S;
+  model.holder.scale.setScalar(k);
+  model.holder.position.set(-minX * k - cx * S, -minY * k, -minZ * k - cz * S);
+  model.holder.visible = true;
+  return { k, perMeter: W > 200 ? 100 : 1 };
+}
+const N = 90; // particles per beam
+
+function label(text, cls, sub = false) {
+  const el = document.createElement("div"); el.className = cls;
+  if (sub) { const nm = document.createElement("span"); nm.className = "nm"; nm.textContent = text; el.append(nm, document.createElement("small")); }
+  else el.textContent = text;
+  return new CSS2DObject(el);
+}
+function clear() {
+  if (!world) return;
+  world.group.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) [].concat(o.material).forEach((m) => { if (m.map && m.map !== DOT) m.map.dispose(); m.dispose(); }); });
+  world.group.traverse((o) => { if (o.isCSS2DObject) o.element.remove(); });
+  scene.remove(world.group); world = null;
+}
+
+function build() {
+  clear();
+  const r = host.getBoundingClientRect();
+  const narrow = r.width < 600;
+  const L = window.PresenceLayout(data, Math.max(r.width, 1), (narrow ? r.height : Math.min(r.height, r.width * 0.62)) || 1);
+  const g = new THREE.Group(); scene.add(g);
+  const cx = L.pw / 2, cz = L.ph / 2;
+  const P = (p, y = 0) => new THREE.Vector3((p.x - cx) * S, y, (p.y - cz) * S);
+  const theme = { card: col("--card"), line: col("--line"), spark: col("--spark"), hot: col("--score"), ok: col("--ok"), fg: col("--fg"), accent: col("--accent"), bg: col("--bg") };
+  scene.fog = new THREE.Fog(theme.bg, 30, 90);
+
+  // ground
+  const ground = new THREE.Mesh(new THREE.CircleGeometry(60, 64), new THREE.MeshStandardMaterial({ color: theme.bg, roughness: 1 }));
+  ground.rotation.x = -Math.PI / 2; ground.position.y = -0.06; g.add(ground);
+  const grid = new THREE.GridHelper(80, 80, theme.line, theme.line);
+  grid.position.y = -0.03;
+  grid.material.transparent = true; grid.material.opacity = 0.22; g.add(grid);
+  const M = placeModel(L, cx, cz);
+  if (M) grid.visible = false;
+  if (L.image && !M) {                                         // floor-plan picture on the ground
+    const tex = new THREE.TextureLoader().load(L.image);
+    tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+    const [iw, ih] = L.imgSize;
+    const pic = new THREE.Mesh(new THREE.PlaneGeometry(iw * S, ih * S), new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: 0.95 }));
+    pic.rotation.x = -Math.PI / 2; const pc = P({ x: iw / 2, y: ih / 2 }, 0.01); pic.position.copy(pc); g.add(pic);
+  }
+
+  // rooms
+  const rooms = {};
+  const WALL = M ? 0.25 : 1.1, gap = 0.12;
+  for (const [z, rm] of Object.entries(L.rooms)) {
+    const w = rm.w * S - gap, d = rm.h * S - gap, c = P({ x: rm.x + rm.w / 2, y: rm.y + rm.h / 2 });
+    const onPic = (L.image || M) && !rm.unplaced;
+    const floorMat = new THREE.MeshStandardMaterial(onPic
+      ? { color: theme.accent, emissive: new THREE.Color(0), roughness: 0.85, transparent: true, opacity: 0.12, depthWrite: false }
+      : { color: theme.card, emissive: new THREE.Color(0), roughness: 0.85 });
+    let floor;
+    if (rm.pts) {                                               // polygon room: flat shape on the floor
+      const shp = new THREE.Shape(rm.pts.map((p) => { const v = P(p); return new THREE.Vector2(v.x, -v.z); }));
+      floor = new THREE.Mesh(new THREE.ShapeGeometry(shp), floorMat);
+      floor.rotation.x = -Math.PI / 2; floor.position.y = M ? 0.06 : 0.04;
+    } else {
+      floor = new THREE.Mesh(new THREE.BoxGeometry(w, 0.08, d), floorMat);
+      floor.position.set(c.x, M ? 0.06 : 0.04, c.z);
+    }
+    floor.renderOrder = 2; g.add(floor);
+    const wallMat = new THREE.MeshStandardMaterial({ color: theme.spark, transparent: true, opacity: 0.08, depthWrite: false, side: THREE.DoubleSide });
+    const wallGeo = new THREE.BoxGeometry(w, WALL, d);
+    const walls = new THREE.Mesh(wallGeo, wallMat); walls.position.set(c.x, WALL / 2 + 0.11, c.z); g.add(walls);  // clear of the floor top (0.08): no z-fighting
+    const edgeMat = new THREE.LineBasicMaterial({ color: theme.line, transparent: true, opacity: 0.9 });
+    const edges = new THREE.LineSegments(new THREE.EdgesGeometry(wallGeo), edgeMat); edges.position.copy(walls.position); g.add(edges);
+    if (M || rm.pts) { walls.visible = false; edges.visible = false; }
+    const lab = label(z, "l3-room", true); lab.position.set(c.x - w / 2 + 0.3, WALL + 0.35, c.z - d / 2 + 0.2); lab.center.set(0, 1); g.add(lab);
+    if (rm.pts) {
+      const v = P(rm.label); lab.position.set(v.x, (M ? 2.6 * M.k * M.perMeter : WALL) + 0.35, v.z); lab.center.set(0.5, 0.5);
+    }
+    floor.userData.zone = z;
+    rooms[z] = { floor, floorMat, wallMat, edgeMat, lab, center: c, w, d, rect: rm };
+  }
+
+  // WiFi radios (UDR / gateway with WiFi, access points) with radiating rings
+  const rings = [], halos = [], tops = {};
+  const nR = Object.keys(L.radios).length;
+  for (const [key, rd] of Object.entries(L.radios)) {
+    const u = P(rd);
+    if (rd.kind === "gateway") {                               // Dream Router: white rounded tower with a blue status ring
+      const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.32, 0.55, 8, 24), new THREE.MeshStandardMaterial({ color: 0xf2f4f7, roughness: 0.35, metalness: 0.05 }));
+      body.position.set(u.x, 0.1 + 0.32 + 0.275, u.z); g.add(body);
+      const led = new THREE.Mesh(new THREE.TorusGeometry(0.325, 0.025, 8, 40), new THREE.MeshStandardMaterial({ color: theme.accent, emissive: theme.accent, emissiveIntensity: 1.2 }));
+      led.rotation.x = Math.PI / 2; led.position.set(u.x, 0.45, u.z); g.add(led);
+      tops[key] = new THREE.Vector3(u.x, 0.9, u.z);
+    } else {                                                    // access point: white disc with a blue LED ring
+      const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.46, 0.12, 40), new THREE.MeshStandardMaterial({ color: 0xf2f4f7, roughness: 0.35 }));
+      disc.position.set(u.x, 1.2, u.z); g.add(disc);
+      const led = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.03, 8, 40), new THREE.MeshStandardMaterial({ color: theme.accent, emissive: theme.accent, emissiveIntensity: 1.4 }));
+      led.rotation.x = Math.PI / 2; led.position.set(u.x, 1.13, u.z); g.add(led);
+      tops[key] = new THREE.Vector3(u.x, 1.15, u.z);
+    }
+    const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: DOT, color: theme.accent, transparent: true, opacity: 0.7, depthWrite: false, blending: THREE.AdditiveBlending }));
+    halo.scale.set(3, 3, 1); halo.position.copy(tops[key]); g.add(halo); halos.push(halo);
+    const lab = label(rd.name || "UDR", "l3-udr"); lab.position.set(u.x, rd.kind === "gateway" ? 1.55 : 1.75, u.z); g.add(lab);
+    for (let i = 0; i < (nR > 1 ? 2 : 4); i++) {
+      const m = new THREE.Mesh(new THREE.RingGeometry(0.96, 1, 96), new THREE.MeshBasicMaterial({ color: theme.accent, transparent: true, opacity: 0.4, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }));
+      m.rotation.x = -Math.PI / 2; m.position.set(u.x, 0.12, u.z); g.add(m); rings.push(m);
+    }
+  }
+  const firstTop = Object.values(tops)[0];
+
+  // signal beams: particle streams along an arc
+  const links = {};
+  for (const [mac, p] of Object.entries(L.anchors)) {
+    const a = data.state.anchors[mac]; if (!a) continue;
+    const end = P(p, 0.35);
+    const dev = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.28, 0.42), new THREE.MeshStandardMaterial({ color: theme.card, emissive: theme.spark, emissiveIntensity: 0.8 }));
+    dev.position.set(end.x, 0.22, end.z); g.add(dev);
+    const dl = label(a.name, "l3-dev"); dl.position.set(end.x, 0.7, end.z); g.add(dl);
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(N * 3), 3));
+    const mat = new THREE.PointsMaterial({ map: DOT, size: 0.32, color: theme.spark, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
+    const pts = new THREE.Points(geo, mat); g.add(pts);
+    const lineGeo = new THREE.BufferGeometry(); lineGeo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(60 * 3), 3));
+    const line = new THREE.Line(lineGeo, new THREE.LineBasicMaterial({ color: theme.spark, transparent: true, opacity: 0.5 }));
+    g.add(line);
+    links[mac] = { start: tops[L.link[mac]] || firstTop, end, geo, mat, lineGeo, line, pts, dev, dl, zone: a.zone };
+  }
+
+  // CSI nodes
+  const csi = {};
+  for (const [name, p] of Object.entries(L.csi || {})) {
+    const c = P(p, 0);
+    const puck = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.22, 6), new THREE.MeshStandardMaterial({ color: theme.card, emissive: theme.spark, emissiveIntensity: 0.9 }));
+    puck.position.set(c.x, 0.2, c.z); g.add(puck);
+    if (!p.onDevice) { const lab = label(name + (data.state.csi[name].kind === "radar" ? " · radar" : " · CSI"), "l3-dev l3-sen"); lab.position.set(c.x, 0.7, c.z); g.add(lab); }
+    const waves = [];
+    for (let i = 0; i < 3; i++) {
+      const m = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 16, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshBasicMaterial({ color: theme.spark, transparent: true, opacity: 0.2, depthWrite: false, wireframe: true }));
+      m.position.set(c.x, 0.1, c.z); g.add(m); waves.push(m);
+    }
+    csi[name] = { puck, waves, pos: c, zone: data.state.csi[name].zone };
+  }
+
+  // figures (one per room, shown when needed), and a few for people placed by a radar
+  const figures = {}, people = [];
+  const life = (F) => { if (M) F.root.scale.setScalar(Math.min(3, Math.max(0.6, (1.7 * M.perMeter * M.k) / 1.6))); return F; };  // life-size in the model
+  for (const z of Object.keys(rooms)) figures[z] = life(makeFigure(g, theme));
+  const radar = {};
+  for (const name of Object.keys(L.fans || {})) radar[name] = { at: L.csi[name], r: window.RadarFacing(data.layout || {}, name, data.state.csi[name]) };
+  if (Object.keys(radar).length) for (let i = 0; i < 6; i++) { const F = life(makeFigure(g, theme)); F.root.visible = false; people.push(F); }
+
+  // frame the camera on the plan
+  const span = Math.max(L.pw, L.ph) * S;
+  if (!framed) {
+    if (narrow) camera.position.set(0, span * 1.05, span * 0.62);   // steeper view for tall phone plans
+    else camera.position.set(span * 0.1, span * 0.95, span * 0.85);
+    controls.target.set(0, 0, 0);
+    framed = true;
+  }
+  world = { group: g, rooms, links, csi, figures, rings, halos, theme, span, nR, people, radar, upm: L.upm, P,
+    metre: M ? M.perMeter * M.k : 1 };                           // scene units per metre (1 without a 3D model)
+}
+
+function makeFigure(g, theme) {
+  const mat = new THREE.MeshStandardMaterial({ color: theme.fg, roughness: 0.5, transparent: true, opacity: 0 });
+  const root = new THREE.Group(); g.add(root);
+  const limb = (len, r) => { const p = new THREE.Group(); const m = new THREE.Mesh(new THREE.CapsuleGeometry(r, len, 4, 8), mat); m.position.y = -len / 2 - r; p.add(m); return p; };
+  const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.17, 0.42, 4, 10), mat); torso.position.y = 1.02; root.add(torso);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.15, 20, 14), mat); head.position.y = 1.52; root.add(head);
+  const legL = limb(0.34, 0.075), legR = limb(0.34, 0.075), shinL = limb(0.32, 0.07), shinR = limb(0.32, 0.07);
+  legL.position.set(-0.09, 0.78, 0); legR.position.set(0.09, 0.78, 0);
+  shinL.position.y = -0.48; shinR.position.y = -0.48; legL.add(shinL); legR.add(shinR); root.add(legL, legR);
+  const armL = limb(0.28, 0.06), armR = limb(0.28, 0.06);
+  armL.position.set(-0.24, 1.3, 0); armR.position.set(0.24, 1.3, 0); root.add(armL, armR);
+  const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: DOT, color: theme.hot, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }));
+  glow.scale.set(2.6, 3.2, 1); glow.position.y = 0.9; root.add(glow);
+  const ripples = [];
+  for (let i = 0; i < 3; i++) {
+    const m = new THREE.Mesh(new THREE.RingGeometry(0.9, 1, 48), new THREE.MeshBasicMaterial({ color: theme.hot, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide }));
+    m.rotation.x = -Math.PI / 2; m.position.y = 0.1; root.add(m); ripples.push(m);
+  }
+  return { root, mat, legL, legR, shinL, shinR, armL, armR, glow, ripples, torso, head };
+}
+
+/* ---------- animation ---------- */
+const track = window.PeopleTracker();
+/* Limbs, bob, colour and ripples of a figure. Positive x-rotation swings a limb backwards (towards -z). */
+function pose(F, g, phase, presence, gc, time, T, ripple) {
+  const sw = g * Math.sin(phase) * 0.5;
+  const knee = (ph) => g * Math.max(0, Math.cos(ph)) * 0.9;   // bend during each leg's swing
+  F.legL.rotation.x = -sw; F.legR.rotation.x = sw;
+  F.shinL.rotation.x = knee(phase); F.shinR.rotation.x = knee(phase + Math.PI);
+  F.armL.rotation.x = sw * 0.8; F.armR.rotation.x = -sw * 0.8;
+  F.armL.rotation.z = -0.08; F.armR.rotation.z = 0.08;
+  F.root.position.y = 0.08 + g * (1 - Math.cos(2 * phase)) * 0.025;
+  F.torso.rotation.x = g * 0.06;                               // slight forward lean
+  F.mat.opacity = presence; F.mat.color.copy(gc);                // coloured by state: movement / still presence
+  F.glow.material.color.copy(gc); F.glow.material.opacity = 0.55 * presence;
+  F.ripples.forEach((m, i) => {
+    const p2 = ((time / 1100) + i / 3) % 1, r = 0.3 + p2 * 1.3;
+    m.scale.set(r, r, r); m.material.color.copy(gc);
+    m.material.opacity = reduce ? 0 : 0.5 * (1 - p2) * ripple;
+  });
+}
+/* Turn a standing figure to face the camera (forward is +z in the figure's space). */
+function faceCamera(F, dt) {
+  const h = Math.atan2(camera.position.x - F.root.position.x, camera.position.z - F.root.position.z);
+  let d = h - F.root.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d));
+  F.root.rotation.y += d * Math.min(1, dt * 5);
+}
+const tmp = new THREE.Vector3();
+function arcPoint(a, b, t, amp, phase, out) {
+  out.lerpVectors(a, b, t);
+  const L = a.distanceTo(b);
+  out.y += Math.sin(Math.PI * t) * (0.8 + L * 0.12);                  // arc over the walls
+  const env = Math.sin(Math.PI * t), dx = b.x - a.x, dz = b.z - a.z, len = Math.hypot(dx, dz) || 1;
+  const o = amp * env * Math.sin(t * L * 1.6 - phase);
+  out.x += (-dz / len) * o; out.z += (dx / len) * o; out.y += o * 0.5;
+  return out;
+}
+
+const clock = window.MIRA.sceneClock();
+function frame(now) {
+  requestAnimationFrame(frame);
+  const time = clock(now);                                      // stops while a replay is paused
+  if (!world || !data || host.offsetParent === null || document.hidden) return;
+  const s = data.state, thr = s.threshold || 3, T = world.theme;
+  controls.update();
+
+  for (const [z, zs] of Object.entries(s.zones)) {
+    const A = zoneAnim[z] || (zoneAnim[z] = { walk: 0, stand: 0, drift: Math.random() * 10 });
+    A.walk += ((zs.state === "movement" ? 1 : 0) - A.walk) * 0.06;
+    A.stand += ((zs.state === "occupied" ? 1 : 0) - A.stand) * 0.04;
+  }
+  for (const [m, a] of Object.entries(s.anchors)) linkScore[m] = (linkScore[m] || 0) + ((a.score || 0) - (linkScore[m] || 0)) * 0.08;
+
+  // rings from the UDR
+  world.rings.forEach((m, i) => {
+    const per = world.nR > 1 ? 2 : 4, ph = ((time / 3000) + (i % per) / per) % 1, r = 0.6 + ph * world.span * (world.nR > 1 ? 0.3 : 0.7);
+    m.scale.set(r, r, r); m.material.opacity = reduce ? 0 : 0.35 * (1 - ph) * window.MIRA.waveAlpha(waves);
+  });
+  for (const h of world.halos) h.material.opacity = 0.55 + 0.2 * Math.sin(time / 400);
+
+  // rooms
+  for (const [z, R] of Object.entries(world.rooms)) {
+    const A = zoneAnim[z] || { walk: 0, stand: 0 }, zs = s.zones[z] || {};
+    const e = new THREE.Color(0).lerp(T.hot, 0.35 * A.walk * (0.8 + 0.2 * Math.sin(time / 250))).lerp(T.ok, 0.25 * A.stand);
+    R.floorMat.emissive.copy(e);
+    if (R.floorMat.transparent) R.floorMat.opacity = 0.12 + 0.4 * Math.max(A.walk, A.stand * 0.7);
+    R.wallMat.color.copy(T.spark).lerp(T.hot, A.walk).lerp(T.ok, A.stand * (1 - A.walk));
+    R.wallMat.opacity = 0.07 + 0.16 * Math.max(A.walk, A.stand * 0.7);
+    R.edgeMat.color.copy(T.line).lerp(T.hot, A.walk).lerp(T.ok, A.stand * (1 - A.walk) * 0.8);
+    const rs = ROOM_STATE[zs.state] || ROOM_STATE.learning, st = rs.label;
+    const small = R.lab.element.lastChild, cls = rs.cls;
+    if (small.textContent !== st) small.textContent = st;
+    if (small.className !== cls) small.className = cls;
+    R.lab.element.classList.toggle("sel", z === selected);
+  }
+
+  // beams
+  for (const [mac, Lk] of Object.entries(world.links)) {
+    const sc = linkScore[mac] || 0, k = Math.min(1, sc / thr);
+    const amp = reduce ? 0 : 0.04 + Math.min(sc, 8) * 0.09, phase = time / (380 - 200 * k);
+    const c = T.spark.clone().lerp(T.hot, k);
+    const pos = Lk.geo.attributes.position.array;
+    for (let i = 0; i < N; i++) {
+      const t = ((i / N) + time / (3200 - 1400 * k)) % 1;
+      arcPoint(Lk.start, Lk.end, t, amp, phase, tmp);
+      pos[i * 3] = tmp.x; pos[i * 3 + 1] = tmp.y; pos[i * 3 + 2] = tmp.z;
+    }
+    Lk.geo.attributes.position.needsUpdate = true;
+    Lk.mat.color.copy(c); Lk.mat.size = 0.26 + 0.22 * k;
+    const lp = Lk.lineGeo.attributes.position.array;
+    for (let i = 0; i < 60; i++) { arcPoint(Lk.start, Lk.end, i / 59, amp, phase, tmp); lp[i * 3] = tmp.x; lp[i * 3 + 1] = tmp.y; lp[i * 3 + 2] = tmp.z; }
+    Lk.lineGeo.attributes.position.needsUpdate = true;
+    Lk.line.material.color.copy(c); Lk.line.material.opacity = 0.3 + 0.5 * k;
+    Lk.dev.material.emissive.copy(c);
+    // waves off: hide the beams; replay: faint beams, so the figures stay easy to follow
+    Lk.line.visible = waves !== "off";
+    if (Lk.pts) Lk.pts.visible = waves === "on";
+    if (waves === "dim") Lk.line.material.opacity = 0.18;
+  }
+
+  // CSI nodes
+  for (const [name, C] of Object.entries(world.csi)) {
+    const n = (s.csi || {})[name] || {}, k = Math.min(1, n.norm || 0);
+    const c = n.online ? T.spark.clone().lerp(T.hot, k) : new THREE.Color(0x777777);
+    C.puck.material.emissive.copy(c);
+    C.waves.forEach((w, i) => {
+      const ph = ((time / (2000 - 1100 * k)) + i / 3) % 1, r = 0.4 + ph * 3.2;
+      w.scale.set(r, r * 0.6, r); w.material.color.copy(c);
+      w.material.opacity = n.online && !reduce ? (0.12 + 0.3 * k) * (1 - ph) * window.MIRA.waveAlpha(waves) : 0;
+    });
+  }
+
+  // figures: walk back and forth along a segment at a steady pace; the stride
+  // phase follows the distance covered so the feet don't slide, and the body
+  // turns to face where it is going (with a short pause at each end).
+  const placed = world.people.length ? track(window.RadarPeople(s, world.radar, world.upm), time / 1000, world.upm || 1) : [];
+  const placedZones = new Set(placed.map((p) => p.zone));
+  world.people.forEach((F, i) => {
+    const p = placed[i];
+    F.root.visible = !!p;
+    if (!p) { F.key = null; return; }
+    const target = world.P(p, 0.08);
+    if (F.key !== p.key) { F.key = p.key; F.root.position.copy(target); F.phase = 0; F.gait = 0; }
+    const dt = Math.min(0.05, Math.max(0, (time - (F.lastT || time)) / 1000)); F.lastT = time;
+    const before = F.root.position.clone();
+    F.root.position.lerp(target, reduce ? 1 : Math.min(1, dt * 3));
+    const step = before.distanceTo(F.root.position);
+    if (step > 1e-4 && p.moving) F.root.rotation.y = Math.atan2(F.root.position.x - before.x, F.root.position.z - before.z);
+    else if (!p.moving) faceCamera(F, dt);
+    F.phase = (F.phase || 0) + (step / 0.95) * Math.PI * 2;
+    F.gait = (F.gait || 0) + ((p.moving && !reduce ? 1 : 0) - (F.gait || 0)) * Math.min(1, dt * 6);
+    pose(F, F.gait, F.phase, 1, p.moving ? T.hot : T.ok, time, T, p.moving ? 1 : 0);
+  });
+
+  for (const [z, F] of Object.entries(world.figures)) {
+    const A = zoneAnim[z] || { walk: 0, stand: 0 }, R = world.rooms[z];
+    const presence = placedZones.has(z) ? 0 : Math.max(A.walk, A.stand);
+    F.root.visible = presence > 0.02;
+    if (!F.root.visible) continue;
+    // segment: the inner part of the most disturbed path, or across the CSI node
+    const macs = Object.keys(world.links).filter((m) => world.links[m].zone === z);
+    let p0, p1, key;
+    const lim = (v, c, h) => Math.min(c + h - 0.45, Math.max(c - h + 0.45, v));
+    const clampRoom = (v) => new THREE.Vector3(lim(v.x, R.center.x, R.w / 2), 0.08, lim(v.z, R.center.z, R.d / 2));
+    if (macs.length) {
+      const mac = window.WalkLink(macs, s.anchors, (m) => world.links[m].start.distanceTo(world.links[m].end));
+      const Lk = world.links[mac], at = (t) => new THREE.Vector3().lerpVectors(Lk.start, Lk.end, t).setY(0.08);
+      // the part of the line inside the room, clear of both ends, then its middle half (as in 2D)
+      const len = Lk.start.distanceTo(Lk.end) || 1, inRoom = (t) => { const v = at(t); return Math.abs(v.x - R.center.x) < R.w / 2 - 0.3 && Math.abs(v.z - R.center.z) < R.d / 2 - 0.3; };
+      let lo = Math.min(0.9, 0.7 / len), hi = 1 - 0.5 / len;
+      while (lo < 1 && !inRoom(lo)) lo += 0.01;
+      while (hi > lo && !inRoom(hi)) hi -= 0.01;
+      if (lo >= 1) lo = hi = 0.5;
+      if (hi < lo) hi = lo;
+      [lo, hi] = window.WalkStretch(lo, hi, world.metre / len);  // at least 1 m
+      p0 = clampRoom(at(lo)); p1 = clampRoom(at(hi));
+      key = mac;
+    } else {
+      const c = Object.values(world.csi).find((n) => n.zone === z);
+      const base = c ? c.pos : R.center;
+      p0 = clampRoom(base.clone().add(new THREE.Vector3(-0.6, 0, 0.7)));   // half the old walk, as in 2D
+      p1 = clampRoom(base.clone().add(new THREE.Vector3(0.6, 0, 0.7)));
+      key = "csi";
+    }
+    if (!macs.length && p0.distanceTo(p1) < 0.6) p1 = clampRoom(p0.clone().add(new THREE.Vector3(1, 0, 0)));
+    const L = p0.distanceTo(p1) || 1;
+    if (F.key !== key) { F.key = key; F.t = 0.5; F.dir = 1; F.pause = 0; F.phase = 0; F.gait = 0; F.root.position.copy(p0.clone().lerp(p1, 0.5)); }
+    const dt = Math.min(0.05, Math.max(0, (time - (F.lastT || time)) / 1000)); F.lastT = time;
+    let gaitTarget = 0;
+    if (A.walk > 0.5 && !reduce) {
+      if (F.pause > 0) F.pause -= dt;
+      else {
+        const dist = 0.95 * dt;                                  // m/s at plan scale
+        F.t += F.dir * dist / L; F.phase += (dist / 0.95) * Math.PI * 2; gaitTarget = 1;
+        if (F.t >= 1) { F.t = 1; F.dir = -1; F.pause = 0.7; } else if (F.t <= 0) { F.t = 0; F.dir = 1; F.pause = 0.7; }
+      }
+    }
+    F.gait += (gaitTarget - F.gait) * Math.min(1, dt * 8);
+    if (F.gait < 0.05) F.phase += (Math.round(F.phase / Math.PI) * Math.PI - F.phase) * Math.min(1, dt * 6);
+    const target = p0.clone().lerp(p1, F.t);
+    F.root.position.x += (target.x - F.root.position.x) * Math.min(1, dt * 12);
+    F.root.position.z += (target.z - F.root.position.z) * Math.min(1, dt * 12);
+    // heading: towards the end it walks to (forward is +z in the figure's space)
+    const to = F.dir > 0 ? p1 : p0, from = F.dir > 0 ? p0 : p1;
+    const heading = A.walk > 0.5 ? Math.atan2(to.x - from.x, to.z - from.z)
+      : Math.atan2(camera.position.x - F.root.position.x, camera.position.z - F.root.position.z);   // still: face the viewer
+    let dh = heading - F.root.rotation.y; dh = Math.atan2(Math.sin(dh), Math.cos(dh));
+    F.root.rotation.y += dh * Math.min(1, dt * (F.pause > 0 ? 5 : 8));
+    pose(F, F.gait, F.phase, presence, A.walk > A.stand ? T.hot : T.ok, time, T, A.walk);
+  }
+
+  renderer.render(scene, camera);
+  labels.render(scene, camera);
+}
+
+function resize() {
+  const r = host.getBoundingClientRect();
+  if (!r.width || !r.height) return;
+  renderer.setSize(r.width, r.height, false);
+  renderer.domElement.style.width = r.width + "px"; renderer.domElement.style.height = r.height + "px";
+  labels.setSize(r.width, r.height);
+  camera.aspect = r.width / r.height;
+  camera.fov = r.width < 600 ? 55 : 42;
+  camera.updateProjectionMatrix();
+}
+
+window.live3dUpdate = (d) => {
+  data = d;
+  const k = Object.keys(d.state.zones || {}).join("|") + "#" + Object.keys(d.state.anchors || {}).join("|") + "#" + Object.keys(d.state.csi || {}).join("|") + "#" + JSON.stringify(d.layout || {});
+  if (k !== key || !world) { key = k; resize(); build(); }
+};
+window.live3dRetheme = () => { if (data) build(); };
+/* Tap / click on a room's floor opens it; a drag (orbit) doesn't. */
+let selected = null, waves = "on";
+window.live3dSelect = (z) => { selected = z || null; };
+window.live3dWaves = (m) => { waves = m; };
+window.live3dNames = (on) => { labels.domElement.classList.toggle("no-names", !on); };
+window.live3dNames(!!window.MIRA_NAMES);
+window.live3dRooms = (on) => { labels.domElement.classList.toggle("no-rooms", !on); };
+window.live3dRooms(!!window.MIRA_ROOMS);
+const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
+let downAt = null;
+renderer.domElement.addEventListener("pointerdown", (e) => { downAt = [e.clientX, e.clientY]; });
+renderer.domElement.addEventListener("pointerup", (e) => {
+  if (!downAt || !world || Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 6) return;
+  const r = renderer.domElement.getBoundingClientRect();
+  ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+  ray.setFromCamera(ndc, camera);
+  const hit = ray.intersectObjects(Object.values(world.rooms).map((R) => R.floor))[0];
+  if (hit && window.onRoomPick) window.onRoomPick(hit.object.userData.zone);
+});
+new ResizeObserver(resize).observe(host);
+resize();
+requestAnimationFrame(frame);
+if (window.__lastPresence) window.live3dUpdate(window.__lastPresence);

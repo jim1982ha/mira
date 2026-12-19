@@ -1,0 +1,39 @@
+name: MIRA
+version: "0.1.0"
+slug: mira
+description: Motion and presence per room from your UniFi Wi-Fi signals, with a live floor plan.
+url: https://github.com/jim1982ha/mira
+arch:
+  - amd64
+  - aarch64
+init: false
+startup: application
+ingress: true
+ingress_port: 8099
+panel_icon: mdi:motion-sensor
+panel_title: MIRA
+homeassistant_api: true
+services:
+  - mqtt:want
+map:
+  - addon_config:rw
+ports:
+  8099/tcp: null
+ports_description:
+  8099/tcp: Dashboard outside Home Assistant (optional, off by default)
+options:
+  unifi_host: "192.168.1.1"
+  unifi_username: ""
+  unifi_password: ""
+  mqtt_username: ""
+  mqtt_password: ""
+  udr_ssh_password: ""
+  ha_token: ""
+schema:
+  unifi_host: str
+  unifi_username: str?
+  unifi_password: password?
+  mqtt_username: str?
+  mqtt_password: password?
+  udr_ssh_password: password?
+  ha_token: password?

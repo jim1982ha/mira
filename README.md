@@ -1,0 +1,444 @@
+# MIRA · Motion & Indoor Radio Analytics
+
+Room-by-room motion and presence detection from the Wi-Fi signals your **UniFi**
+router already measures, with no extra hardware. MIRA publishes Home Assistant
+sensors over MQTT and has a live dashboard with a 2D / 3D floor plan, a timeline
+and replay.
+
+It runs as a **Home Assistant add-on** or as a plain **Docker container**.
+
+![MIRA on a laptop](mira/static/screenshots/desktop.png)
+
+## What it can and can't do
+
+Projects such as ESPectre or RuView read *Channel State Information* (CSI):
+amplitude and phase for every Wi-Fi subcarrier, many times a second. **UniFi
+firmware doesn't expose CSI**, so true CSI sensing (breathing, counting people,
+poses) isn't possible on a UniFi router.
+
+What UniFi *does* give you is the **signal strength (RSSI) of each wireless
+client**. MIRA uses that:
+
+* Pick a few **anchors**: always-on Wi-Fi devices that never move (TV, smart
+  plug, IR blaster, speaker). Ideally the area you want to watch lies between
+  them and the router or access point.
+* In an empty room their signal is very stable (±0.5 dB).
+* A person **moving** through the path causes multipath swings, so the
+  variance rises.
+* A person **standing still** in the path absorbs signal, so the mean drops.
+* Both are scored against a baseline taken from the empty room, per room.
+
+It's coarser than CSI: expect reliable "someone is moving in that room"
+signals and less reliable detection of a person sitting or lying still. It
+works best with 2+ anchors per room. For still people, add a presence radar
+(mmWave): MIRA combines radar and CSI sensors from Home Assistant with the
+Wi-Fi results (see *CSI and radar sensors*).
+
+## Install
+
+### Option 1: Home Assistant add-on
+
+1. In Home Assistant: **Settings → Add-ons → Add-on store → ⋮ → Repositories**,
+   add `https://github.com/jim1982ha/mira` and close.
+2. Find **MIRA** in the store, open it and press **Install**. The first install
+   builds the image on your Home Assistant machine and takes a few minutes.
+3. In the add-on's **Configuration** tab, enter your UniFi console's address
+   and login (see *UniFi account* below). MQTT and Home Assistant are set up for you:
+   * Home Assistant is reached through the Supervisor, no token needed.
+   * If the **Mosquitto broker** add-on is installed, its address and login
+     are used automatically. Otherwise set `mqtt:` in `config.yaml` and the
+     MQTT login in the Configuration tab.
+4. **Start** the add-on and open **MIRA** in the sidebar (turn on *Show in
+   sidebar*).
+5. Continue with *First steps*.
+
+The add-on keeps its `config.yaml` in its own config folder
+(`/addon_configs/<id>_mira/` from the Samba or SSH add-ons), and the floor
+plan, calibration and history in the add-on's data, which Home Assistant
+backups include. The dashboard opens inside Home Assistant; port 8099 for
+access from outside Home Assistant is off by default (Configuration → Network).
+
+### Option 2: Docker
+
+```bash
+git clone https://github.com/jim1982ha/mira.git && cd mira
+mkdir config data
+cp config.example.yaml config/config.yaml   # then set unifi.host, mqtt.host...
+cp .env.example .env                        # passwords and tokens go here
+docker compose up -d --build
+```
+
+The dashboard is at `http://<server>:8099`. `config/` must stay writable: the
+Settings screen saves `config.yaml` there. Secrets come from `.env`, never from
+`config.yaml`:
+
+| variable | for |
+|---|---|
+| `UNIFI_USERNAME`, `UNIFI_PASSWORD` | the UniFi login |
+| `UNIFI_HOST` | optional: the console address, instead of `unifi.host` |
+| `MQTT_USERNAME`, `MQTT_PASSWORD` | your MQTT broker |
+| `HA_TOKEN` | a Home Assistant long-lived token (Profile → Security), with `homeassistant.url` in `config.yaml` |
+| `UDR_SSH_PASSWORD` | only for `source: ssh` |
+
+## First steps
+
+1. **UniFi account:** in UniFi OS, create a *local* user with view-only
+   access and no 2FA (cloud / SSO accounts can't log in to the local API).
+   MIRA needs your console's address (UDR, UDM, UCG, Cloud Key...): the
+   add-on option `unifi_host`, or `unifi.host` in `config.yaml` with Docker.
+2. **Find devices:** Settings (gear) → **Find devices** lists every Wi-Fi
+   client UniFi sees, joined with Home Assistant (name, area, model), with a
+   recommendation: good anchor, possible, not suitable, or phone. **Add** the
+   good ones; their room comes from Home Assistant.
+3. **Floor plan:** Settings → **Floor plan** → *Open the editor*. Import a
+   picture or a 3D model (.glb) of your home, draw and name the rooms, and
+   place the router and devices. MIRA starts with a plain sample plan until
+   you do.
+4. **Calibrate:** leave the rooms empty and press **Calibrate** (about 10
+   minutes). Use the **▾** next to it to calibrate one room while you are in
+   another. Without a calibration MIRA learns a baseline on its own, but a
+   deliberate one is better. Calibrate again after moving furniture or devices.
+
+### Command line checks (Docker)
+
+* `docker compose run --rm mira probe --seconds 60` shows what your firmware
+  exposes and how often each source gives a new reading (`fresh/s`).
+* `docker compose run --rm mira clients --seconds 120 --ping` lists candidate
+  anchors with their reading rate and noise.
+
+## Two data sources
+
+| source | how | refresh | use for |
+|---|---|---|---|
+| `api` | UniFi Network API (`stat/sta`), read-only login | slow (often 10–60 s per client) | room occupancy |
+| `ssh` | SSH into the router, reads radio station stats (`iw` or `mca-dump`) | potentially ~1 s | real motion detection |
+
+`api` is the default and needs no change on the router. `ssh` needs SSH turned
+on in UniFi OS (Settings → Control Plane → Console) and that login is root on
+the router, so only use it if you are comfortable with that.
+
+With `source: api`, MIRA automatically uses settings scaled for the API's
+smoothed, integer signal (`motion_threshold: 1.5`, `std_floor_db: 0.35`,
+`mean_floor_db: 1.0`, `mean_weight: 1.0`, `min_anchors: 1`, `window_s: 180`).
+Any value you set under `detector:` wins. The learned baseline is saved in
+`/data/baseline.json`, so a restart doesn't start "Learning" again. Stale
+repeats (same packet counter) are dropped, so a slow source can't fake a
+"quiet" room.
+
+## Gateways and several access points
+
+MIRA works with any UniFi OS console: UDR, UDM / UDM Pro / UDM SE, UCG Ultra /
+UCG Max, UX, Cloud Key, with or without separate UniFi access points.
+
+- **`source: api`** reads each client's signal *and the access point it is
+  connected to* (`ap_mac`), and lists your access points from `stat/device`.
+  Point `unifi.host` at the console (for example your UCG Ultra). Nothing else
+  to configure.
+- Each device's signal path is drawn to **its own access point**. Place the
+  access points on the floor plan in the editor. APs whose name contains a room
+  name ("Office AP") start in that room.
+- When a device **roams** to another access point, its signal level changes
+  for reasons that have nothing to do with people. MIRA restarts that
+  device's window and keeps a separate baseline (and calibration) per access
+  point, so roaming doesn't trigger false motion. For the steadiest results,
+  pick anchors that stay on one AP (UniFi can lock a client to an AP), and
+  calibrate again after changing APs.
+- **`source: ssh`** with several radios: list them in `ssh.hosts`. Access
+  points use the "Device SSH Authentication" login from UniFi Network
+  settings, not the console's root login, so you can set it per host:
+
+  ```yaml
+  ssh:
+    hosts:
+      - {host: 192.168.1.20, name: "Hall AP", username: ubnt-admin, password_env: AP_SSH_PASSWORD}
+      - {host: 192.168.1.21, name: "Office AP", username: ubnt-admin, password_env: AP_SSH_PASSWORD}
+  ```
+
+  `password_env` names an environment variable (put it in `.env`), so the
+  password stays out of `config.yaml`. A console with no WiFi radio (UCG
+  Ultra) doesn't need to be listed.
+
+`probe` and `clients` show the access points and, with several, which one each
+client is connected to. `MIRA_SIM_APS=3` with `source: simulator` fakes three
+access points to try the UI.
+
+## Home Assistant is the reference
+
+Rooms and device names are kept in Home Assistant, not twice. When `rooms_from_ha` is on (the default,
+Settings → Detection), every device MIRA knows by its MAC takes the **name and area of its Home Assistant
+device**. Change a room in HA and MIRA follows within 10 minutes: it reloads, renames the matching room on
+the floor plan and moves that room's history. In Settings those fields are greyed ("from Home Assistant").
+Only devices HA doesn't know, or that have no area, keep the room written in `config.yaml`.
+
+Settings → **Find devices** lists every Wi-Fi client UniFi sees, joined with Home Assistant (name, area,
+floor, model, presence/moving entities), with a recommendation: good anchor, possible, not suitable, or phone.
+**Add** fills in the room and the radar entities from HA. HA's own UniFi integration is not used for
+signal data: it does not expose signal strength or readings for wireless clients, so MIRA reads UniFi
+directly with its read-only account.
+
+## Using MIRA
+
+### Live view
+
+One screen: the floor plan (2D or 3D) in the middle, a timeline of every room
+under it, and a side panel with four tabs: **Rooms** (each room's state and
+why, in plain words), **Devices** (each Wi-Fi device and sensor with a verdict:
+Working, Learning, Too few readings, Signal never changes...), **Events** and
+**Week** (busy hours). Room states, explanations and device verdicts are
+decided by the server (`roomstate.py`, `devicestate.py`); the page only draws
+them, so live view, replay and Home Assistant always agree.
+
+The plan is animated. WiFi waves radiate from the UDR,
+and each device is linked to it by a signal path. Calm paths are thin and
+blue. When someone crosses a path, it swells, bends and turns orange, with
+the bend following the motion score. Each room shows a figure: **walking**
+when there's movement, **standing** when the room is still occupied, nothing
+when it's empty.
+
+Be clear about what this shows: signal strength can't locate a person inside
+a room or read their pose. The figure is a status indicator drawn on the most
+disturbed path. Real pose estimation needs CSI hardware.
+
+### Settings (edit in the dashboard)
+
+The gear button opens **Settings**: every WiFi device with its name, MAC and
+room, its optional radar / CSI sensor, phones, and detection settings
+(how long a room stays occupied, threshold, source, poll interval, history).
+Saving rewrites `config.yaml` (the old one is kept as `config.yaml.bak`) and
+Mira reloads in a few seconds, without a restart. `config.yaml` stays the one
+place where devices are defined: editing it by hand works too.
+
+With Docker, the `/config` volume must be writable for this (no `:ro`). If it is read
+only, Settings shows it and opens read-only. Connection addresses (UniFi,
+Home Assistant, MQTT) are shown but only editable in the file, because they
+receive your passwords and tokens; those stay in `.env` (Docker) or in the
+add-on's Configuration tab.
+
+### Floor plan and 3D model (edit in the dashboard)
+
+Settings → **Floor plan** → *Open the editor*:
+
+- **Import picture**: a PNG, JPEG or WebP of your floor plan (a screenshot from
+  Sweet Home 3D, a scan, a photo). It becomes the background of the 2D view.
+- **Import 3D model (.glb)**: a binary glTF of your home (Draco compression
+  is supported). The 3D view then shows your real model, and MIRA renders a
+  top view of it for the 2D plan, so both line up. If the model carries room
+  data (`vk_rooms_json`, written by some Home Assistant 3D exporters), the rooms
+  and the router position are imported automatically.
+- **Draw rooms**: drag on empty space to draw a room, click a room to rename,
+  move or resize it, Delete removes it. A room whose name matches a zone in
+  `config.yaml` (Living Room, Office...) shows live presence. Any other name
+  (Kitchen, Bathroom...) is just a label. Room names offer your zones as
+  suggestions, and the side panel lists zones that aren't on the plan yet.
+- **Place devices**: drag the router, access points and devices to where they
+  really are. Devices you don't move are placed automatically.
+  **Auto-place devices** unpins them all.
+
+**Save** stores everything in `/data` (`layout.json`, `floorplan.*`,
+`model.glb`), so it survives container rebuilds. That layout overrides any
+`layout:` in `config.yaml`. **Sample plan** loads the plain-room plan MIRA starts with. Pictures over 2400 px are shrunk in the browser before upload. Models
+can be up to 80 MB.
+
+### 3D view, replay, history and events
+
+* **2D / 3D:** the switch in the Live view's corner. The 3D view is a
+  rotatable model: drag to orbit, pinch or scroll to zoom. It turns slowly on
+  its own when you leave it.
+* **Timeline and replay:** under the plan, one lane per room for the last 6 or
+  24 hours: movement in orange, occupied in green, events as pins. Tap or drag
+  to replay a minute (the plan, rooms and their explanations show what was
+  recorded then), or press play: busy stretches play at 6 minutes a second,
+  quiet ones at 90. **● Live** jumps back to now.
+* **Display** menu: show or hide the room chips, the device names and the
+  Wi-Fi waves. During replay the waves are dimmed so people stay visible.
+* **Week tab:** a heatmap of the busy hours, averaged over 7 days.
+* **Events tab:** activity started, room empty, movement, phone arrived or
+  left, calibration. You can filter by room. "Enable notifications" shows
+  alerts while the app is open.
+* History is stored in `data/history.db` (SQLite, 30 days by default, see
+  `history_days`).
+
+**Phone alerts when the app is closed:** events are published on the MQTT
+topic `mira/event`, so the Home Assistant app can send them:
+
+```yaml
+automation:
+  - alias: "MIRA alerts"
+    trigger:
+      - platform: mqtt
+        topic: mira/event
+    condition: "{{ trigger.payload_json.kind in ['enter', 'arrive', 'leave'] }}"
+    action:
+      - service: notify.mobile_app_your_phone
+        data:
+          message: "{{ trigger.payload_json.detail }}"
+```
+
+### CSI and radar sensors
+
+Rooms can also use sensors that do their own detection, read through Home
+Assistant (REST API with a long-lived token in `HA_TOKEN`) or from MQTT topics:
+
+* `kind: csi`: an ESP32-C6 (or S3/C3) running **ESPectre** in ESPHome. Real
+  CSI motion sensing, far better at catching small movements. Point
+  `motion_entity` (and optionally `score_entity`) at the entities it creates.
+* `kind: radar`: an mmWave presence sensor such as the Athom one, or a node
+  that fuses a radar with CSI. `motion_entity` is its presence (the room is
+  **occupied** even when someone sits still). Movement comes from
+  `moving_entity` (an on/off "moving" sensor, e.g. LD2450 "Presence Moving")
+  or from `score_entity`, if you give one.
+
+A sensor that is also one of your WiFi devices goes **on that device**, so
+the device is defined once: the sensor takes its name, its room and its spot
+on the plan. Example: an ESP32-C6 with an LD2450 radar and ESPectre (Wi-Fi
+motion fused into "Presence Detected"), named "ESPHome Web 445566" in ESPHome and placed in
+the Office area (Home Assistant then puts `office_` in front of its entity ids).
+In practice Settings → Find devices fills this in for you:
+
+```yaml
+homeassistant:
+  url: http://192.168.1.10:8123      # token comes from HA_TOKEN
+anchors:
+  - mac: "10:20:30:44:55:66"
+    name: "ESP32-C6"
+    zone: "Office"
+    sensor:
+      kind: radar
+      motion_entity: binary_sensor.office_esphome_web_445566_presence_detected
+      moving_entity: binary_sensor.office_esphome_web_445566_presence_moving
+```
+
+A sensor with no WiFi device (Zigbee, wired) goes under `csi_nodes:` with
+its own `name` and `zone`. Older configs that list a device's sensor under
+`csi_nodes:` still work: Mira attaches it to the device whose MAC ends the
+entity id (`..._abcdef_occupancy` → `10:20:30:ab:cd:ef`) or that `mac:`
+names, and uses that device's room.
+
+If an entity id is wrong, or the token is refused, Mira logs it once at
+start-up (the add-on's Log tab, or `docker logs mira`).
+
+These sensors are combined with the UDR results per room: either source can
+flag movement, and the room's score is the highest of them. They show up in
+the Live view as hexagons (CSI) or radar markers, and in the Devices tab.
+
+### Backup and moving to another machine
+
+Settings → **Backup** downloads one zip with everything MIRA needs to start
+again from scratch: `config.yaml` (devices, rooms, sensors, phones, detection
+settings, connection addresses), the floor plan with your own picture and 3D
+model, both calibrations and, if you want, the history. Passwords and tokens
+are never in it: the zip only notes which ones were set, and an import warns
+when this MIRA is missing one.
+
+**Import** first shows what the zip holds and changes nothing. Then *Replace
+everything with this backup* keeps your current files in
+`/data/backup-before-import-<time>/` and restarts on the backup. A backup made
+with Docker imports into the add-on and the other way round.
+
+### Try the whole UI with fake data
+
+```bash
+python tools/demo_history.py data/history.db "Living Room" "Kitchen" "Office" "Bedroom"   # a week of fake history
+# then run with source: simulator (CSI nodes are simulated too)
+```
+
+### Dashboard and installing it as an app (PWA)
+
+The dashboard adapts to laptop and phone screens. It has light, dark and
+auto (follows the system) themes, using the button in the top bar. It can be
+installed as an app with its own icon, splash screen and offline shell.
+
+Browsers only allow installing over **HTTPS** (or `localhost`). A plain
+`http://192.168.x.x:8099` works in the browser but won't offer *Install*. Put
+MIRA behind an HTTPS reverse proxy (Nginx Proxy Manager, Caddy, Traefik...) or
+use a Tailscale HTTPS name. As an add-on, MIRA already opens inside Home
+Assistant and its app, so this is only for a separate app icon. Then:
+
+* **Android / Chrome / Edge:** tap the *Install* button in the top bar, or
+  use the browser menu → *Install app*.
+* **iPhone / iPad (Safari):** Share → *Add to Home Screen*. Splash screens are
+  included for current iPhones and iPads, in light and dark.
+* **Laptop (Chrome / Edge):** the install icon appears in the address bar.
+
+All URLs are relative, so it also works under a sub-path behind a proxy.
+Icons and splash screens are generated by `tools/make_assets.py`. Re-run it
+if you change the colours or logo.
+
+### Home Assistant entities (auto-discovered)
+
+Per zone:
+* `binary_sensor.<zone>_wifi_motion`: live motion
+* `binary_sensor.<zone>_wifi_occupied`: motion within `hold_s`
+* `sensor.<zone>_wifi_motion_score`: raw score, useful for tuning
+
+Global:
+* `binary_sensor.<phone>_on_wifi`: phone-based presence
+* `binary_sensor.anyone_home_wifi`: any phone home, or any zone occupied
+
+Debug data per anchor is on `mira/debug`.
+
+## Quiet devices (IR blasters, air purifiers)
+
+Idle IoT devices may only send a packet every few seconds, which gives the
+UDR very few readings. With `ping_anchors: true` (the default), the app pings
+every anchor from your server about twice a second. Each reply is a frame the
+UDR receives and measures, so even an IR blaster becomes a dense signal source.
+The traffic is negligible.
+
+* With `source: api`, anchor IPs are learned automatically. With `source: ssh`,
+  put `ip:` on each anchor.
+* Reserve fixed IPs for anchors in UniFi (Client → Settings → Fixed IP).
+* `clients --ping` samples while pinging, to show what each device gives
+  when pinged.
+* Note: pinging helps the SSH source a lot. The API source is limited by how
+  often the controller refreshes its stats, so it helps less there.
+
+## Tuning
+
+* False alarms → raise `motion_threshold` (3 → 4–5), or set `min_anchors: 2`.
+* Misses → lower `motion_threshold`, add anchors, or move an anchor so the
+  path crosses where people actually walk.
+* Phones, laptops and anything that moves are bad anchors.
+* Devices that sleep (battery IoT) give sparse readings. Mains-powered ones
+  that stream (TV, Chromecast, cameras) are best.
+
+## Try it without a UniFi router
+
+Set `source: simulator`. It fakes anchors with someone walking through a
+zone every 2 minutes, so you can check the dashboard and HA entities.
+
+## Development
+
+```bash
+tools/check.sh          # JS syntax, ruff and pytest, in Docker (also the pre-commit hook)
+# or without Docker:
+pip install -r requirements.txt pytest
+pytest -q
+```
+
+The `addon/` folder is the Home Assistant add-on. Its image builds MIRA from the
+GitHub release tagged `v<version>`, so each new add-on version needs that tag.
+
+Where things live (each concept has one module; tests go through these interfaces):
+
+| Module | Owns |
+|---|---|
+| `homeassistant.py` | every call to Home Assistant (entity reads, entity list, devices with area and floor) |
+| `roomsync.py` | names and rooms following Home Assistant, plus the plan rooms, pins and history that follow |
+| `roomstate.py` | a room's state and its explanation, live and for a recorded minute |
+| `options.py` | every setting the Settings screen edits, listed once (file location, type, default, range, label); loading, checking, writing and the screen all use it |
+| `devicestate.py` | each device's and sensor's verdict and wording |
+| `detector.py` | Wi-Fi scoring per device and per room; `fuse_sensors` adds radar / CSI |
+| `discover.py` | Find devices: UniFi clients joined with Home Assistant, with a recommendation |
+| `history.py` | per-minute history, events, Wi-Fi vs sensor agreement and the threshold advice |
+| `web.py` | the route table (`handle()` is callable without a socket) and the live hand-off (`Shared`) |
+| `main.py` | `Engine` (source, Home Assistant and clock can be passed in; `tick()` returns the state) and the reload loop |
+
+## Limits
+
+* The SSH method depends on UniFi firmware internals. A firmware update can
+  rename or remove the tools. `probe` tells you if it still works.
+* Band steering or roaming can move an anchor between radios. If it causes
+  jumps, pin anchors to one band (a dedicated 2.4 GHz IoT SSID is ideal).
+* This is RSSI sensing, not CSI. For breathing or people counting you need
+  CSI hardware (an ESP32-C6/S3 running ESPectre via ESPHome).

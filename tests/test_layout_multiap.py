@@ -1,0 +1,101 @@
+import os
+
+import pytest
+
+from mira.config import Anchor, DetectorConfig
+from mira.detector import Detector
+from mira.layout import LayoutStore, sniff_image, validate
+from mira.sources import Reading, parse_stat_device, parse_stat_sta
+
+
+def test_stat_device_lists_radios():
+    payload = {"data": [
+        {"mac": "AA:00:00:00:00:01", "type": "udm", "model": "UDR", "name": "Dream Router", "radio_table": [{}]},
+        {"mac": "aa:00:00:00:00:02", "type": "uap", "model": "U7PRO", "name": "Hall AP"},
+        {"mac": "aa:00:00:00:00:03", "type": "udm", "model": "UCGULTRA", "name": "Gateway"},  # no WiFi
+        {"mac": "aa:00:00:00:00:04", "type": "usw", "name": "Switch"},
+    ]}
+    r = parse_stat_device(payload)
+    assert set(r) == {"aa:00:00:00:00:01", "aa:00:00:00:00:02"}
+    assert r["aa:00:00:00:00:01"].kind == "gateway" and r["aa:00:00:00:00:02"].kind == "ap"
+
+
+def test_stat_sta_keeps_ap():
+    r = parse_stat_sta({"data": [{"mac": "11:22:33:44:55:66", "signal": -50, "ap_mac": "AA:00:00:00:00:02"}]})
+    assert r["11:22:33:44:55:66"].ap == "aa:00:00:00:00:02"
+
+
+def test_roaming_restarts_window():
+    a = Anchor(mac="11:22:33:44:55:66", name="TV", zone="Living Room")
+    det = Detector([a], DetectorConfig(window_s=60, min_samples=3))
+    for i in range(5):
+        det.ingest(100 + i, {a.mac: Reading(rssi=-50, counter=i, ap="ap1")})
+    assert len(det.anchors[a.mac].samples) == 5
+    det.ingest(106, {a.mac: Reading(rssi=-70, counter=6, ap="ap2")})
+    st = det.anchors[a.mac]
+    assert len(st.samples) == 1 and st.ap == "ap2" and st.roams == 1
+    assert det.evaluate(106)["anchors"][a.mac]["ap"] == "ap2"
+
+
+def test_validate_layout():
+    lay = validate({"image": "user", "size": [100, 80], "rooms": {"Office": [1, 2, 30, 20, [[0, 0], [1, 0], [1, 1]]]},
+                    "udr": [5, 5], "aps": {"aa:00:00:00:00:02": [50, 40]}, "model": "user", "model_frame": [0, 0, 1100, 0]})
+    assert lay["rooms"]["Office"][4] == [[0, 0], [1, 0], [1, 1]]
+    assert lay["aps"]["aa:00:00:00:00:02"] == [50, 40]
+    for bad in ({"rooms": {"x": [0, 0, -1, 2]}}, {"image": "http://evil"}, {"model": "user"},
+                {"rooms": {"": [0, 0, 1, 1]}}, {"size": [float("nan"), 2]}):
+        with pytest.raises((ValueError, TypeError)):
+            validate(bad)
+
+
+def test_store_roundtrip(tmp_path):
+    s = LayoutStore(str(tmp_path))
+    assert s.current()["source"] == "default" and s.current()["model_url"] is None
+    s.save_image(b"\x89PNG\r\n\x1a\n" + b"0" * 10)
+    s.save_model(b"glTF" + b"0" * 10)
+    cur = s.save({"image": "user", "model": "user", "model_frame": [0, 0, 10, 0], "size": [100, 50], "rooms": {}})
+    assert cur["source"] == "ui" and cur["image_url"].startswith("api/floorplan") and cur["model_url"].startswith("api/model")
+    s.save({"image": None, "size": [100, 50], "rooms": {}})       # dropping the files removes them
+    assert s.image_file() == (None, None) and s.model_file() is None
+    with pytest.raises(ValueError):
+        s.save_image(b"GIF89a....")
+    with pytest.raises(ValueError):
+        s.save_model(b"not a glb")
+    s.reset()
+    assert not os.path.exists(os.path.join(str(tmp_path), "layout.json"))
+    assert sniff_image(b"RIFF1234WEBPxxxx") == "webp"
+
+
+def test_default_layout_is_valid():
+    d = LayoutStore.default()
+    validate(d)
+    assert "Living Room" in d["rooms"] and d["image"] is None and d["model"] is None
+    old = validate({"image": "default", "model": "default", "model_frame": [0, 0, 1, 0], "rooms": {}})
+    assert old["image"] is None and old["model"] is None           # layouts saved with the old bundled plan
+
+
+def test_baseline_survives_restart(tmp_path):
+    a = Anchor(mac="11:22:33:44:55:66", name="TV", zone="Living Room")
+    cfg = DetectorConfig(window_s=60, min_samples=3)
+    det = Detector([a], cfg, state_dir=str(tmp_path))
+    import time as _t
+    t0 = _t.time() - 900
+    for i in range(90):                       # 15 minutes of quiet readings on ap1
+        det.ingest(t0 + i * 10, {a.mac: Reading(rssi=-50 - (i % 2), counter=i, ap="ap1")})
+        det.evaluate(t0 + i * 10)
+    det.save_baseline(t0 + 900, every_s=0)
+    det2 = Detector([a], cfg, state_dir=str(tmp_path))
+    t1 = t0 + 910
+    for i in range(4):
+        det2.ingest(t1 + i * 5, {a.mac: Reading(rssi=-50, counter=100 + i, ap="ap1")})
+    assert det2.evaluate(t1 + 20)["zones"]["Living Room"]["ready"]
+
+
+def test_api_preset(tmp_path):
+    from mira.config import load_config
+    p = tmp_path / "c.yaml"
+    p.write_text("source: api\ndetector:\n  motion_threshold: 2.5\n")
+    c = load_config(str(p))
+    assert c.detector.motion_threshold == 2.5 and c.detector.std_floor_db == 0.35 and c.detector.window_s == 180
+    p.write_text("source: ssh\n")
+    assert load_config(str(p)).detector.motion_threshold == 3.0

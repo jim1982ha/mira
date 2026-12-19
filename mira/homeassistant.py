@@ -1,0 +1,155 @@
+"""The one way MIRA talks to Home Assistant (REST API, long-lived token).
+
+Everything that needs Home Assistant goes through a `HomeAssistant`:
+  * `read(entity)`   - one entity's state, for the sensor reader (every second);
+  * `entities()`     - binary_sensor / sensor ids, to check ids typed in Settings;
+  * `devices()`      - every device with a MAC: name, area, floor, maker, model and
+                       its binary sensors and sensors, for room sync and device discovery.
+Answers are cached per call kind; errors are raised as `HaError` subclasses so
+callers can tell "not configured", "token refused" and "entity missing" apart.
+"""
+from __future__ import annotations
+
+import threading
+import time
+
+ENTITY_TIMEOUT_S = 5
+LIST_TIMEOUT_S = 10
+ENTITIES_TTL_S = 60.0
+DEVICES_TTL_S = 120.0
+
+
+class HaError(Exception):
+    """Home Assistant could not answer."""
+
+
+class NotConfigured(HaError):
+    def __init__(self):
+        super().__init__("Home Assistant is not configured (homeassistant.url / HA_TOKEN)")
+
+
+class AuthRefused(HaError):
+    def __init__(self):
+        super().__init__("Home Assistant refused the token (HTTP 401): check HA_TOKEN")
+
+
+class EntityMissing(HaError):
+    def __init__(self, entity: str):
+        super().__init__(f"Home Assistant entity not found: {entity}")
+        self.entity = entity
+
+
+# mac -> device; one template call instead of one request per device
+DEVICES_TEMPLATE = r"""{%- set ns = namespace(out=[], seen=[]) -%}
+{%- for s in states -%}
+  {%- set d = device_id(s.entity_id) -%}
+  {%- if d and d not in ns.seen -%}
+    {%- set ns.seen = ns.seen + [d] -%}
+    {%- set macs = (device_attr(d, 'connections') or []) | selectattr(0, 'eq', 'mac') | map(attribute=1) | list -%}
+    {%- if macs -%}
+      {%- set bs = namespace(l=[]) -%}
+      {%- set ss = namespace(l=[]) -%}
+      {%- for e in device_entities(d) if e.startswith('binary_sensor.') -%}
+        {%- set bs.l = bs.l + [[e, state_attr(e, 'device_class') or '']] -%}
+      {%- endfor -%}
+      {%- for e in device_entities(d) if e.startswith('sensor.') -%}
+        {%- set ss.l = ss.l + [[e, state_attr(e, 'unit_of_measurement') or '']] -%}
+      {%- endfor -%}
+      {%- set ns.out = ns.out + [{'mac': macs[0] | lower, 'name': device_attr(d, 'name_by_user') or device_attr(d, 'name') or '',
+          'area': area_name(d) or '', 'floor': (floor_name(area_id(d)) if area_id(d) else '') or '',
+          'model': device_attr(d, 'model') or '', 'maker': device_attr(d, 'manufacturer') or '',
+          'binary': bs.l, 'sensors': ss.l}] -%}
+    {%- endif -%}
+  {%- endif -%}
+{%- endfor -%}
+{{ ns.out | tojson }}"""
+
+
+def merge_devices(rows: list[dict]) -> dict[str, dict]:
+    """Several HA devices can share a MAC (an ESPHome device and its UniFi tracker):
+    merged into one, the first non-empty value of each field kept."""
+    out: dict[str, dict] = {}
+    for d in rows:
+        cur = out.get(d["mac"])
+        if cur is None:
+            out[d["mac"]] = {**d, "binary": list(d.get("binary") or []), "sensors": list(d.get("sensors") or [])}
+            continue
+        for k in ("name", "area", "floor", "model", "maker"):
+            if not cur.get(k) and d.get(k):
+                cur[k] = d[k]
+        have = {e for e, _ in cur["binary"]}
+        cur["binary"] += [b for b in d.get("binary") or [] if b[0] not in have]
+        have = {e for e, _ in cur["sensors"]}
+        cur["sensors"] += [x for x in d.get("sensors") or [] if x[0] not in have]
+    return out
+
+
+class HomeAssistant:
+    def __init__(self, cfg, session=None, clock=time.time):
+        """`cfg` has url, token, verify_ssl. `session` is a requests.Session-like object
+        (tests pass a fake); `clock` is used for the caches."""
+        self.url = (cfg.url or "").rstrip("/")
+        self.configured = bool(cfg.url and cfg.token)
+        self.verify = cfg.verify_ssl
+        self.clock = clock
+        if session is None:
+            import requests
+            session = requests.Session()
+        self.s = session
+        if self.configured:
+            self.s.headers["Authorization"] = f"Bearer {cfg.token}"
+        self._cache: dict[str, tuple[float, object]] = {}
+        self._lock = threading.Lock()
+
+    # ---------------------------------------------------------------- calls
+    def _call(self, method: str, path: str, timeout: float, **kw):
+        if not self.configured:
+            raise NotConfigured()
+        try:
+            r = self.s.request(method, self.url + path, timeout=timeout, verify=self.verify, **kw)
+        except Exception as e:  # noqa: BLE001 - connection refused, timeout, DNS...
+            raise HaError(f"Cannot reach Home Assistant at {self.url}: {e}") from e
+        if r.status_code == 401:
+            raise AuthRefused()
+        return r
+
+    def _cached(self, key: str, ttl: float, fetch, max_age: float | None):
+        age = ttl if max_age is None else max_age
+        with self._lock:
+            hit = self._cache.get(key)
+        if hit and self.clock() - hit[0] < age:
+            return hit[1]
+        val = fetch()
+        with self._lock:
+            self._cache[key] = (self.clock(), val)
+        return val
+
+    def read(self, entity: str) -> str | None:
+        """The entity's state string. Raises EntityMissing (404), AuthRefused, HaError."""
+        r = self._call("GET", f"/api/states/{entity}", ENTITY_TIMEOUT_S)
+        if r.status_code == 404:
+            raise EntityMissing(entity)
+        if r.status_code >= 400:
+            raise HaError(f"Home Assistant answered HTTP {r.status_code} for {entity}")
+        return r.json().get("state")
+
+    def entities(self, max_age: float | None = None) -> list[dict]:
+        """binary_sensor / sensor entities: [{id, name, state}], cached 60 s."""
+        def fetch():
+            r = self._call("GET", "/api/states", LIST_TIMEOUT_S)
+            if r.status_code >= 400:
+                raise HaError(f"Home Assistant answered HTTP {r.status_code}")
+            return [{"id": e["entity_id"], "name": (e.get("attributes") or {}).get("friendly_name") or "",
+                     "state": e.get("state")}
+                    for e in r.json() if str(e.get("entity_id", "")).split(".")[0] in ("binary_sensor", "sensor")]
+        return self._cached("entities", ENTITIES_TTL_S, fetch, max_age)
+
+    def devices(self, max_age: float | None = None) -> dict[str, dict]:
+        """mac -> {mac, name, area, floor, model, maker, binary: [[entity, device_class]],
+        sensors: [[entity, unit]]}, cached 120 s."""
+        def fetch():
+            r = self._call("POST", "/api/template", LIST_TIMEOUT_S, json={"template": DEVICES_TEMPLATE})
+            if r.status_code >= 400:
+                raise HaError(f"Home Assistant answered HTTP {r.status_code} to the device query")
+            return merge_devices(r.json())
+        return self._cached("devices", DEVICES_TTL_S, fetch, max_age)

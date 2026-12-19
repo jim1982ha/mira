@@ -1,0 +1,90 @@
+# MIRA — example config. Copy to config/config.yaml.
+
+# Where readings come from:
+#   api       – UniFi Network API (works on any UDR, but refreshes slowly)
+#   ssh       – SSH into the UDR and read radio station stats (experimental, faster)
+#   simulator – fake data to try the dashboard / Home Assistant entities
+source: api
+poll_interval_s: 2
+
+unifi:
+  host: 192.168.1.1          # your UDR
+  username: mira     # create a LOCAL read-only admin in UniFi OS (no 2FA)
+  password: ""               # or set UNIFI_PASSWORD in .env
+  site: default
+  verify_ssl: false
+
+# Several radios (access points, gateway with WiFi)? With source: api nothing to do:
+# point unifi.host at your console (UDR, UDM, UCG Ultra...). With source: ssh, list them:
+#   hosts:
+#     - {host: 192.168.1.20, name: "Hall AP", username: ubnt-admin, password_env: AP_SSH_PASSWORD}
+ssh:
+  host: 192.168.1.1
+  username: root
+  password: ""               # or UDR_SSH_PASSWORD in .env (enable SSH in UniFi OS settings)
+  key_file: ""
+  command: auto              # auto | any command printing `iw station dump` or `mca-dump` output
+
+# Static WiFi devices whose signal path crosses the area you want to watch.
+# Run `docker compose run --rm mira clients` to see candidates.
+# `ip` is optional with source: api (learned automatically); needed for pinging with source: ssh.
+# Give anchors a fixed IP (DHCP reservation in UniFi) so pinging keeps working.
+anchors:
+  - {mac: "aa:bb:cc:00:00:01", name: "Living room IR blaster", zone: "Living Room", ip: 192.168.1.51}
+  - {mac: "aa:bb:cc:00:00:02", name: "Office IR blaster", zone: "Office"}
+  - {mac: "aa:bb:cc:00:00:03", name: "Bedroom IR blaster", zone: "Bedroom"}
+  - {mac: "aa:bb:cc:00:00:04", name: "Smart speaker", zone: "Kitchen"}
+  - {mac: "aa:bb:cc:00:00:05", name: "Air purifier", zone: "Bedroom"}
+  # A device that is also a presence sensor (read from Home Assistant, token in HA_TOKEN):
+  # - mac: "aa:bb:cc:00:00:06"
+  #   name: "Office radar"
+  #   zone: "Office"
+  #   sensor:
+  #     kind: radar                                   # radar (presence) | csi (motion)
+  #     motion_entity: binary_sensor.office_radar_presence
+  #     moving_entity: binary_sensor.office_radar_moving   # optional
+# Everything here can also be edited in the dashboard (gear button > Settings).
+
+# Ping anchors so quiet IoT devices answer ~2x/s -> many more fresh signal readings.
+ping_anchors: true
+ping_interval_s: 0.5
+
+# Optional: phones for classic "is someone home" detection.
+phones:
+  - {mac: "aa:bb:cc:00:00:10", name: "My phone"}
+
+detector:
+  window_s: 30               # use 120–300 with source: api (slow refresh)
+  min_samples: 5             # use 3 with source: api
+  motion_threshold: 3.0      # raise if you get false alarms, lower if it misses you
+  hold_s: 300                # occupancy stays ON this long after the last motion
+  min_anchors: 1             # with 2+ anchors per zone, 2 cuts false alarms
+  mean_weight: 0.5           # how much a "standing still in the path" drop counts
+  auto_baseline: true
+
+mqtt:
+  enabled: true
+  host: 192.168.1.10         # your Mosquitto
+  port: 1883
+  username: ""               # or MQTT_USERNAME / MQTT_PASSWORD in .env
+  password: ""
+  base_topic: mira
+  discovery_prefix: homeassistant
+
+web_port: 8099
+
+# Easiest: click "Floor plan" in the dashboard to import a picture or a 3D model (.glb)
+# and draw/name the rooms there (saved in /data, overrides this section).
+# Optional floor plan for the Live view. Without it, MIRA starts from a sample plan
+# (plain rooms) and places devices automatically. Units are arbitrary (plan is `size` wide/high).
+# layout:
+#   size: [100, 62]
+#   udr: [55, 31]                       # where the router sits
+#   rooms:                              # [x, y, width, height]
+#     "Living Room": [2, 2, 46, 34]
+#     "Kitchen":     [2, 38, 30, 22]
+#     "Bedroom":     [62, 2, 36, 30]
+#     "Office":      [62, 34, 36, 26]
+#   anchors:                            # optional fixed device positions
+#     "aa:bb:cc:00:00:05": [80, 20]
+state_dir: /data

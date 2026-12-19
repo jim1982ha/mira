@@ -1,0 +1,313 @@
+<!doctype html>
+<html lang="en" data-theme="auto">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>MIRA</title>
+<meta name="description" content="MIRA: Motion & Indoor Radio Analytics. Device-free room presence from your UniFi Dream Router">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#F6F7F9">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0F1115">
+<meta name="color-scheme" content="light dark">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="icon" href="favicon.ico" sizes="any">
+<link rel="icon" href="icons/icon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="MIRA">
+<!--SPLASH-->
+<link rel="apple-touch-startup-image" media="(device-width: 440px) and (device-height: 956px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait) and (prefers-color-scheme: light)" href="splash/splash-1320x2868-light.png">
+<link rel="apple-touch-startup-image" media="(device-width: 440px) and (device-height: 956px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait) and (prefers-color-scheme: dark)" href="splash/splash-1320x2868-dark.png">
+<link rel="apple-touch-startup-image" media="(device-width: 402px) and (device-height: 874px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait) and (prefers-color-scheme: light)" href="splash/splash-1206x2622-light.png">
+<link rel="apple-touch-startup-image" media="(device-width: 402px) and (device-height: 874px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait) and (prefers-color-scheme: dark)" href="splash/splash-1206x2622-dark.png">
+<link rel="apple-touch-startup-image" media="(device-width: 430px) and (device-height: 932px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait) and (prefers-color-scheme: light)" href="splash/splash-1290x2796-light.png">
+<link rel="apple-touch-startup-image" media="(device-width: 430px) and (device-height: 932px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait) and (prefers-color-scheme: dark)" href="splash/splash-1290x2796-dark.png">
+<link rel="apple-touch-startup-image" media="(device-width: 393px) and (device-height: 852px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait) and (prefers-color-scheme: light)" href="splash/splash-1179x2556-light.png">
+<link rel="apple-touch-startup-image" media="(device-width: 393px) and (device-height: 852px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait) and (prefers-color-scheme: dark)" href="splash/splash-1179x2556-dark.png">
+<link rel="apple-touch-startup-image" media="(device-width: 428px) and (device-height: 926px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait) and (prefers-color-scheme: light)" href="splash/splash-1284x2778-light.png">
+<link rel="apple-touch-startup-image" media="(device-width: 428px) and (device-height: 926px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait) and (prefers-color-scheme: dark)" href="splash/splash-1284x2778-dark.png">
+<link rel="apple-touch-startup-image" media="(device-width: 390px) and (device-height: 844px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait) and (prefers-color-scheme: light)" href="splash/splash-1170x2532-light.png">
+<link rel="apple-touch-startup-image" media="(device-width: 390px) and (device-height: 844px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait) and (prefers-color-scheme: dark)" href="splash/splash-1170x2532-dark.png">
+<link rel="apple-touch-startup-image" media="(device-width: 375px) and (device-height: 812px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait) and (prefers-color-scheme: light)" href="splash/splash-1125x2436-light.png">
+<link rel="apple-touch-startup-image" media="(device-width: 375px) and (device-height: 812px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait) and (prefers-color-scheme: dark)" href="splash/splash-1125x2436-dark.png">
+<link rel="apple-touch-startup-image" media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait) and (prefers-color-scheme: light)" href="splash/splash-1242x2688-light.png">
+<link rel="apple-touch-startup-image" media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait) and (prefers-color-scheme: dark)" href="splash/splash-1242x2688-dark.png">
+<link rel="apple-touch-startup-image" media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait) and (prefers-color-scheme: light)" href="splash/splash-828x1792-light.png">
+<link rel="apple-touch-startup-image" media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait) and (prefers-color-scheme: dark)" href="splash/splash-828x1792-dark.png">
+<link rel="apple-touch-startup-image" media="(device-width: 375px) and (device-height: 667px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait) and (prefers-color-scheme: light)" href="splash/splash-750x1334-light.png">
+<link rel="apple-touch-startup-image" media="(device-width: 375px) and (device-height: 667px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait) and (prefers-color-scheme: dark)" href="splash/splash-750x1334-dark.png">
+<link rel="apple-touch-startup-image" media="(device-width: 1024px) and (device-height: 1366px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait) and (prefers-color-scheme: light)" href="splash/splash-2048x2732-light.png">
+<link rel="apple-touch-startup-image" media="(device-width: 1024px) and (device-height: 1366px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait) and (prefers-color-scheme: dark)" href="splash/splash-2048x2732-dark.png">
+<link rel="apple-touch-startup-image" media="(device-width: 834px) and (device-height: 1194px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait) and (prefers-color-scheme: light)" href="splash/splash-1668x2388-light.png">
+<link rel="apple-touch-startup-image" media="(device-width: 834px) and (device-height: 1194px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait) and (prefers-color-scheme: dark)" href="splash/splash-1668x2388-dark.png">
+<link rel="apple-touch-startup-image" media="(device-width: 820px) and (device-height: 1180px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait) and (prefers-color-scheme: light)" href="splash/splash-1640x2360-light.png">
+<link rel="apple-touch-startup-image" media="(device-width: 820px) and (device-height: 1180px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait) and (prefers-color-scheme: dark)" href="splash/splash-1640x2360-dark.png">
+<link rel="apple-touch-startup-image" media="(device-width: 810px) and (device-height: 1080px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait) and (prefers-color-scheme: light)" href="splash/splash-1620x2160-light.png">
+<link rel="apple-touch-startup-image" media="(device-width: 810px) and (device-height: 1080px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait) and (prefers-color-scheme: dark)" href="splash/splash-1620x2160-dark.png">
+<!--/SPLASH-->
+<script>/* apply saved theme before first paint */
+try{const t=localStorage.getItem('theme');if(t)document.documentElement.dataset.theme=t}catch(e){}
+</script>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand"><img src="favicon.svg" alt="" width="28" height="28"><span class="name">MIRA</span></div>
+  <button id="homePill" class="pill" title="Someone is home when a phone is on the Wi-Fi or a room is occupied">
+    <i class="dot"></i><span id="homeText">–</span>
+  </button>
+  <div id="phones" class="phones"></div>
+  <button id="statusPill" class="pill quiet" title="Detection status: open the device check-up"></button>
+  <div class="actions">
+    <button id="installBtn" class="btn ghost" hidden aria-label="Install app">Install</button>
+    <button id="themeBtn" class="btn icon" aria-label="Theme" title="Theme"></button>
+    <button id="setBtn" class="btn icon" aria-label="Settings" title="Settings: devices, rooms, sensors, detection"></button>
+    <div class="calwrap">
+      <button id="calibBtn" class="btn primary" title="Calibrate the whole home">Calibrate</button><button id="calibMore" class="btn primary calmore" aria-expanded="false" aria-controls="calibMenu" aria-label="Calibrate one room" title="Calibrate one room">▾</button>
+      <div id="calibMenu" class="dispmenu calmenu" hidden></div>
+    </div>
+    <button id="wallExit" class="btn ghost" hidden>Exit wall view</button>
+  </div>
+</header>
+<div id="offline" class="banner" hidden>Can't reach MIRA. Showing the last data received.</div>
+<div id="error" class="banner warn" hidden></div>
+<div id="calibBanner" class="banner calib" role="status" hidden>
+  <div class="calib-row"><b id="calibWhat">Calibrating the whole home</b><span id="calibKeep">Keep every room empty</span><span id="calibLeft" class="calib-left"></span></div>
+  <div class="calib-bar"><i id="calibFill"></i></div>
+</div>
+
+<main class="app">
+  <section class="stage card" aria-label="Live floor plan">
+    <div class="tools">
+      <div class="dispwrap">
+        <button id="dispBtn" class="tool" aria-expanded="false" aria-controls="dispMenu" title="What the floor plan shows">Display ▾</button>
+        <div id="dispMenu" class="dispmenu" hidden>
+          <label class="dm-row"><span><b>Rooms</b><small>each room's name and state</small></span><input id="roomsChk" type="checkbox" class="st-switch"></label>
+          <label class="dm-row"><span><b>Device names</b><small>the name next to each device</small></span><input id="namesChk" type="checkbox" class="st-switch"></label>
+          <label class="dm-row"><span><b>Waves</b><small>the Wi-Fi signal paths</small></span><input id="wavesChk" type="checkbox" class="st-switch"></label>
+        </div>
+      </div>
+      <div class="seg" role="group" aria-label="View">
+        <button data-view="2d" aria-pressed="true">2D</button><button data-view="3d" aria-pressed="false">3D</button>
+      </div>
+      <button id="wallBtn" class="tool icon" title="Wall view: full screen plan for a tablet">⤢</button>
+      <button id="infoBtn" class="tool icon info" aria-expanded="false" aria-controls="legend" aria-label="What the drawing means" title="What the drawing means"></button>
+    </div>
+    <div id="replayTag" class="replaytag" hidden></div>
+    <canvas id="live" aria-label="Live floor plan. Tap a room for details."></canvas>
+    <div id="live3d" hidden></div>
+    <div id="legend" class="legend card" hidden>
+      <h3>Reading the plan</h3>
+      <ul>
+        <li><i class="lg wave"></i>Wi-Fi path from the router or access point to a device. Calm paths are thin and blue.</li>
+        <li><i class="lg hot"></i>A disturbed path swells and turns orange as its score rises.</li>
+        <li><i class="lg csi"></i>Radar or CSI sensor (hexagon), with its own detection.</li>
+        <li><i class="lg walk"></i>Orange room, walking figure: movement now.</li>
+        <li><i class="lg stand"></i>Green room, standing figure: still occupied (recent movement, or a radar sees someone).</li>
+      </ul>
+      <p>Signal strength can't locate a person inside a room or read a pose. A figure is a room status, drawn on the room's most disturbed path or next to its sensor.</p>
+      <p>Tap a room to see why it is flagged.</p>
+    </div>
+  </section>
+
+  <section class="timeline card" aria-label="Timeline and replay">
+    <div class="tl-bar">
+      <button id="liveBtn" class="btn small live-on">● Live</button>
+      <button id="playBtn" class="btn small icon" aria-label="Replay the timeline" title="Replay (space). Quiet stretches are skipped quickly.">▶</button>
+      <span id="tlTime" class="tl-time">Now</span>
+      <div class="seg" id="tlRange" role="group" aria-label="Timeline range">
+        <button data-h="6" aria-pressed="false">6 h</button><button data-h="24" aria-pressed="true">24 h</button>
+      </div>
+    </div>
+    <canvas id="lanes" tabindex="0" role="slider" aria-label="Replay time. Left and right arrows move by 5 minutes." aria-valuetext="Now"></canvas>
+    <div class="tl-key"><span><i class="k mo"></i>movement</span><span><i class="k oc"></i>occupied</span><span><i class="k home"></i>someone home</span>
+      <span><i class="k cal"></i>calibrating</span><span><i class="k pin"></i>room event</span><span><i class="k pin arr"></i>phone arrives</span><span><i class="k pin lv"></i>leaves / room empties</span>
+      <span class="hint">tap a circle to jump there</span></div>
+  </section>
+
+  <aside class="panel card">
+    <nav class="ptabs" role="tablist">
+      <button role="tab" data-p="rooms" aria-selected="true">Rooms</button>
+      <button role="tab" data-p="devices" aria-selected="false">Devices<span id="devBadge" class="badge" hidden></span></button>
+      <button role="tab" data-p="events" aria-selected="false">Events<span id="evBadge" class="badge" hidden></span></button>
+      <button role="tab" data-p="week" aria-selected="false">Week</button>
+    </nav>
+    <div class="pbody">
+      <section id="p-rooms" role="tabpanel">
+        <div id="roomList"></div>
+        <div id="roomDetail" hidden></div>
+      </section>
+      <section id="p-devices" role="tabpanel" hidden>
+        <div class="phead"><p class="mut small" id="devSummary"></p><span><button id="findDevs" class="btn small primary">Find devices</button> <button id="stEditDevs" class="btn small ghost">Edit</button></span></div>
+        <div id="devList"></div>
+      </section>
+      <section id="p-events" role="tabpanel" hidden>
+        <div class="phead"><div class="chips" id="evFilter"></div><button id="notifBtn" class="btn small ghost">Enable notifications</button></div>
+        <div id="events"><p class="mut pad">No events yet.</p></div>
+        <p class="foot">Tap an event to replay that moment. Notifications only appear while the app is open; for phone alerts, use the Home Assistant automation in the README (events are published on MQTT).</p>
+      </section>
+      <section id="p-week" role="tabpanel" hidden>
+        <div class="phead"><h3 class="ph">When rooms are busy</h3>
+          <div class="seg" id="hmRange" role="group" aria-label="Heatmap range"><button data-d="1" aria-pressed="false">Today</button><button data-d="7" aria-pressed="true">7 days</button></div></div>
+        <div id="heatmap" class="heatmap"></div>
+        <div class="hmscale"><span>less</span><i></i><span>more movement</span></div>
+        <p class="mut small" id="hmHint"></p>
+      </section>
+    </div>
+  </aside>
+</main>
+
+<dialog id="calibDlg">
+  <form method="dialog">
+    <h3 id="calibTitle">Calibrate the whole home</h3>
+    <p id="calibText">Leave every room empty while it records the baseline. Recalibrate after moving furniture or devices.</p>
+    <label>Duration
+      <select id="calibDur"><option value="300">5 minutes</option><option value="600" selected>10 minutes</option><option value="1800">30 minutes</option></select>
+    </label>
+    <div class="row"><button value="cancel" class="btn ghost">Cancel</button><button value="ok" class="btn primary" id="calibGo">Start</button></div>
+  </form>
+</dialog>
+
+<dialog id="planDlg" class="plandlg" aria-label="Floor plan editor">
+  <div class="pe-head">
+    <h3>Floor plan</h3>
+    <div class="pe-tools">
+      <label class="btn small ghost" title="PNG, JPEG or WebP picture of your floor plan">Import picture<input id="peFile" type="file" accept="image/png,image/jpeg,image/webp" hidden></label>
+      <label class="btn small ghost" title="3D model of your home (.glb). Its rooms are imported too when it has them.">Import 3D model (.glb)<input id="peGlb" type="file" accept=".glb,model/gltf-binary" hidden></label>
+      <button id="peAddRoom" class="btn small ghost">Add room</button>
+      <button id="peDefault" class="btn small ghost" title="Load the sample plan that ships with MIRA (plain rooms, no picture)">Sample plan</button>
+    </div>
+  </div>
+  <div class="pe-body">
+    <canvas id="peCanvas" aria-label="Floor plan: drag on empty space to draw a room"></canvas>
+    <aside class="pe-side">
+      <div id="peHint" class="pe-hint">
+        <b>Drag on the plan</b> to draw a room, or click a room to rename, move or resize it.
+        Drag your router / access points and the devices to where they really are.
+      </div>
+      <div id="peRoomBox" hidden>
+        <label class="pe-field">Room name
+          <input id="peName" list="peZoneList" autocomplete="off" maxlength="60">
+        </label>
+        <datalist id="peZoneList"></datalist>
+        <button id="peDelRoom" class="btn small ghost danger">Delete room</button>
+      </div>
+      <div id="peRadarBox" hidden>
+        <h4 id="peRadarName">Radar</h4>
+        <p class="pe-note">This radar reports where people are. Turn it to match the way it really faces:
+          the dots show what it sees now, so stand somewhere and check your dot lands on you.</p>
+        <label class="pe-field">Direction <span id="peFacingVal" class="hint"></span>
+          <input id="peFacing" type="range" min="0" max="359" step="1"></label>
+        <label class="pe-check"><input id="peMirror" type="checkbox"> Swap left and right
+          <small class="hint">if dots move the opposite way to people</small></label>
+        <p id="peRadarScale" class="pe-note"></p>
+        <button id="peRadarOff" class="btn small ghost">Don't place people from this radar</button>
+      </div>
+      <h4>Rooms from your config</h4>
+      <ul id="peZones" class="pe-zones"></ul>
+      <p class="pe-note">A room shows live presence when its name matches one of these.
+        Other names (Kitchen, Bathroom…) are just labels. <span id="peLabels"></span></p>
+      <h4>Files</h4>
+      <p id="peAssets" class="pe-note"></p>
+      <label class="pe-field" title="Needed to place people from a radar's distances. With a 3D model, its size is used when this is empty.">Plan width in metres
+        <input id="peMeters" type="number" min="1" max="1000" step="0.1"></label>
+      <div class="pe-row">
+        <button id="peNoImg" class="btn small ghost">Remove picture</button>
+        <button id="peNoModel" class="btn small ghost">Remove 3D model</button>
+        <button id="peUnpin" class="btn small ghost" title="Let MIRA place the router, access points and devices automatically">Auto-place devices</button>
+      </div>
+    </aside>
+  </div>
+  <div class="pe-foot">
+    <span id="peMsg" class="pe-msg" role="status"></span>
+    <button id="peCancel" class="btn ghost">Cancel</button>
+    <button id="peSave" class="btn primary">Save</button>
+  </div>
+</dialog>
+
+<dialog id="setDlg" class="plandlg setdlg" aria-label="Settings">
+  <div class="pe-head">
+    <h3><span class="st-acro" title="MIRA"><b>M</b>otion &amp; <b>I</b>ndoor <b>R</b>adio <b>A</b>nalytics</span> Settings</h3>
+    <nav class="tabs st-tabs" role="tablist">
+      <button role="tab" data-st="find" aria-selected="false">Find devices</button>
+      <button role="tab" data-st="devices" aria-selected="true">Devices</button>
+      <button role="tab" data-st="detection" aria-selected="false">Detection</button>
+      <button role="tab" data-st="plan" aria-selected="false">Floor plan</button>
+      <button role="tab" data-st="connections" aria-selected="false">Connections</button>
+      <button role="tab" data-st="backup" aria-selected="false">Backup</button>
+    </nav>
+  </div>
+  <div id="stRo" class="banner warn" hidden></div>
+  <div class="st-body">
+    <section data-stp="find" hidden>
+      <p class="pe-hint">Wi-Fi devices UniFi sees that could help, best first. Good ones are always on, report often,
+        and sit so people walk between them and their access point. <b>Add</b> puts one on the Devices tab; press Save to apply.</p>
+      <div class="fd-bar"><input id="fdSearch" type="search" placeholder="Search name, MAC, room, access point…" aria-label="Search devices">
+        <button id="fdRefresh" class="btn small ghost">Refresh</button></div>
+      <div id="fdStatus" class="pe-note" role="status"></div>
+      <div id="fdSync" class="fd-sync" hidden></div>
+      <div id="fdAps" class="fd-aps"></div>
+      <div id="fdList"></div>
+      <datalist id="fdRooms"></datalist>
+    </section>
+    <section data-stp="devices">
+      <p class="pe-hint">Each device once, under its room. <span class="st-ha">HA</span> marks names and rooms that come from Home Assistant:
+        change them there and MIRA follows within 10 minutes. A device that is also a radar or a Wi-Fi sensing board gets its sensor here.</p>
+      <div id="stDevices"></div>
+      <div class="pe-row"><button id="stAddDev" class="btn small ghost">Add WiFi device</button>
+        <button id="stAddSen" class="btn small ghost" title="A sensor that is not one of the WiFi devices (e.g. Zigbee or wired)">Add sensor without WiFi</button></div>
+      <div id="stSenWrap"><h4>Sensors without a WiFi device</h4><div id="stSensors"></div></div>
+      <h4>Phones <span class="hint">home / away</span></h4>
+      <div id="stPhones"></div>
+      <div class="pe-row"><button id="stAddPhone" class="btn small ghost">Add phone</button></div>
+      <datalist id="stZoneList"></datalist>
+    </section>
+    <section data-stp="detection" hidden>
+      <div class="st-cards" id="stOpts"></div>   <!-- drawn from the settings table (mira/options.py) -->
+    </section>
+    <section data-stp="plan" hidden>
+      <div class="st-cards"><div class="st-card"><h5>Floor plan</h5>
+        <div class="st-item"><span class="st-txt"><b>Plan, rooms and device spots</b><small>Import a floor plan image or 3D model, draw and name the rooms, place each device and set a radar's direction.</small></span>
+          <span class="st-ctl"><button id="planEditBtn" class="btn primary">Open the editor</button></span></div></div></div>
+    </section>
+    <section data-stp="backup" hidden>
+      <div class="st-cards">
+        <div class="st-card"><h5>Export</h5>
+          <div class="st-item"><span class="st-txt"><b>Include history</b><small>the timeline, events and week view</small></span>
+            <span class="st-ctl"><input id="bkHistory" type="checkbox" class="st-switch" checked></span></div>
+          <div class="st-item"><span class="st-txt"><b>Download a backup</b><small>devices, rooms, sensors, phones, detection settings, the UniFi, Home Assistant and MQTT addresses,
+            the floor plan with its image or 3D model, and the empty-room calibration, in one .zip file.
+            Passwords and tokens are not in it: they stay in <code>~/docker/.env</code>.</small></span>
+            <span class="st-ctl"><a id="bkExport" class="btn primary" href="api/export" download>Download</a></span></div>
+        </div>
+        <div class="st-card"><h5>Import</h5>
+          <div class="st-item"><span class="st-txt"><b>Restore a backup</b><small>replaces everything above with what the file holds. You see what is in it before anything changes,
+            and the current files are kept in a backup-before-import folder in MIRA's data folder.</small></span>
+            <span class="st-ctl"><label class="btn ghost" for="bkFile">Choose file…</label><input id="bkFile" type="file" accept=".zip,application/zip" hidden></span></div>
+          <div id="bkCheck" class="bk-check" hidden></div>
+        </div>
+      </div>
+    </section>
+    <section data-stp="connections" hidden>
+      <div id="stConn" class="st-cards"></div>
+      <p class="pe-note">These addresses receive your passwords and tokens, so they can only be changed in
+        <code id="stPath">config.yaml</code>. Passwords and tokens stay in <code>~/docker/.env</code>.</p>
+    </section>
+  </div>
+  <div class="pe-foot">
+    <span id="stMsg" class="pe-msg" role="status"></span>
+    <button id="stCancel" class="btn ghost">Cancel</button>
+    <button id="stSave" class="btn primary">Save</button>
+  </div>
+</dialog>
+
+<script src="common.js"></script>
+<script src="layout.js"></script>
+<script src="live.js"></script>
+<script src="app.js"></script>
+<script src="planedit.js"></script>
+<script src="settings.js"></script>
+</body>
+</html>

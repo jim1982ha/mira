@@ -1,0 +1,84 @@
+"""What each Wi-Fi device and each sensor is doing, in plain words: the one place that decides.
+
+`annotate(state)` adds a `verdict` {level, label, text} to every anchor and every sensor
+of an evaluated state, and `now` (what the sensor says, e.g. "sees someone") to every
+sensor. The dashboard only draws them. The reading-rate cut-offs
+are shared with device discovery (discover.recommend).
+"""
+from __future__ import annotations
+
+MIN_RATE = 1.0        # new readings a minute below which a device only shows slow, coarse presence
+GOOD_RATE = 2.0       # ... at or above which it is a good anchor
+
+
+def duration(s: float) -> str:
+    m = s / 60
+    return f"{round(m, 1):g} min" if m >= 1 else f"{round(s)} s"
+
+
+def _v(level: str, label: str, text: str) -> dict:
+    return {"level": level, "label": label, "text": text}
+
+
+def anchor_verdict(a: dict, det: dict, threshold: float, multi_ap: bool) -> dict:
+    """`a` is one anchor of the state; `det` the state's detector timings."""
+    window = det.get("window_s") or 0
+    stale = max(180.0, window)
+    if a.get("age") is not None and a["age"] > stale:
+        return _v("bad", "No new readings", f"Not heard for {duration(a['age'])}. Is it on and connected to the Wi-Fi?")
+    if a.get("age") is None and not a.get("n"):
+        return _v("bad", "Not seen", "The router hasn't reported this device since MIRA started. Check the MAC address.")
+    if a.get("flat"):
+        return _v("bad", "Signal never changes", "Its signal hasn't moved in over an hour, so nobody walks between it and "
+                  "the router: it can't see anyone. Move it so the room is between it and the router, or remove it.")
+    if a.get("rate") is not None and a["rate"] < MIN_RATE:
+        return _v("warn", "Too few readings", f"Only {a['rate']:g} new readings a minute: it can only show slow, coarse presence.")
+    if a.get("std") is None:
+        return _v("info", "Collecting readings",
+                  f"It needs {det.get('min_samples') or 'a few'} readings in its {duration(window)} window before it can score.")
+    if a.get("base_std") is None:
+        return _v("info", "Learning", f"No empty-room baseline yet. Calibrate, or wait about {duration(det.get('learn_s') or 600)}.")
+    if multi_ap and a.get("roams"):
+        return _v("warn", f"Switched access point {a['roams']}×",
+                  "Each switch restarts its window. If it keeps switching, lock it to one access point in UniFi.")
+    score = a.get("score") or 0.0
+    if score >= threshold:
+        return _v("hot", "Disturbed now", f"Score {score:.1f} is over the threshold {threshold:.1f}: something is moving in its path.")
+    return _v("ok", "Working", f"Score {score:.1f} (threshold {threshold:.1f}).")
+
+
+def sensor_now(n: dict) -> str:
+    """What a sensor says now, as a short phrase ("ESP32 sees someone")."""
+    if n.get("missing"):
+        return "entity not found in Home Assistant"
+    if not n.get("online"):
+        return "offline"
+    if n.get("moving"):
+        return "sees movement"
+    if n.get("motion"):
+        return "sees someone" if n.get("kind") == "radar" else "detects motion"
+    return "sees nobody" if n.get("kind") == "radar" else "no motion"
+
+
+def sensor_verdict(n: dict, stale_s: float) -> dict:
+    if n.get("missing"):
+        return _v("bad", "Entity not found", f"Home Assistant has no entity {', '.join(n['missing'])}. "
+                  "Fix the id in Settings (it suggests the right one).")
+    if not n.get("online"):
+        return _v("bad", "Offline", f"No update from Home Assistant in the last {round(stale_s)} s.")
+    if n.get("wifi_issue") and n.get("kind") != "radar":
+        return _v("warn", "Wi-Fi sensing paused", f"It {n['wifi_issue']}: ignored until it recovers.")
+    return _v("hot" if n.get("moving") or n.get("motion") else "ok", "Working", f"Now: {sensor_now(n)}.")
+
+
+def annotate(state: dict) -> dict:
+    """Add `verdict` to every anchor and sensor, and `now` to every sensor, of an evaluated state (needs state['detector'],
+    state['threshold'] and state['radios'])."""
+    det, thr = state.get("detector") or {}, float(state.get("threshold") or 0)
+    multi_ap = len(state.get("radios") or {}) > 1
+    for a in state.get("anchors", {}).values():
+        a["verdict"] = anchor_verdict(a, det, thr, multi_ap)
+    for n in (state.get("csi") or {}).values():
+        n["verdict"] = sensor_verdict(n, det.get("sensor_stale_s") or 30)
+        n["now"] = sensor_now(n)
+    return state

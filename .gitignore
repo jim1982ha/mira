@@ -1,0 +1,19 @@
+# runtime state and local settings (live config, learned baseline, history)
+/config/
+/data/
+.env
+# Python / tooling
+__pycache__/
+*.pyc
+.pytest_cache/
+# macOS resource-fork files
+._*
+.DS_Store
+
+# browser check
+tools/smoke/node_modules/
+tools/smoke/shots/
+.ruff_cache/
+
+# private files: your home plan and model, old configs (never published)
+/private/

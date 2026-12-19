@@ -1,0 +1,11 @@
+services:
+  mira:
+    build: .
+    container_name: mira
+    restart: unless-stopped
+    env_file: .env
+    volumes:
+      - ./config:/config        # writable: the Settings screen saves config.yaml
+      - ./data:/data
+    ports:
+      - "8099:8099"

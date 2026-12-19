@@ -1,0 +1,256 @@
+"use strict";
+/* Shared floor-plan layout (plan units) for the 2D and 3D live views. */
+
+/* How each room state (decided by the server, mira/roomstate.py) is shown: one table for
+ * the panel, the timeline, the 2D plan and the 3D view. */
+/* A plan without a saved size is 100 x 62 plan units (the server's default too: mira/layout.py). */
+window.PLAN_SIZE = [100, 62];
+
+window.ROOM_STATE = {
+  nodata: { label: "No data", cls: "" },
+  learning: { label: "Learning", cls: "" },
+  movement: { label: "Movement", cls: "hot" },
+  occupied: { label: "Occupied", cls: "ok" },
+  empty: { label: "Empty", cls: "" },
+};
+const _inPoly = (p, pts) => {
+  let c = false;
+  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+    const a = pts[i], b = pts[j];
+    if ((a.y > p.y) !== (b.y > p.y) && p.x < ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) + a.x) c = !c;
+  }
+  return c;
+};
+window.PresenceInPoly = _inPoly;
+/* A point well inside a polygon (where a label fits best): the grid sample
+ * farthest from every edge. */
+const _labelPoint = (pts, bb) => {
+  const segDist = (p, a, b) => {
+    const dx = b.x - a.x, dy = b.y - a.y, L = dx * dx + dy * dy || 1;
+    const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / L));
+    return Math.hypot(p.x - a.x - t * dx, p.y - a.y - t * dy);
+  };
+  let best = { x: bb.x + bb.w / 2, y: bb.y + bb.h / 2 }, bestD = -1;
+  for (let i = 1; i < 16; i++) for (let j = 1; j < 16; j++) {
+    const p = { x: bb.x + bb.w * i / 16, y: bb.y + bb.h * j / 16 };
+    if (!_inPoly(p, pts)) continue;
+    let d = Infinity;
+    for (let k = 0, m = pts.length - 1; k < pts.length; m = k++) d = Math.min(d, segDist(p, pts[m], pts[k]));
+    d -= Math.abs(p.y - (bb.y + bb.h * 0.35)) * 0.15;          // slight preference for the upper part
+    if (d > bestD) { bestD = d; best = p; }
+  }
+  return best;
+};
+window.PresenceLabelPoint = _labelPoint;
+window.PresenceLayout = function (data, W, H) {
+  const s = data.state, lay = data.layout || {};
+
+  const zones = Object.keys(s.zones);
+  const anchors = Object.entries(s.anchors);
+  const rooms = {}, extra = {};
+  const image = lay.image_url || null;
+  let pw, ph;
+  if (image || (lay.rooms && Object.keys(lay.rooms).length)) { // user floor plan
+    [pw, ph] = lay.size || PLAN_SIZE;
+    for (const [name, r] of Object.entries(lay.rooms || {})) {
+      const rr = { x: r[0], y: r[1], w: r[2], h: r[3] };
+      if (Array.isArray(r[4]) && r[4].length >= 3) {
+        rr.pts = r[4].map(([u, v]) => ({ x: r[0] + u * r[2], y: r[1] + v * r[3] }));
+        rr.label = _labelPoint(rr.pts, rr);
+      }
+      if (zones.includes(name)) rooms[name] = rr; else extra[name] = rr;
+    }
+  }
+  const missing = zones.filter((z) => !rooms[z]);
+  if (missing.length && pw) {                                  // plan exists: unplaced zones go in a strip below it
+    const n = missing.length, cw = pw / n, hh = Math.min(pw / 5, Math.max(cw * 0.6, pw / 8));
+    missing.forEach((z, i) => { rooms[z] = { x: i * cw, y: ph + pw * 0.03, w: cw, h: hh, unplaced: true }; });
+    ph = ph + pw * 0.03 + hh;
+  } else if (missing.length) {                                 // auto grid
+    const portrait = H > W * 1.1;
+    const cols = portrait ? 2 : Math.min(3, Math.max(2, Math.ceil(Math.sqrt(missing.length))));
+    const rows = Math.ceil(missing.length / cols);
+    const tall = portrait ? Math.max(110, 100 * (H - 28) / Math.max(1, W - 28)) : 62;
+    const cw = 100 / cols, chh = tall / rows;
+    pw = 100; ph = tall;
+    missing.forEach((z, i) => {
+      const c = i % cols, r = Math.floor(i / cols);
+      const spanLast = i === missing.length - 1 && missing.length % cols ? cols - c : 1;
+      rooms[z] = { x: c * cw, y: r * chh, w: cw * spanLast, h: chh };
+    });
+  }
+  pw = pw || PLAN_SIZE[0]; ph = ph || PLAN_SIZE[1];
+  const imgSize = image ? (lay.size || PLAN_SIZE) : null;
+  // UDR position
+  let udr;
+  if (lay.udr) udr = { x: lay.udr[0], y: lay.udr[1] };
+  else {
+    const z = zones.find((n) => /living/i.test(n)) || zones[0];
+    const r = rooms[z] || { x: 0, y: 0, w: pw, h: ph }; udr = { x: r.x + r.w * 0.5, y: r.y + r.h * 0.55 };
+  }
+  // WiFi radios: the gateway's own WiFi (UDR...) and/or access points.
+  // Each anchor's path goes to the radio it is connected to.
+  const center = (r) => (r.pts ? { x: r.pts.reduce((a, p) => a + p.x, 0) / r.pts.length, y: r.pts.reduce((a, p) => a + p.y, 0) / r.pts.length }
+    : { x: r.x + r.w / 2, y: r.y + r.h / 2 });
+  const known = s.radios || {};
+  const used = new Set(anchors.map(([, a]) => a.ap).filter((m) => m && known[m]));
+  const radios = {}, link = {};
+  const keys = Object.keys(known).filter((m) => used.has(m) || Object.keys(known).length <= 4);
+  if (keys.length <= 1) {                                       // single radio: the classic "UDR" view
+    const k = keys[0] || "udr", info = known[k] || {};
+    radios[k] = { ...((lay.aps && lay.aps[k]) ? { x: lay.aps[k][0], y: lay.aps[k][1] } : udr), name: info.name || "UDR", kind: info.kind || "gateway" };
+  } else {
+    let first = true;
+    for (const k of keys) {
+      const info = known[k], fixed = lay.aps && lay.aps[k];
+      let p = fixed ? { x: fixed[0], y: fixed[1] } : null;
+      if (!p) {                                                 // AP named after a room -> that room
+        const room = Object.entries({ ...rooms, ...extra }).find(([n]) => (info.name || "").toLowerCase().includes(n.toLowerCase()));
+        if (room) p = center(room[1]);
+      }
+      if (!p && info.kind === "gateway" && lay.udr) p = { ...udr };
+      if (!p) {                                                 // middle of the rooms its anchors are in
+        const zs = [...new Set(anchors.filter(([, a]) => a.ap === k).map(([, a]) => a.zone))].map((z) => rooms[z]).filter(Boolean);
+        if (zs.length) { const cs = zs.map(center); p = { x: cs.reduce((a, c) => a + c.x, 0) / cs.length, y: cs.reduce((a, c) => a + c.y, 0) / cs.length }; }
+      }
+      if (!p && first) p = { ...udr };
+      if (!p) { const i = keys.indexOf(k); p = { x: pw * (0.2 + 0.6 * ((i * 0.618) % 1)), y: ph * (0.3 + 0.4 * ((i * 0.382) % 1)) }; }
+      first = false;
+      radios[k] = { ...p, name: info.name || k, kind: info.kind || "ap" };
+    }
+  }
+  const rkeys = Object.keys(radios);
+  for (const [mac, a] of anchors) link[mac] = radios[a.ap] ? a.ap : rkeys[0];
+  udr = radios[rkeys[0]];
+
+  // anchor positions: greedy pick of spots that are far from their radio and whose
+  // paths don't overlap the paths already placed
+  const pos = {};
+  const placedAng = [];
+  const span = Math.max(pw, ph);
+  const angle = (p, o) => Math.atan2(p.y - o.y, p.x - o.x);
+  const angDiff = (x, y) => { const d = Math.abs(x - y) % (2 * Math.PI); return d > Math.PI ? 2 * Math.PI - d : d; };
+  for (const [mac, a] of anchors) {
+    const r = rooms[a.zone]; if (!r) continue;
+    const o = radios[link[mac]];
+    const fixed = lay.anchors && lay.anchors[mac];
+    if (fixed) { pos[mac] = { x: fixed[0], y: fixed[1] }; placedAng.push(angle(pos[mac], o)); continue; }
+    let best = null, bestScore = -1e9;
+    const FX = r.pts ? [0.1, 0.22, 0.34, 0.46, 0.58, 0.7, 0.82, 0.92] : [0.18, 0.35, 0.5, 0.65, 0.82];
+    const FY = r.pts ? [0.12, 0.26, 0.4, 0.54, 0.68, 0.82, 0.92] : [0.45, 0.62, 0.8];
+    for (const fx of FX) for (const fy of FY) {
+      const c = { x: r.x + r.w * fx, y: r.y + r.h * fy };
+      if (r.pts && !_inPoly(c, r.pts)) continue;
+      if (r.label && Math.abs(c.x - r.label.x) < span * 0.09 && Math.abs(c.y - r.label.y) < span * 0.045) continue;  // keep the room name readable
+      const dist = Math.hypot(c.x - o.x, c.y - o.y) / span;
+      const sep = placedAng.length ? Math.min(...placedAng.map((g) => angDiff(g, angle(c, o)))) : 1;
+      const near = Math.min(1, ...Object.values(pos).map((q) => Math.hypot(q.x - c.x, q.y - c.y) / span));
+      const sc = 1.5 * Math.min(dist, 0.4) + Math.min(sep, 0.5) - (dist < 0.16 ? 1 : 0) - (near < 0.09 ? 2 * (0.09 - near) / 0.09 : 0);
+      if (sc > bestScore) { bestScore = sc; best = c; }
+    }
+    if (!best) best = { x: r.x + r.w / 2, y: r.y + r.h / 2 };
+    pos[mac] = best; placedAng.push(angle(best, o));
+  }
+
+  // CSI / radar sensors: on their WiFi device when they are one, else placed in their room, away from the UDR paths
+  const csi = {};
+  for (const [name, n] of Object.entries(s.csi || {})) {
+    if (n.mac && pos[n.mac]) { csi[name] = { ...pos[n.mac], onDevice: true }; continue; }   // the sensor is that WiFi device
+    const r = rooms[n.zone]; if (!r) continue;
+    const fixed = lay.csi && lay.csi[name];
+    if (fixed) { csi[name] = { x: fixed[0], y: fixed[1] }; continue; }
+    let best = null, bestScore = -1e9;
+    for (const fx of [0.2, 0.5, 0.8]) for (const fy of [0.5, 0.75]) {
+      const c = { x: r.x + r.w * fx, y: r.y + r.h * fy };
+      if (r.pts && !_inPoly(c, r.pts)) continue;
+      const near = Math.min(1e9, ...Object.values(pos).map((p) => Math.hypot(p.x - c.x, p.y - c.y)),
+        Math.hypot(udr.x - c.x, udr.y - c.y) * 0.8);
+      const sc = Math.min(near, r.w * 0.5);
+      if (sc > bestScore) { bestScore = sc; best = c; }
+    }
+    csi[name] = best || { x: r.x + r.w / 2, y: r.y + r.h / 2 };
+  }
+  const model = lay.model_url && lay.model_frame ? { url: lay.model_url, frame: lay.model_frame, planW: (lay.size || PLAN_SIZE)[0] } : null;
+  const upm = window.PlanUnitsPerMeter(lay);
+  const people = [], fans = {};
+  for (const [name, n] of Object.entries(s.csi || {})) {
+    const at = csi[name], r = window.RadarFacing(lay, name, n);
+    if (!at || !r || !upm || !Array.isArray(n.targets)) continue;     // no direction or scale yet: no positions
+    fans[name] = { x: at.x, y: at.y, facing: r.facing, reach: 6 * upm };
+    n.targets.forEach((t, i) => {
+      const p = window.RadarToPlan(at, r, upm, t);
+      people.push({ key: `${name}#${i}`, zone: n.zone, sensor: name, x: p.x, y: p.y });
+    });
+  }
+  return { rooms, extra, udr, radios, link, anchors: pos, csi, pw, ph, image, imgSize, model, upm, people, fans };
+};
+
+/* Plan units per metre: from `meters_wide` if set, else from the 3D model's size
+ * (the same rule as the 3D view: a model wider than 200 units is in centimetres). */
+/* Where a room's status figure walks on its most disturbed signal line, given the
+ * part of the line inside the room [lo, hi] (fractions from the access point): the
+ * middle half of it. 2D and 3D both use this, so the figure is at the same spot. */
+/* Which of a room's devices the status figure walks towards: the most disturbed one.
+ * A tie (within 0.2, so noise doesn't make it hop) goes to the longest line, which
+ * leaves room to walk, then to the first by MAC: 2D and 3D pick the same one.
+ * `len(mac)`: the line's length in the view's own units (only the order matters). */
+window.WalkLink = function (macs, anchors, len) {     // anchors: the live state's, with each score
+  const s = (m) => (anchors[m] && anchors[m].score) || 0;
+  const byLen = [...macs].sort((a, b) => len(b) - len(a) || (a < b ? -1 : 1));
+  return byLen.reduce((best, m) => (s(m) > s(best) + 0.2 ? m : best));
+};
+window.WalkStretch = function (lo, hi, minFrac = 0) {   // minFrac: shortest walk, as a fraction of the line
+  const mid = (lo + hi) / 2, half = Math.max(Math.max(0, hi - lo) / 4, minFrac / 2);
+  return [Math.max(0, mid - half), Math.min(1, mid + half)];
+};
+window.PlanUnitsPerMeter = function (lay) {
+  const pw = (lay.size || PLAN_SIZE)[0];
+  if (lay.meters_wide) return pw / lay.meters_wide;
+  const f = lay.model_frame;
+  if (lay.model && f && f[2] > 0) return pw / (f[2] / (f[2] > 200 ? 100 : 1));
+  return null;
+};
+/* A positioning radar's direction on the plan, or null if it has none yet. Keyed by its
+ * Wi-Fi device's MAC when it is one (survives renames), else by its name. */
+window.RadarFacing = function (lay, name, n) {
+  const v = (lay.radars || {})[(n && n.mac) || name] || (lay.radars || {})[name];
+  return v ? { facing: v[0], mirror: !!v[1] } : null;
+};
+/* A radar target [x, y] in metres (x to the radar's right, y straight ahead) to plan units.
+ * `facing` is degrees clockwise from plan up. */
+window.RadarToPlan = function (at, r, upm, t) {
+  const a = (r.facing * Math.PI) / 180, x = (r.mirror ? -t[0] : t[0]) * upm, y = t[1] * upm;
+  return { x: at.x + x * Math.cos(a) + y * Math.sin(a), y: at.y + x * Math.sin(a) - y * Math.cos(a) };
+};
+
+/* People a positioning radar tracks, in plan units, from the live state: one entry per
+ * target of every online radar with a direction (see RadarFacing) and a plan scale.
+ * `radar` is {name: {at, r}} as built by the views from PresenceLayout. */
+window.RadarPeople = function (state, radar, upm) {
+  const out = [];
+  if (!upm) return out;
+  for (const [name, R] of Object.entries(radar || {})) {
+    const n = (state.csi || {})[name];
+    if (!n || !n.online || !Array.isArray(n.targets)) continue;
+    n.targets.forEach((t, i) => out.push({ key: `${name}#${i}`, zone: n.zone, ...window.RadarToPlan(R.at, R.r, upm, t) }));
+  }
+  return out;
+};
+/* Walking or still, per tracked person: walking when it moved more than 30 cm within the
+ * last 3 s. Positions only arrive every couple of seconds, so this keeps a short history. */
+window.PeopleTracker = function () {
+  const tracks = {};
+  return function update(people, tSec, upm) {
+    const seen = new Set();
+    for (const p of people) {
+      seen.add(p.key);
+      const tr = tracks[p.key] || (tracks[p.key] = { hist: [] });
+      const last = tr.hist[tr.hist.length - 1];
+      if (!last || last[1] !== p.x || last[2] !== p.y) tr.hist.push([tSec, p.x, p.y]);
+      while (tr.hist.length && tr.hist[0][0] < tSec - 3) tr.hist.shift();
+      p.moving = tr.hist.some(([, x, y]) => Math.hypot(x - p.x, y - p.y) > 0.3 * upm);
+    }
+    for (const k of Object.keys(tracks)) if (!seen.has(k)) delete tracks[k];
+    return people;
+  };
+};
