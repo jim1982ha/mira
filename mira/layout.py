@@ -26,6 +26,7 @@ A layout is, in plan units (the plan is `size` = [width, height]):
             (floor 0: floorplan.<ext>, floor i: floorplan-<i>.<ext>)
   room_floors – {room name: floor index} (missing: floor 0)
   ap_floors   – {radio mac or "udr": floor index} (missing: floor 0)
+  dev_floors  – {device mac or sensor name: floor index} (missing: its room's floor)
 """
 from __future__ import annotations
 
@@ -151,7 +152,7 @@ def validate(raw: dict) -> dict:
                 raise ValueError("floor must be {name, y}")
             out["floors"].append({"name": _name(f.get("name")), "y": _num(f.get("y", 0), -1e7, 1e7)})
 
-        def index_map(key: str, keep) -> dict:
+        def index_map(key: str, keep, zero: bool = False) -> dict:
             d = raw.get(key) or {}
             if not isinstance(d, dict) or len(d) > 200:
                 raise ValueError(f"{key} must be an object")
@@ -160,11 +161,13 @@ def validate(raw: dict) -> dict:
                 i = int(v)
                 if not 0 <= i < len(floors):
                     raise ValueError(f"{key}: no floor {i}")
-                if keep(_name(k)) and i:
+                if keep(_name(k)) and (i or zero):
                     m[_name(k)] = i
             return m
         out["room_floors"] = index_map("room_floors", lambda k: k in out["rooms"])
         out["ap_floors"] = index_map("ap_floors", lambda k: True)
+        # a device placed on a floor by hand (floor 0 kept: it may differ from its room's floor)
+        out["dev_floors"] = index_map("dev_floors", lambda k: True, zero=True)
     return out
 
 

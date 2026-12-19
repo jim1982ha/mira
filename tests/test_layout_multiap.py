@@ -159,3 +159,9 @@ def test_a_piece_sent_twice_is_kept_once(tmp_path):
     assert not s.save_model_part(glb[50:80], 50, 100)       # the retry of a stalled piece
     assert s.save_model_part(glb[80:], 80, 100)
     assert open(tmp_path / "model.glb", "rb").read() == glb
+
+
+def test_a_device_put_on_a_floor_by_hand():
+    raw = {"rooms": {"Living": [0, 0, 50, 30], "Gym": [0, 0, 40, 30]}, "floors": [{"name": "A", "y": 0}, {"name": "B", "y": 3}],
+           "room_floors": {"Gym": 1}, "dev_floors": {"10:20:30:00:00:01": 0, "10:20:30:00:00:02": 1}}
+    assert validate(raw)["dev_floors"] == {"10:20:30:00:00:01": 0, "10:20:30:00:00:02": 1}   # floor 0 kept: it overrides the room's

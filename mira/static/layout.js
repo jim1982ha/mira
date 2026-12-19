@@ -45,8 +45,11 @@ window.PresenceLabelPoint = _labelPoint;
 /* A home on several floors (layout.floors): which floor each room and radio is on. */
 window.PlanFloors = function (lay) {
   const list = Array.isArray(lay && lay.floors) && lay.floors.length >= 2 ? lay.floors : [];
-  const rf = (lay && lay.room_floors) || {}, af = (lay && lay.ap_floors) || {};
-  return { list, room: (name) => (list.length ? +rf[name] || 0 : 0), ap: (k) => (list.length ? +af[k] || 0 : 0) };
+  const rf = (lay && lay.room_floors) || {}, af = (lay && lay.ap_floors) || {}, df = (lay && lay.dev_floors) || {};
+  const room = (name) => (list.length ? +rf[name] || 0 : 0);
+  // a device's floor: where it was put by hand, else its room's (rooms not drawn: the first floor)
+  const dev = (key, zone) => (!list.length ? 0 : key in df ? +df[key] || 0 : lay.rooms && zone in lay.rooms ? room(zone) : 0);
+  return { list, room, ap: (k) => (list.length ? +af[k] || 0 : 0), dev };
 };
 window.PresenceLayout = function (data, W, H) {
   const s = data.state, lay = data.layout || {};
@@ -58,7 +61,7 @@ window.PresenceLayout = function (data, W, H) {
   // a room on this floor; rooms not drawn yet show on the first floor
   const here = (z) => (z in zoneFloor ? zoneFloor[z] === cur : cur === 0);
   const zones = Object.keys(s.zones).filter(here);
-  const anchors = Object.entries(s.anchors).filter(([, a]) => here(a.zone));
+  const anchors = Object.entries(s.anchors).filter(([mac, a]) => FL.dev(mac, a.zone) === cur);
   const rooms = {}, extra = {};
   const image = (FL.list.length ? (FL.list[cur] || {}).image_url : lay.image_url) || null;
   let pw, ph;
@@ -109,10 +112,11 @@ window.PresenceLayout = function (data, W, H) {
   const used = new Set(anchors.map(([, a]) => a.ap).filter((m) => m && known[m]));
   const radios = {}, link = {};
   // radios that devices use; all of them while no device is set up yet (or when there are few).
-  // Several floors: the radios on this floor, and those this floor's devices use.
-  const keys = Object.keys(known).filter((m) => used.has(m) || (FL.list.length ? FL.ap(m) === cur && (!used.size || !Object.entries(s.anchors).some(([, a]) => a.ap === m))
-    : (!used.size || Object.keys(known).length <= 4)));
-  if (keys.length <= 1) {                                       // single radio: one router in the middle
+  // Several floors: only the radios on this floor (a device using one upstairs links to one here).
+  const keys = Object.keys(known).filter((m) => (FL.list.length ? FL.ap(m) === cur : used.has(m) || !used.size || Object.keys(known).length <= 4));
+  if (FL.list.length && !keys.length && Object.keys(known).length) {
+    /* no radio on this floor: none drawn */
+  } else if (keys.length <= 1) {                                       // single radio: one router in the middle
     const k = keys[0] || "udr", info = known[k] || {};
     radios[k] = { ...((lay.aps && lay.aps[k]) ? { x: lay.aps[k][0], y: lay.aps[k][1] } : udr), name: info.name || "Router", kind: info.kind || "gateway" };
   } else {
@@ -137,7 +141,7 @@ window.PresenceLayout = function (data, W, H) {
   }
   const rkeys = Object.keys(radios);
   for (const [mac, a] of anchors) link[mac] = radios[a.ap] ? a.ap : rkeys[0];
-  udr = radios[rkeys[0]];
+  udr = radios[rkeys[0]] || udr;
 
   // anchor positions: greedy pick of spots that are far from their radio and whose
   // paths don't overlap the paths already placed
@@ -146,10 +150,12 @@ window.PresenceLayout = function (data, W, H) {
   const span = Math.max(pw, ph);
   const angle = (p, o) => Math.atan2(p.y - o.y, p.x - o.x);
   const angDiff = (x, y) => { const d = Math.abs(x - y) % (2 * Math.PI); return d > Math.PI ? 2 * Math.PI - d : d; };
+  // a room drawn on another floor, for a device put on this floor by hand: the same spot, above or below
+  const elsewhere = (z) => { const v = lay.rooms && lay.rooms[z]; return v ? { x: v[0], y: v[1], w: v[2], h: v[3] } : null; };
   for (const [mac, a] of anchors) {
-    const r = rooms[a.zone]; if (!r) continue;
+    const r = rooms[a.zone] || elsewhere(a.zone), fixed = lay.anchors && lay.anchors[mac];
+    if (!r && !fixed) continue;
     const o = radios[link[mac]];
-    const fixed = lay.anchors && lay.anchors[mac];
     if (fixed) { pos[mac] = { x: fixed[0], y: fixed[1] }; placedAng.push(angle(pos[mac], o)); continue; }
     let best = null, bestScore = -1e9;
     const FX = r.pts ? [0.1, 0.22, 0.34, 0.46, 0.58, 0.7, 0.82, 0.92] : [0.18, 0.35, 0.5, 0.65, 0.82];
@@ -172,9 +178,10 @@ window.PresenceLayout = function (data, W, H) {
   const csi = {};
   for (const [name, n] of Object.entries(s.csi || {})) {
     if (n.mac && pos[n.mac]) { csi[name] = { ...pos[n.mac], onDevice: true }; continue; }   // the sensor is that WiFi device
-    const r = rooms[n.zone]; if (!r) continue;
-    const fixed = lay.csi && lay.csi[name];
+    if (FL.dev(name, n.zone) !== cur) continue;                // on another floor
+    const r = rooms[n.zone] || elsewhere(n.zone), fixed = lay.csi && lay.csi[name];
     if (fixed) { csi[name] = { x: fixed[0], y: fixed[1] }; continue; }
+    if (!r) continue;
     let best = null, bestScore = -1e9;
     for (const fx of [0.2, 0.5, 0.8]) for (const fy of [0.5, 0.75]) {
       const c = { x: r.x + r.w * fx, y: r.y + r.h * fy };

@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.1.9
+
+- Each access point and device shows only on its own floor: an access point set
+  on Floor 2 no longer appears on Floor 1, even when a Floor 1 device uses it.
+- Devices can be put on a floor in the floor plan editor, like access points:
+  pick the floor tab and drag the device (devices of other floors are shown
+  faded). Without that, a device is on its room's floor.
+- 3D view with a model: access points and devices at a real size (an access
+  point ~45 cm, on the ceiling), a soft glow without the bright band, and thin
+  beams instead of large blue boxes.
+- 2D plan zoom: mouse wheel or pinch, drag to move, double-click or "Fit" to
+  see the whole plan.
+
 ## 0.1.8
 
 - Saving a large 3D model works through Home Assistant: it is uploaded in 8 MB

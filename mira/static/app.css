@@ -438,3 +438,5 @@ select.open { outline: 2px solid var(--accent); outline-offset: 1px; }
 .pe-side .pe-row { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .pe-side .pe-row .btn { width: 100%; justify-content: center; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pe-side .pe-row .btn { padding: 6px 6px; font-size: 12.5px; }
+/* 2D plan zoom: back to the whole plan */
+.live-zoom { position: absolute; right: 14px; bottom: 14px; z-index: 3; padding: 6px 14px; }

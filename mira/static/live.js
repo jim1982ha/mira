@@ -15,6 +15,8 @@
   const ctx = cv.getContext("2d");
   const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
   let data = null, plan = null, W = 0, H = 0, dpr = 1, lastKey = "", lastFrame = 0;
+  const view = { z: 1, x: 0, y: 0, quiet: 0 };                  // 2D zoom: scale, then offset in CSS pixels
+  const toPlan = (x, y) => ({ x: (x - view.x) / view.z, y: (y - view.y) / view.z });
   let img = null, imgUrl = null;                                // floor-plan picture
   function loadImage(url) {
     if (url === imgUrl) return;
@@ -237,6 +239,7 @@
   function frame(now) {
     requestAnimationFrame(frame);
     const time = clock(now);                                    // stops while a replay is paused
+    reset.hidden = view.z === 1 || cv.offsetParent === null;    // the Fit button: zoomed 2D only
     if (!data || !plan || document.hidden || cv.offsetParent === null || W < 50 || H < 50) return;
     const s = data.state, thr = s.threshold || 3;
     const dt = Math.min(0.05, Math.max(0, (time - (lastFrame || time)) / 1000)); lastFrame = time;
@@ -244,6 +247,7 @@
       spark: css("--spark"), hot: css("--score"), ok: css("--ok"), accent: css("--accent"), bg: css("--bg") };
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, W, H);
+    ctx.setTransform(dpr * view.z, 0, 0, dpr * view.z, dpr * view.x, dpr * view.y);   // zoom and pan
 
     // ease per-zone animation state
     for (const [z, zs] of Object.entries(s.zones)) {
@@ -327,7 +331,8 @@
     // signal paths
     const wl = Math.max(26, plan.sc * 7);
     for (const [mac, p] of Object.entries(plan.anchors)) {
-      const src = plan.radios[plan.link[mac]] || plan.udr;
+      const src = plan.radios[plan.link[mac]] || (Object.keys(plan.radios).length ? plan.udr : null);
+      if (!src) continue;                                        // no radio on this floor: no path
       const sc = linkScore[mac] || 0, k = Math.min(1, sc / thr);
       const amp = reduce ? 0 : 1.5 + Math.min(sc, 8) * Math.max(1.6, plan.sc * 0.55);
       const phase = reduce ? 0 : time / (420 - 220 * k);
@@ -452,7 +457,8 @@
   /* Which live room is under a screen point (for opening it on tap / click). */
   window.liveHit = (clientX, clientY) => {
     if (!plan) return null;
-    const b = cv.getBoundingClientRect(), p = { x: clientX - b.left, y: clientY - b.top };
+    if (Date.now() < view.quiet) return null;                   // the end of a drag, not a tap
+    const b = cv.getBoundingClientRect(), p = toPlan(clientX - b.left, clientY - b.top);
     for (const [z, r] of Object.entries(plan.rooms)) if (inside(p, r, 0)) return z;
     return null;
   };
@@ -460,7 +466,55 @@
   window.liveWaves = (m) => { waves = m; };
   window.liveNames = (on) => { names = on; };
   window.liveRooms = (on) => { rooms = on; };
-  cv.addEventListener("mousemove", (e) => { cv.style.cursor = window.liveHit(e.clientX, e.clientY) ? "pointer" : ""; });
+  cv.addEventListener("mousemove", (e) => { if (!drag) cv.style.cursor = window.liveHit(e.clientX, e.clientY) ? "pointer" : view.z > 1 ? "grab" : ""; });
+
+  // zoom: wheel or pinch around the pointer, drag to move once zoomed, double-click or the button to see it all
+  const reset = document.createElement("button");
+  reset.type = "button"; reset.className = "btn live-zoom"; reset.textContent = "Fit"; reset.title = "Show the whole plan"; reset.hidden = true;
+  cv.parentElement.appendChild(reset);
+  const setView = (z, x, y) => {
+    view.z = Math.min(6, Math.max(1, z));
+    // keep the plan on screen: no panning past its edges
+    view.x = Math.min(0, Math.max(W - W * view.z, x)); view.y = Math.min(0, Math.max(H - H * view.z, y));
+    if (view.z < 1.01) { view.z = 1; view.x = 0; view.y = 0; }
+    reset.hidden = view.z === 1;
+    cv.style.touchAction = view.z > 1 ? "none" : "pan-y";
+  };
+  const zoomAt = (px, py, f) => { const z = Math.min(6, Math.max(1, view.z * f)), k = z / view.z; setView(z, px - (px - view.x) * k, py - (py - view.y) * k); };
+  const local = (e) => { const b = cv.getBoundingClientRect(); return { x: e.clientX - b.left, y: e.clientY - b.top }; };
+  cv.style.touchAction = "pan-y";
+  cv.addEventListener("wheel", (e) => {
+    e.preventDefault(); const p = local(e); zoomAt(p.x, p.y, Math.exp(-e.deltaY * (e.deltaMode ? 0.05 : 0.0018)));
+  }, { passive: false });
+  const ptrs = new Map(); let drag = null;
+  cv.addEventListener("pointerdown", (e) => {
+    ptrs.set(e.pointerId, local(e));
+    if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; drag = { pinch: Math.hypot(a.x - b.x, a.y - b.y), z: view.z, moved: true }; }
+    else if (view.z > 1) drag = { x: e.clientX, y: e.clientY, vx: view.x, vy: view.y, moved: false };
+    if (drag) cv.setPointerCapture(e.pointerId);
+  });
+  cv.addEventListener("pointermove", (e) => {
+    if (!ptrs.has(e.pointerId)) return;
+    ptrs.set(e.pointerId, local(e));
+    if (!drag) return;
+    if (drag.pinch && ptrs.size === 2) {
+      const [a, b] = [...ptrs.values()], d = Math.hypot(a.x - b.x, a.y - b.y);
+      zoomAt((a.x + b.x) / 2, (a.y + b.y) / 2, (drag.z * d) / drag.pinch / view.z);
+    } else if (!drag.pinch) {
+      const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+      if (Math.hypot(dx, dy) > 4) { drag.moved = true; cv.style.cursor = "grabbing"; }
+      setView(view.z, drag.vx + dx, drag.vy + dy);
+    }
+  });
+  const up = (e) => {
+    ptrs.delete(e.pointerId);
+    if (drag && drag.moved) view.quiet = Date.now() + 250;     // the click that ends a drag opens nothing
+    if (!ptrs.size) { drag = null; cv.style.cursor = view.z > 1 ? "grab" : ""; }
+    else if (drag && drag.pinch) drag = null;
+  };
+  cv.addEventListener("pointerup", up); cv.addEventListener("pointercancel", up);
+  cv.addEventListener("dblclick", () => setView(1, 0, 0));
+  reset.addEventListener("click", () => setView(1, 0, 0));
   new ResizeObserver(() => resize()).observe(cv);
   requestAnimationFrame(frame);
 })();

@@ -32,7 +32,7 @@
     const e = {
       size: [...size],
       // floors: [] for a single floor; pics[i]: floor i's picture {url, el (loaded), file (new, to upload)}
-      floors: FL.list.map((f) => ({ name: f.name, y: f.y })), floor: 0, apFloors: clone(lay.ap_floors || {}),
+      floors: FL.list.map((f) => ({ name: f.name, y: f.y })), floor: 0, apFloors: clone(lay.ap_floors || {}), devFloors: clone(lay.dev_floors || {}),
       pics: (FL.list.length ? FL.list.map((f) => f.image_url) : [lay.image_url]).map((url) => ({ url: url || null, el: null, file: null })),
       rooms: Object.entries(lay.rooms || {}).map(([name, r]) => ({ name, x: r[0], y: r[1], w: r[2], h: r[3], pts: Array.isArray(r[4]) ? clone(r[4]) : null, floor: FL.room(name) })),
       udr: lay.udr ? [...lay.udr] : null, anchors: clone(lay.anchors || {}), csi: clone(lay.csi || {}), aps: clone(lay.aps || {}),
@@ -52,6 +52,8 @@
   const onFloor = (r) => (r.floor || 0) === ed.floor;
   const zoneFloor = (z) => { const r = ed.rooms.find((x) => x.name === z); return r ? r.floor || 0 : 0; };
   const apFloor = (k) => +ed.apFloors[k] || 0;
+  // a device's floor: put there by hand, else its room's (the same rule as PlanFloors.dev)
+  const devFloor = (k, zone) => (k in ed.devFloors ? +ed.devFloors[k] || 0 : zoneFloor(zone));
   const floorName = (i) => (ed.floors[i] || {}).name || `Floor ${i + 1}`;
 
   async function open() {
@@ -64,7 +66,7 @@
     // show devices where the live view currently puts them (auto-placed ones are unpinned)
     ed.auto = autoPositions(d);
     sel = null; selRadar = null;
-    fillZones(); renderFloors();
+    fillZones(); renderFloors(); recalcAuto();
     base = JSON.stringify(layoutBody());
     clearInterval(poll);
     poll = setInterval(async () => {
@@ -113,14 +115,16 @@
       const away = ed.floors.length > 0 && apFloor(k) !== ed.floor;
       out.push({ kind: "aps", key: k, x: p[0], y: p[1], pinned: !!ed.aps[k] || onUdr, label: away ? `${r.name} · ${floorName(apFloor(k))}` : r.name, radio: r.kind, away });
     }
+    // devices: those of this floor; with several floors, the others faded where they were placed
+    // (drag one here to put it on this floor)
     for (const [mac, a] of Object.entries(st.anchors)) {
-      if (zoneFloor(a.zone) !== ed.floor) continue;
-      const p = ed.anchors[mac] || ed.auto.anchors[mac]; if (!p) continue;
-      out.push({ kind: "anchors", key: mac, x: p[0], y: p[1], pinned: !!ed.anchors[mac], label: a.name || mac });
+      const f = devFloor(mac, a.zone), away = ed.floors.length > 0 && f !== ed.floor;
+      const p = away ? ed.anchors[mac] || ((ed.autoAll || {}).anchors || {})[mac] : ed.anchors[mac] || ed.auto.anchors[mac]; if (!p) continue;
+      out.push({ kind: "anchors", key: mac, x: p[0], y: p[1], pinned: !!ed.anchors[mac], label: away ? `${a.name || mac} · ${floorName(f)}` : a.name || mac, away });
     }
     for (const [name, n] of Object.entries(st.csi || {})) {
       if (n.mac && (st.anchors || {})[n.mac]) continue;   // moves with its WiFi device
-      if (zoneFloor(n.zone) !== ed.floor) continue;
+      if (devFloor(name, n.zone) !== ed.floor) continue;
       const p = ed.csi[name] || ed.auto.csi[name]; if (!p) continue;
       out.push({ kind: "csi", key: name, x: p[0], y: p[1], pinned: !!ed.csi[name], label: name });
     }
@@ -187,6 +191,7 @@
       const c = clampPt(pt), p = drag.p;
       ed[p.kind][p.key] = [c.x, c.y];
       if (p.kind === "aps" && ed.floors.length) { if (ed.floor) ed.apFloors[p.key] = ed.floor; else delete ed.apFloors[p.key]; p.away = false; }
+      if (p.kind !== "aps" && ed.floors.length && p.away !== undefined) { ed.devFloors[p.key] = ed.floor; p.away = false; }
       if (p.kind === "aps") recalcAuto();          // other radios may follow (e.g. the gateway's own Wi-Fi)
     } else if (drag.type === "move") {
       const r = ed.rooms[drag.i], r0 = drag.r0;
@@ -339,8 +344,9 @@
     ed.rooms = ed.rooms.filter((r) => !onFloor(r));
     ed.rooms.forEach((r) => { if (r.floor > i) r.floor--; });
     for (const [k, f] of Object.entries(ed.apFloors)) { if (f === i) delete ed.apFloors[k]; else if (f > i) ed.apFloors[k] = f - 1; }
+    for (const [k, f] of Object.entries(ed.devFloors)) { if (f === i) delete ed.devFloors[k]; else if (f > i) ed.devFloors[k] = f - 1; }
     ed.floors.splice(i, 1); ed.pics.splice(i, 1);
-    if (ed.floors.length < 2) { ed.floors = []; ed.apFloors = {}; ed.pics = ed.pics.slice(0, 1); ed.rooms.forEach((r) => { r.floor = 0; }); }
+    if (ed.floors.length < 2) { ed.floors = []; ed.apFloors = {}; ed.devFloors = {}; ed.pics = ed.pics.slice(0, 1); ed.rooms.forEach((r) => { r.floor = 0; }); }
     ed.floor = Math.min(i, nFloors() - 1); sel = null;
     recalcAuto(); renderFloors(); updatePanel();
   };
@@ -420,7 +426,7 @@
       const k = 100 / W, P = (x, z) => [(x - b.minX) * k, (z - b.minZ) * k];
       ed.size = [100, Math.round(D * k * 100) / 100];
       ed.model = "user"; ed.modelFile = new Blob([buf], { type: "model/gltf-binary" }); ed.frame = [b.minX, b.minZ, W, b.minY].map((v) => Math.round(v * 1000) / 1000);
-      ed.floors = fl.map((f) => ({ name: f.name, y: f.y })); ed.floor = 0; ed.apFloors = {};
+      ed.floors = fl.map((f) => ({ name: f.name, y: f.y })); ed.floor = 0; ed.apFloors = {}; ed.devFloors = {};
       ed.pics = pics; pics.forEach((p) => loadImg(ed, p));
       ed.anchors = {}; ed.csi = {}; ed.aps = {};
       ed.udr = info.udr ? P(info.udr[0], info.udr[1]) : null;
@@ -459,6 +465,7 @@
       floors: ed.floors.length >= 2 ? ed.floors.map((f) => ({ name: f.name, y: r3(f.y) })) : undefined,
       room_floors: ed.floors.length >= 2 ? Object.fromEntries(ed.rooms.filter((r) => r.floor).map((r) => [r.name.trim(), r.floor])) : undefined,
       ap_floors: ed.floors.length >= 2 ? Object.fromEntries(Object.entries(ed.apFloors).filter(([, i]) => i > 0 && i < ed.floors.length)) : undefined,
+      dev_floors: ed.floors.length >= 2 ? Object.fromEntries(Object.entries(ed.devFloors).filter(([, i]) => i >= 0 && i < ed.floors.length)) : undefined,
       model: ed.model, model_frame: ed.model ? ed.frame : undefined,
       rooms: Object.fromEntries(ed.rooms.map((r) => {
         const v = [r.x, r.y, r.w, r.h].map(r3);
@@ -477,6 +484,8 @@
     const lay = layoutBody(); lay.image_url = pic().url; delete lay.model;
     if (lay.floors) lay.floors = lay.floors.map((f, i) => ({ ...f, image_url: (ed.pics[i] || {}).url }));
     ed.auto = autoPositions({ state: st, layout: lay, floor: ed.floor });
+    ed.autoAll = { anchors: {} };                              // devices on the other floors: where those floors put them
+    for (let i = 0; i < ed.floors.length; i++) if (i !== ed.floor) Object.assign(ed.autoAll.anchors, autoPositions({ state: st, layout: lay, floor: i }).anchors);
   }
   /* One piece of an upload. A stalled or dropped connection is retried, waiting longer
    * each time (a blip shows in under a minute, a slow uplink still finishes); an answer

@@ -166,24 +166,31 @@ function build() {
   // WiFi radios (UDR / gateway with WiFi, access points) with radiating rings
   const rings = [], halos = [], tops = {};
   const nR = Object.keys(L.radios).length;
+  // with a 3D model, radios and devices are life-size-ish (an access point ~45 cm across, on the
+  // ceiling at 2.5 m): drawn for the plain plan, they came out metres wide in a whole house
+  const wpm = M ? M.perMeter * M.k : 0;                        // world units per metre
+  const sz = M ? Math.min(1, Math.max(0.15, (0.45 * wpm) / 0.84)) : 1;
+  const ceil = M ? 2.5 * wpm : 1.2;
   for (const [key, rd] of Object.entries(L.radios)) {
     const u = P(rd);
     if (rd.kind === "gateway") {                               // Dream Router: white rounded tower with a blue status ring
-      const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.32, 0.55, 8, 24), new THREE.MeshStandardMaterial({ color: 0xf2f4f7, roughness: 0.35, metalness: 0.05 }));
-      body.position.set(u.x, 0.1 + 0.32 + 0.275, u.z); g.add(body);
-      const led = new THREE.Mesh(new THREE.TorusGeometry(0.325, 0.025, 8, 40), new THREE.MeshStandardMaterial({ color: theme.accent, emissive: theme.accent, emissiveIntensity: 1.2 }));
-      led.rotation.x = Math.PI / 2; led.position.set(u.x, 0.45, u.z); g.add(led);
-      tops[key] = new THREE.Vector3(u.x, 0.9, u.z);
+      const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.32 * sz, 0.55 * sz, 8, 24), new THREE.MeshStandardMaterial({ color: 0xf2f4f7, roughness: 0.35, metalness: 0.05 }));
+      body.position.set(u.x, (0.1 + 0.32 + 0.275) * sz, u.z); g.add(body);
+      const led = new THREE.Mesh(new THREE.TorusGeometry(0.325 * sz, 0.025 * sz, 8, 40), new THREE.MeshStandardMaterial({ color: theme.accent, emissive: theme.accent, emissiveIntensity: 1.2 }));
+      led.rotation.x = Math.PI / 2; led.position.set(u.x, 0.45 * sz, u.z); g.add(led);
+      tops[key] = new THREE.Vector3(u.x, 0.9 * sz, u.z);
     } else {                                                    // access point: white disc with a blue LED ring
-      const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.46, 0.12, 40), new THREE.MeshStandardMaterial({ color: 0xf2f4f7, roughness: 0.35 }));
-      disc.position.set(u.x, 1.2, u.z); g.add(disc);
-      const led = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.03, 8, 40), new THREE.MeshStandardMaterial({ color: theme.accent, emissive: theme.accent, emissiveIntensity: 1.4 }));
-      led.rotation.x = Math.PI / 2; led.position.set(u.x, 1.13, u.z); g.add(led);
-      tops[key] = new THREE.Vector3(u.x, 1.15, u.z);
+      const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.42 * sz, 0.46 * sz, 0.12 * sz, 40), new THREE.MeshStandardMaterial({ color: 0xf2f4f7, roughness: 0.35 }));
+      disc.position.set(u.x, ceil, u.z); g.add(disc);
+      const led = new THREE.Mesh(new THREE.TorusGeometry(0.22 * sz, 0.03 * sz, 8, 40), new THREE.MeshStandardMaterial({ color: theme.accent, emissive: theme.accent, emissiveIntensity: 1.4 }));
+      led.rotation.x = Math.PI / 2; led.position.set(u.x, ceil - 0.07 * sz, u.z); g.add(led);
+      tops[key] = new THREE.Vector3(u.x, ceil - 0.05 * sz, u.z);
     }
-    const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: DOT, color: theme.accent, transparent: true, opacity: 0.7, depthWrite: false, blending: THREE.AdditiveBlending }));
-    halo.scale.set(3, 3, 1); halo.position.copy(tops[key]); g.add(halo); halos.push(halo);
-    const lab = label(rd.name || "Router", "l3-udr"); lab.position.set(u.x, rd.kind === "gateway" ? 1.55 : 1.75, u.z); g.add(lab);
+    // the glow: drawn over the model (a camera-facing square half hidden by a floor or a wall
+    // showed as a bright band with a straight edge), soft and small
+    const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: DOT, color: theme.accent, transparent: true, opacity: 0.7, depthWrite: false, depthTest: !M, blending: THREE.AdditiveBlending }));
+    halo.scale.set(3 * sz, 3 * sz, 1); halo.position.copy(tops[key]); halo.renderOrder = 2; halo.userData.base = M ? 0.35 : 0.55; g.add(halo); halos.push(halo);
+    const lab = label(rd.name || "Router", "l3-udr"); lab.position.set(u.x, tops[key].y + (M ? 0.3 * wpm : rd.kind === "gateway" ? 0.65 : 0.6), u.z); g.add(lab);
     for (let i = 0; i < (nR > 1 ? 2 : 4); i++) {
       const m = new THREE.Mesh(new THREE.RingGeometry(0.96, 1, 96), new THREE.MeshBasicMaterial({ color: theme.accent, transparent: true, opacity: 0.4, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }));
       m.rotation.x = -Math.PI / 2; m.position.set(u.x, 0.12, u.z); g.add(m); rings.push(m);
@@ -195,10 +202,11 @@ function build() {
   const links = {};
   for (const [mac, p] of Object.entries(L.anchors)) {
     const a = data.state.anchors[mac]; if (!a) continue;
-    const end = P(p, 0.35);
-    const dev = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.28, 0.42), new THREE.MeshStandardMaterial({ color: theme.card, emissive: theme.spark, emissiveIntensity: 0.8 }));
-    dev.position.set(end.x, 0.22, end.z); g.add(dev);
-    const dl = label(a.name, "l3-dev"); dl.position.set(end.x, 0.7, end.z); g.add(dl);
+    const start = tops[L.link[mac]] || firstTop;
+    const end = P(p, M ? 0.8 * wpm + 0.14 * sz : 0.35);       // the top of the device box
+    const dev = new THREE.Mesh(new THREE.BoxGeometry(0.42 * sz, 0.28 * sz, 0.42 * sz), new THREE.MeshStandardMaterial({ color: theme.card, emissive: theme.spark, emissiveIntensity: 0.8 }));
+    dev.position.set(end.x, M ? 0.8 * wpm : 0.22, end.z); g.add(dev);              // a model: on furniture height
+    const dl = label(a.name, "l3-dev"); dl.position.set(end.x, M ? 1.25 * wpm : 0.7, end.z); g.add(dl);
     const geo = new THREE.BufferGeometry();
     geo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(N * 3), 3));
     const mat = new THREE.PointsMaterial({ map: DOT, size: 0.32, color: theme.spark, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
@@ -206,14 +214,15 @@ function build() {
     const lineGeo = new THREE.BufferGeometry(); lineGeo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(60 * 3), 3));
     const line = new THREE.Line(lineGeo, new THREE.LineBasicMaterial({ color: theme.spark, transparent: true, opacity: 0.5 }));
     g.add(line);
-    links[mac] = { start: tops[L.link[mac]] || firstTop, end, geo, mat, lineGeo, line, pts, dev, dl, zone: a.zone };
+    if (!start) { line.visible = false; pts.visible = false; continue; }   // no radio on this floor
+    links[mac] = { start, end, geo, mat, lineGeo, line, pts, dev, dl, zone: a.zone, lift: M ? 0.25 * wpm : null };
   }
 
   // CSI nodes
   const csi = {};
   for (const [name, p] of Object.entries(L.csi || {})) {
     const c = P(p, 0);
-    const puck = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.22, 6), new THREE.MeshStandardMaterial({ color: theme.card, emissive: theme.spark, emissiveIntensity: 0.9 }));
+    const puck = new THREE.Mesh(new THREE.CylinderGeometry(0.32 * sz, 0.32 * sz, 0.22 * sz, 6), new THREE.MeshStandardMaterial({ color: theme.card, emissive: theme.spark, emissiveIntensity: 0.9 }));
     puck.position.set(c.x, 0.2, c.z); g.add(puck);
     if (!p.onDevice) { const lab = label(name + (data.state.csi[name].kind === "radar" ? " · radar" : " · CSI"), "l3-dev l3-sen"); lab.position.set(c.x, 0.7, c.z); g.add(lab); }
     const waves = [];
@@ -240,7 +249,7 @@ function build() {
     controls.target.set(0, 0, 0);
     framed = true;
   }
-  world = { group: g, rooms, links, csi, figures, rings, halos, theme, span, nR, people, radar, upm: L.upm, P,
+  world = { sz, group: g, rooms, links, csi, figures, rings, halos, theme, span, nR, people, radar, upm: L.upm, P,
     metre: M ? M.perMeter * M.k : 1 };                           // scene units per metre (1 without a 3D model)
 }
 
@@ -292,10 +301,10 @@ function faceCamera(F, dt) {
   F.root.rotation.y += d * Math.min(1, dt * 5);
 }
 const tmp = new THREE.Vector3();
-function arcPoint(a, b, t, amp, phase, out) {
+function arcPoint(a, b, t, amp, phase, out, lift = null) {
   out.lerpVectors(a, b, t);
   const L = a.distanceTo(b);
-  out.y += Math.sin(Math.PI * t) * (0.8 + L * 0.12);                  // arc over the walls
+  out.y += Math.sin(Math.PI * t) * (lift ?? 0.8 + L * 0.12);           // arc over the walls (a model: a gentle sag-free curve)
   const env = Math.sin(Math.PI * t), dx = b.x - a.x, dz = b.z - a.z, len = Math.hypot(dx, dz) || 1;
   const o = amp * env * Math.sin(t * L * 1.6 - phase);
   out.x += (-dz / len) * o; out.z += (dx / len) * o; out.y += o * 0.5;
@@ -322,7 +331,7 @@ function frame(now) {
     const per = world.nR > 1 ? 2 : 4, ph = ((time / 3000) + (i % per) / per) % 1, r = 0.6 + ph * world.span * (world.nR > 1 ? 0.3 : 0.7);
     m.scale.set(r, r, r); m.material.opacity = reduce ? 0 : 0.35 * (1 - ph) * window.MIRA.waveAlpha(waves);
   });
-  for (const h of world.halos) h.material.opacity = 0.55 + 0.2 * Math.sin(time / 400);
+  for (const h of world.halos) h.material.opacity = h.userData.base + 0.2 * Math.sin(time / 400);
 
   // rooms
   for (const [z, R] of Object.entries(world.rooms)) {
@@ -343,18 +352,18 @@ function frame(now) {
   // beams
   for (const [mac, Lk] of Object.entries(world.links)) {
     const sc = linkScore[mac] || 0, k = Math.min(1, sc / thr);
-    const amp = reduce ? 0 : 0.04 + Math.min(sc, 8) * 0.09, phase = time / (380 - 200 * k);
+    const amp = reduce ? 0 : (0.04 + Math.min(sc, 8) * 0.09) * world.sz, phase = time / (380 - 200 * k);
     const c = T.spark.clone().lerp(T.hot, k);
     const pos = Lk.geo.attributes.position.array;
     for (let i = 0; i < N; i++) {
       const t = ((i / N) + time / (3200 - 1400 * k)) % 1;
-      arcPoint(Lk.start, Lk.end, t, amp, phase, tmp);
+      arcPoint(Lk.start, Lk.end, t, amp, phase, tmp, Lk.lift);
       pos[i * 3] = tmp.x; pos[i * 3 + 1] = tmp.y; pos[i * 3 + 2] = tmp.z;
     }
     Lk.geo.attributes.position.needsUpdate = true;
-    Lk.mat.color.copy(c); Lk.mat.size = 0.26 + 0.22 * k;
+    Lk.mat.color.copy(c); Lk.mat.size = (0.26 + 0.22 * k) * Math.max(0.45, world.sz);
     const lp = Lk.lineGeo.attributes.position.array;
-    for (let i = 0; i < 60; i++) { arcPoint(Lk.start, Lk.end, i / 59, amp, phase, tmp); lp[i * 3] = tmp.x; lp[i * 3 + 1] = tmp.y; lp[i * 3 + 2] = tmp.z; }
+    for (let i = 0; i < 60; i++) { arcPoint(Lk.start, Lk.end, i / 59, amp, phase, tmp, Lk.lift); lp[i * 3] = tmp.x; lp[i * 3 + 1] = tmp.y; lp[i * 3 + 2] = tmp.z; }
     Lk.lineGeo.attributes.position.needsUpdate = true;
     Lk.line.material.color.copy(c); Lk.line.material.opacity = 0.3 + 0.5 * k;
     Lk.dev.material.emissive.copy(c);
