@@ -48,7 +48,7 @@
 <link rel="apple-touch-startup-image" media="(device-width: 810px) and (device-height: 1080px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait) and (prefers-color-scheme: dark)" href="splash/splash-1620x2160-dark.png">
 <!--/SPLASH-->
 <script>/* apply saved theme before first paint */
-try{const t=localStorage.getItem('theme');if(t)document.documentElement.dataset.theme=t}catch(e){}
+try{const t=localStorage.getItem('mira.theme');if(['auto','light','dark'].includes(t))document.documentElement.dataset.theme=t}catch(e){}
 </script>
 <link rel="stylesheet" href="app.css">
 </head>

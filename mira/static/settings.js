@@ -255,7 +255,7 @@
         + (extra.length ? `<button type="button" class="btn small primary" data-fd-extra="${esc(c.mac)}">Add ${esc(extra.join(" and "))}</button>` : "");
       else if (isPhone) act = `<span class="tag info">Phone</span>`;
       else if (c.verdict === "phone") act = `<button type="button" class="btn small ghost" data-fd-phone="${esc(c.mac)}">Add as phone</button>`;
-      else act = `<input class="fd-room" list="fdRooms" value="${esc(c.room)}" placeholder="Room" aria-label="Room for ${esc(c.name || c.mac)}"><button type="button" class="btn small ${c.verdict === "recommended" ? "primary" : "ghost"}" data-fd-add="${esc(c.mac)}">Add</button>`;
+      else act = `<input class="fd-room" list="fdRooms" value="${esc(c.room)}" placeholder="${h.area ? "Room" : "Room: no area in Home Assistant, pick one"}" aria-label="Room for ${esc(c.name || c.mac)}"><button type="button" class="btn small ${c.verdict === "recommended" ? "primary" : "ghost"}" data-fd-add="${esc(c.mac)}">Add</button>`;
       return `<div class="fd ${vc}">
         <div class="fd-top"><span class="fd-name">${esc(h.name || c.name || c.hostname || c.mac)}<small>${esc([h.maker, h.model].filter(Boolean).join(" ") || c.oui)} · ${esc(c.mac)}${h.area ? " · HA area: " + esc(h.area) : ""}</small></span>
           <span class="tag ${vc === "bad" ? "bad" : vc}">${vl}</span></div>

@@ -179,7 +179,7 @@ function build() {
     }
     const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: DOT, color: theme.accent, transparent: true, opacity: 0.7, depthWrite: false, blending: THREE.AdditiveBlending }));
     halo.scale.set(3, 3, 1); halo.position.copy(tops[key]); g.add(halo); halos.push(halo);
-    const lab = label(rd.name || "UDR", "l3-udr"); lab.position.set(u.x, rd.kind === "gateway" ? 1.55 : 1.75, u.z); g.add(lab);
+    const lab = label(rd.name || "Router", "l3-udr"); lab.position.set(u.x, rd.kind === "gateway" ? 1.55 : 1.75, u.z); g.add(lab);
     for (let i = 0; i < (nR > 1 ? 2 : 4); i++) {
       const m = new THREE.Mesh(new THREE.RingGeometry(0.96, 1, 96), new THREE.MeshBasicMaterial({ color: theme.accent, transparent: true, opacity: 0.4, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }));
       m.rotation.x = -Math.PI / 2; m.position.set(u.x, 0.12, u.z); g.add(m); rings.push(m);

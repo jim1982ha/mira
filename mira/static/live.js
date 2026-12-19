@@ -120,7 +120,7 @@
     return { x: a.x + dx * t + nx * o, y: a.y + dy * t + ny * o };
   }
 
-  function router(p, time, fg, accent, kind = "gateway", name = "UDR", n = 1) {
+  function router(p, time, fg, accent, kind = "gateway", name = "Router", n = 1) {
     // radiating rings
     if (!reduce) {
       for (let k = 0; k < 4; k++) {

@@ -95,10 +95,11 @@ window.PresenceLayout = function (data, W, H) {
   const known = s.radios || {};
   const used = new Set(anchors.map(([, a]) => a.ap).filter((m) => m && known[m]));
   const radios = {}, link = {};
-  const keys = Object.keys(known).filter((m) => used.has(m) || Object.keys(known).length <= 4);
-  if (keys.length <= 1) {                                       // single radio: the classic "UDR" view
+  // radios that devices use; all of them while no device is set up yet (or when there are few)
+  const keys = Object.keys(known).filter((m) => used.has(m) || !used.size || Object.keys(known).length <= 4);
+  if (keys.length <= 1) {                                       // single radio: one router in the middle
     const k = keys[0] || "udr", info = known[k] || {};
-    radios[k] = { ...((lay.aps && lay.aps[k]) ? { x: lay.aps[k][0], y: lay.aps[k][1] } : udr), name: info.name || "UDR", kind: info.kind || "gateway" };
+    radios[k] = { ...((lay.aps && lay.aps[k]) ? { x: lay.aps[k][0], y: lay.aps[k][1] } : udr), name: info.name || "Router", kind: info.kind || "gateway" };
   } else {
     let first = true;
     for (const k of keys) {

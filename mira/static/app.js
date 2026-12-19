@@ -4,7 +4,9 @@
  * shows the busy hours. Everything shown comes from /api/state (live) or the
  * stored per-minute history (replay); nothing is made up for display. */
 const $ = (id) => document.getElementById(id);
-const store = { get: (k, d) => { try { return localStorage.getItem(k) ?? d; } catch (e) { return d; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} } };
+// Keys carry a "mira." prefix: inside Home Assistant (add-on panel) the page shares
+// Home Assistant's origin, so its storage holds Home Assistant's own keys too.
+const store = { get: (k, d) => { try { return localStorage.getItem("mira." + k) ?? d; } catch (e) { return d; } }, set: (k, v) => { try { localStorage.setItem("mira." + k, v); } catch (e) {} } };
 const now = () => Date.now() / 1000;
 
 let last = null;            // latest /api/state
@@ -50,6 +52,7 @@ const THEME_ICON = {
 };
 $("setBtn").innerHTML = SVG('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>');
 function applyTheme(t) {
+  if (!THEMES.includes(t)) t = "auto";
   document.documentElement.dataset.theme = t;
   $("themeBtn").innerHTML = THEME_ICON[t];
   $("themeBtn").title = "Theme: " + t;
@@ -206,7 +209,8 @@ function renderRooms(d) {
   if (selRoom && s.zones[selRoom]) return renderRoomDetail(d);
   $("roomDetail").hidden = true; $("roomList").hidden = false;
   const note = replay != null ? `<p class="note">Replay of ${esc(dayLabel(replay).toLowerCase())} ${fmtTime(replay)}: rooms as recorded that minute.</p>` : "";
-  $("roomList").innerHTML = note + Object.entries(s.zones).map(([z, zs]) => {
+  const empty = Object.keys(s.zones).length ? "" : `<p class="note">No devices yet. Open Settings (gear) → <b>Find devices</b> and add a few Wi-Fi devices that never move: each one watches its room.</p>`;
+  $("roomList").innerHTML = note + empty + Object.entries(s.zones).map(([z, zs]) => {
     const st = roomState(zs);
     const sens = sensorsIn(s, z);
     const bits = [];
