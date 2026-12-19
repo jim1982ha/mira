@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.8
+
+- Saving a large 3D model works through Home Assistant: it is uploaded in 8 MB
+  pieces (Home Assistant's add-on proxy refuses one request above ~16 MB, which
+  gave "model upload failed"). A stalled piece is sent again.
+- Floor plan editor side panel: scrolls to its end, shorter texts, and "Real
+  width" explains what the number is for (placing people seen by a radar) and
+  where it comes from.
+
 ## 0.1.7
 
 - Homes on several floors. A 3D model with floors gets one tab per floor in

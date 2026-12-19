@@ -272,18 +272,23 @@
     updateRadar();
     const m = q("peMeters"), auto = window.PlanUnitsPerMeter({ size: ed.size, model: ed.model, model_frame: ed.frame });
     if (document.activeElement !== m) m.value = ed.metersWide || "";
-    m.placeholder = auto ? `${(ed.size[0] / auto).toFixed(1)} (from the 3D model)` : "e.g. 12";
+    m.placeholder = auto ? (ed.size[0] / auto).toFixed(1) : "e.g. 12";
+    q("peMetersNote").textContent = auto
+      ? `How wide the plan is in real life, to place people seen by a radar. Your 3D model gives ${(ed.size[0] / auto).toFixed(1)} m: type a value only if that's wrong.`
+      : "How wide the plan is in real life. Only needed for radars that show where people are.";
     if (r) nameIn.value = r.name;
     const placed = new Set(ed.rooms.map((x) => x.name));
-    q("peZones").innerHTML = Object.keys(st.zones).map((z) => {
+    q("peZones").innerHTML = Object.keys(st.zones).length ? "" : '<li class="todo"><span>○</span>No devices yet<small>add them in Find devices</small></li>';
+    q("peZones").innerHTML += Object.keys(st.zones).map((z) => {
       const n = Object.values(st.anchors).filter((a) => a.zone === z).length;
       return `<li class="${placed.has(z) ? "ok" : "todo"}"><span>${placed.has(z) ? "✓" : "○"}</span>${esc(z)}<small>${n} device${n === 1 ? "" : "s"}${placed.has(z) ? "" : " · not on plan"}</small></li>`;
     }).join("");
     const unknown = ed.rooms.filter((x) => !st.zones[x.name]).map((x) => x.name);
-    q("peLabels").textContent = unknown.length ? "Labels only: " + unknown.join(", ") : "";
+    q("peLabels").textContent = unknown.length ? `A room shows presence when it has devices. ${unknown.length} other room${unknown.length === 1 ? " is a label" : "s are labels"}.` : "";
+    q("peLabels").title = unknown.join(", ");
     const hasPic = !!(pic().url || pic().file);
     q("peNoModel").hidden = !ed.model; q("peNoImg").hidden = !hasPic;
-    q("peAssets").textContent = [(hasPic ? "2D picture ✓" : "no picture") + (ed.floors.length ? ` (${floorName(ed.floor)})` : ""), ed.model ? "3D model ✓" : "no 3D model"].join(" · ");
+    q("peAssets").textContent = [(hasPic ? "Picture ✓" : "No picture") + (ed.floors.length ? ` (${floorName(ed.floor)})` : ""), ed.model ? "3D model ✓" : "no 3D model"].join(" · ");
     q("peDelFloor").hidden = !ed.floors.length;
     draw();
   }
@@ -473,6 +478,23 @@
     if (lay.floors) lay.floors = lay.floors.map((f, i) => ({ ...f, image_url: (ed.pics[i] || {}).url }));
     ed.auto = autoPositions({ state: st, layout: lay, floor: ed.floor });
   }
+  /* One piece of an upload. A stalled or dropped connection is retried, waiting longer
+   * each time (a blip shows in under a minute, a slow uplink still finishes); an answer
+   * from MIRA (an error status) is not: it would only say the same again. */
+  async function sendPiece(url, body) {
+    const WAIT = [45000, 90000, 120000], PAUSE = [700, 2000];
+    for (let i = 0; ; i++) {
+      const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), WAIT[i]);
+      let r;
+      try { r = await fetch(url, { method: "POST", headers: { "Content-Type": "model/gltf-binary" }, body, signal: ctl.signal }); }
+      catch (err) {
+        if (i + 1 >= WAIT.length) throw new Error(err.name === "AbortError" ? `no answer from MIRA within ${WAIT[i] / 1000} s` : "network error");
+        await new Promise((ok) => setTimeout(ok, PAUSE[i])); continue;
+      } finally { clearTimeout(timer); }
+      if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || `model upload failed (HTTP ${r.status})`);
+      return;
+    }
+  }
   // true when saved; false with the reason shown in the editor
   async function save() {
     const names = ed.rooms.map((r) => r.name.trim());
@@ -485,12 +507,15 @@
         if (!p.file || i >= nFloors()) continue;
         if (ed.floors.length) say(`Uploading the picture of ${floorName(i)}…`);
         const r = await fetch(i ? `api/floorplan?floor=${i}` : "api/floorplan", { method: "POST", headers: { "Content-Type": p.file.type || "image/jpeg" }, body: p.file });
-        if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || "upload failed");
+        if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || `picture upload failed (HTTP ${r.status})`);
       }
       if (ed.modelFile) {
-        say("Uploading 3D model…");
-        const r = await fetch("api/model", { method: "POST", headers: { "Content-Type": "model/gltf-binary" }, body: ed.modelFile });
-        if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || "model upload failed");
+        // in 8 MB pieces: Home Assistant's add-on proxy refuses one request above ~16 MB (VESTA does the same)
+        const f = ed.modelFile, PART = 8 * 1024 * 1024;
+        for (let off = 0; off < f.size; off += PART) {
+          say(`Uploading 3D model… ${Math.round(100 * off / f.size)}%`);
+          await sendPiece(`api/model?offset=${off}&total=${f.size}`, f.slice(off, off + PART));
+        }
       }
       const body = layoutBody();
       const r = await fetch("api/layout", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });

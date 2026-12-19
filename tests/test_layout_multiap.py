@@ -132,3 +132,30 @@ def test_floors_rooms_and_pictures(tmp_path):
     assert web._floor({"floor": "1"}) == 1 and web._floor({}) == 0 and web._floor({"floor": "x"}) == -1
     with pytest.raises(ValueError):
         s.save_image(png, -1)
+
+
+def test_a_model_sent_in_pieces(tmp_path):
+    s = LayoutStore(str(tmp_path))
+    glb = b"glTF" + bytes(range(256)) * 40
+    parts = [glb[i:i + 3000] for i in range(0, len(glb), 3000)]
+    off = 0
+    for i, p in enumerate(parts):
+        done = s.save_model_part(p, off, len(glb))
+        off += len(p)
+        assert done == (i == len(parts) - 1)
+        assert os.path.isfile(tmp_path / "model.glb") == done
+    assert open(tmp_path / "model.glb", "rb").read() == glb
+    with pytest.raises(ValueError, match="out of order"):
+        s.save_model_part(parts[1], 3000, len(glb))          # no first piece for this upload
+    with pytest.raises(ValueError, match="binary glTF"):
+        s.save_model_part(b"nope", 0, 10)
+
+
+def test_a_piece_sent_twice_is_kept_once(tmp_path):
+    s = LayoutStore(str(tmp_path))
+    glb = b"glTF" + b"x" * 96
+    assert not s.save_model_part(glb[:50], 0, 100)
+    assert not s.save_model_part(glb[50:80], 50, 100)
+    assert not s.save_model_part(glb[50:80], 50, 100)       # the retry of a stalled piece
+    assert s.save_model_part(glb[80:], 80, 100)
+    assert open(tmp_path / "model.glb", "rb").read() == glb

@@ -426,3 +426,15 @@ select.open { outline: 2px solid var(--accent); outline-offset: 1px; }
 /* floors: the editor's floor tabs and the live view's floor picker */
 .pe-floors { flex-wrap: wrap; }
 .pe-floorname { font: inherit; font-size: 13px; width: 110px; padding: 4px 8px; border-radius: 8px; border: 1px solid var(--accent); background: var(--bg); color: var(--fg); }
+
+/* editor side panel inside Settings: scrolls to its end, tidy controls */
+.pe-embed .pe-body { grid-template-rows: minmax(0, 1fr); }
+.pe-embed .pe-side { min-height: 0; overflow-y: auto; padding-bottom: 20px; }
+.pe-embed .pe-side h4:first-of-type { margin-top: 18px; }
+.pe-unit { display: flex; align-items: center; gap: 8px; }
+.pe-unit input { flex: 1; }
+.pe-unit > span { color: var(--mut); font-weight: 500; }
+.pe-field .pe-note { font-weight: 400; margin: 0; }
+.pe-side .pe-row { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.pe-side .pe-row .btn { width: 100%; justify-content: center; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pe-side .pe-row .btn { padding: 6px 6px; font-size: 12.5px; }

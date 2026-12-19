@@ -227,8 +227,7 @@ try{const t=localStorage.getItem('mira.theme');if(['auto','light','dark'].includ
     <canvas id="peCanvas" aria-label="Floor plan: drag on empty space to draw a room"></canvas>
     <aside class="pe-side">
       <div id="peHint" class="pe-hint">
-        <b>Drag on the plan</b> to draw a room, or click a room to rename, move or resize it.
-        Drag your router / access points and the devices to where they really are.
+        <b>Drag</b> on the plan to draw a room, click one to edit it. Drag devices to where they are.
       </div>
       <div id="peRoomBox" hidden>
         <label class="pe-field">Room name
@@ -248,19 +247,19 @@ try{const t=localStorage.getItem('mira.theme');if(['auto','light','dark'].includ
         <p id="peRadarScale" class="pe-note"></p>
         <button id="peRadarOff" class="btn small ghost">Don't place people from this radar</button>
       </div>
-      <h4>Rooms from your config</h4>
+      <h4>Rooms with devices</h4>
       <ul id="peZones" class="pe-zones"></ul>
-      <p class="pe-note">A room shows live presence when its name matches one of these.
-        Other names (Kitchen, Bathroom…) are just labels. <span id="peLabels"></span></p>
-      <h4>Files</h4>
+      <p id="peLabels" class="pe-note"></p>
+      <h4>Plan</h4>
       <p id="peAssets" class="pe-note"></p>
-      <label class="pe-field" title="Needed to place people from a radar's distances. With a 3D model, its size is used when this is empty.">Plan width in metres
-        <input id="peMeters" type="number" min="1" max="1000" step="0.1"></label>
+      <label class="pe-field">Real width
+        <span class="pe-unit"><input id="peMeters" type="number" min="1" max="1000" step="0.1"><span>m</span></span>
+        <small id="peMetersNote" class="pe-note"></small></label>
       <div class="pe-row">
         <button id="peNoImg" class="btn small ghost">Remove picture</button>
-        <button id="peDelFloor" class="btn small ghost danger" hidden>Remove this floor</button>
+        <button id="peDelFloor" class="btn small ghost danger" hidden title="Remove the floor shown, with its rooms and picture">Remove floor</button>
         <button id="peNoModel" class="btn small ghost">Remove 3D model</button>
-        <button id="peUnpin" class="btn small ghost" title="Let MIRA place the router, access points and devices automatically">Auto-place devices</button>
+        <button id="peUnpin" class="btn small ghost" title="Let MIRA place the router, access points and devices automatically">Auto-place</button>
       </div>
     </aside>
   </div>

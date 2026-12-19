@@ -215,6 +215,29 @@ class LayoutStore:
                 f.write(data)
             os.replace(tmp, os.path.join(self.dir, "model.glb"))
 
+    def save_model_part(self, data: bytes, offset: int, total: int) -> bool:
+        """One piece of a model sent in pieces (a proxy in front of MIRA, such as Home
+        Assistant's add-on proxy refuses one request above ~16 MB). Pieces come in order,
+        a piece sent twice (a retry) is accepted once;
+        the model is checked and put in place with the last one. True when complete."""
+        if not 0 < total <= MAX_MODEL_BYTES:
+            raise ValueError("model larger than 80 MB")
+        part = os.path.join(self.dir, "model.part")
+        with self.lock:
+            have = os.path.getsize(part) if offset and os.path.exists(part) else 0
+            if offset and offset + len(data) == have and have < total:
+                return False                           # the same piece again (a retry after a stall): already here
+            if offset != have or offset + len(data) > total:
+                raise ValueError("model pieces out of order: send it again")
+            if offset == 0 and not data.startswith(b"glTF"):
+                raise ValueError("model must be a binary glTF (.glb) file")
+            with open(part, "ab" if offset else "wb") as f:
+                f.write(data)
+            if offset + len(data) < total:
+                return False
+            os.replace(part, os.path.join(self.dir, "model.glb"))
+            return True
+
     def _remove_model(self):
         p = os.path.join(self.dir, "model.glb")
         if os.path.exists(p):

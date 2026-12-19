@@ -307,7 +307,13 @@ def _model_post(d: Deps, req: Request):
     def change():
         if req.ctype not in ("model/gltf-binary", "application/octet-stream+glb"):
             raise ValueError("send the model with Content-Type: model/gltf-binary")
-        d.layouts.save_model(req.body)
+        if "total" in req.query:                     # in pieces: ?offset=<bytes sent so far>&total=<size>
+            off, tot = req.query.get("offset", ""), req.query["total"]
+            if not (off.isdigit() and tot.isdigit()):
+                raise ValueError("offset and total must be numbers")
+            d.layouts.save_model_part(req.body, int(off), int(tot))
+        else:
+            d.layouts.save_model(req.body)
     return _layout_change(d, change)
 
 
