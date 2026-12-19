@@ -37,8 +37,15 @@ def same_room(a: str, b: str) -> bool:
 
 
 def _subset(cfg, ha_devices: dict[str, dict]) -> dict[str, dict]:
-    return {a.mac: {k: (ha_devices.get(a.mac) or {}).get(k, "") for k in ("name", "area", "floor")}
-            for a in cfg.anchors if a.mac in ha_devices}
+    """mac -> {name, area, floor} for each device HA knows: by its MAC, else by its name
+    (a device HA has no MAC for, see homeassistant.merge_devices)."""
+    from .homeassistant import name_key
+    out = {}
+    for a in cfg.anchors:
+        h = ha_devices.get(a.mac) or ha_devices.get(name_key(a.name))
+        if h:
+            out[a.mac] = {k: h.get(k, "") for k in ("name", "area", "floor")}
+    return out
 
 
 def apply(cfg, devices: dict[str, dict]) -> dict[str, str]:

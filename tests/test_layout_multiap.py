@@ -99,3 +99,11 @@ def test_api_preset(tmp_path):
     assert c.detector.motion_threshold == 2.5 and c.detector.std_floor_db == 0.35 and c.detector.window_s == 180
     p.write_text("source: ssh\n")
     assert load_config(str(p)).detector.motion_threshold == 3.0
+
+
+def test_version_matches_the_addon():
+    import yaml
+
+    from mira import __version__
+    with open(os.path.join(os.path.dirname(__file__), "..", "addon", "config.yaml")) as f:
+        assert yaml.safe_load(f)["version"] == __version__        # bump both together

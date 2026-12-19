@@ -1,6 +1,6 @@
 import sqlite3
 
-from mira.config import Anchor, DetectorConfig
+from mira.config import Anchor, Config, DetectorConfig
 from mira.detector import Detector
 from mira.discover import ClientWatch, build, recommend, sensor_suggestion
 from mira.history import History
@@ -173,3 +173,21 @@ def test_rate_of_a_device_that_just_joined_counts_from_when_it_appeared():
     new = w.stats("aa:00:00:00:00:02", 1200.0)
     assert new["rate"] == 6.3 and new["watched_s"] == 180     # not 19 readings spread over 15 min
     assert w.stats("aa:00:00:00:00:02", 1100.0)["rate"] is None   # under 2 min: not measured yet
+
+
+def test_devices_without_a_mac_match_by_name():
+    from mira.homeassistant import merge_devices, name_key
+    from mira.roomsync import _subset
+    rows = [{"mac": "", "name": "LED Strip", "area": "Living Room", "floor": "", "model": "", "maker": "Tuya"},   # Tuya Local: no MAC
+            {"mac": "", "name": "Lamp", "area": "Office"}, {"mac": "", "name": "lamp", "area": "Bedroom"},     # same name twice: neither
+            {"mac": "aa:00:00:00:00:01", "name": "Plug", "area": "Kitchen"}]
+    ha = merge_devices(rows)
+    assert ha[name_key("led  strip")]["area"] == "Living Room" and name_key("Lamp") not in ha
+    w = ClientWatch()
+    clients = [{"mac": "10:20:30:00:00:99", "name": "LED Strip", "hostname": "", "ap": "", "signal": -60, "uptime": 99999,
+                "oui": "Tuya", "essid": "", "radio": "ng", "is_guest": False}]
+    e = build(clients, {}, w, ha, {}, set(), ["Living Room"])[0]
+    assert e["ha"]["area"] == "Living Room" and e["room"] == "Living Room"
+    cfg = Config()
+    cfg.anchors = [Anchor("10:20:30:00:00:99", "LED Strip", "Office")]
+    assert _subset(cfg, ha)["10:20:30:00:00:99"]["area"] == "Living Room"    # its room follows HA too

@@ -20,6 +20,7 @@ import time
 from collections import deque
 
 from .devicestate import GOOD_RATE, MIN_RATE
+from .homeassistant import name_key
 from .roomsync import same_room
 
 log = logging.getLogger(__name__)
@@ -172,7 +173,7 @@ def build(clients: list[dict], radios: dict, watch: ClientWatch, ha: dict[str, d
     out = []
     for c in clients:
         mac, ap = c["mac"], c["ap"]
-        h = ha.get(mac) or {}
+        h = ha.get(mac) or ha.get(name_key(c["name"] or "")) or ha.get(name_key(c["hostname"] or "")) or {}   # by MAC, else by name
         e = {**c, "name": c["name"] or h.get("name") or c["hostname"], "ap_name": radios[ap].name if ap in radios else "",
              **watch.stats(mac, t)}
         if h:

@@ -46,7 +46,8 @@ DEVICES_TEMPLATE = r"""{%- set ns = namespace(out=[], seen=[]) -%}
   {%- if d and d not in ns.seen -%}
     {%- set ns.seen = ns.seen + [d] -%}
     {%- set macs = (device_attr(d, 'connections') or []) | selectattr(0, 'eq', 'mac') | map(attribute=1) | list -%}
-    {%- if macs -%}
+    {%- set name = device_attr(d, 'name_by_user') or device_attr(d, 'name') or '' -%}
+    {%- if macs or name -%}
       {%- set bs = namespace(l=[]) -%}
       {%- set ss = namespace(l=[]) -%}
       {%- for e in device_entities(d) if e.startswith('binary_sensor.') -%}
@@ -55,8 +56,10 @@ DEVICES_TEMPLATE = r"""{%- set ns = namespace(out=[], seen=[]) -%}
       {%- for e in device_entities(d) if e.startswith('sensor.') -%}
         {%- set ss.l = ss.l + [[e, state_attr(e, 'unit_of_measurement') or '']] -%}
       {%- endfor -%}
-      {%- set ns.out = ns.out + [{'mac': macs[0] | lower, 'name': device_attr(d, 'name_by_user') or device_attr(d, 'name') or '',
-          'area': area_name(d) or '', 'floor': (floor_name(area_id(d)) if area_id(d) else '') or '',
+      {%- set ea = device_entities(d) | map('area_id') | select | list -%}
+      {%- set aid = area_id(d) or (ea | first if ea else none) -%}
+      {%- set ns.out = ns.out + [{'mac': (macs[0] | lower) if macs else '', 'name': name,
+          'area': (area_name(aid) if aid else '') or '', 'floor': (floor_name(aid) if aid else '') or '',
           'model': device_attr(d, 'model') or '', 'maker': device_attr(d, 'manufacturer') or '',
           'binary': bs.l, 'sensors': ss.l}] -%}
     {%- endif -%}
@@ -65,11 +68,25 @@ DEVICES_TEMPLATE = r"""{%- set ns = namespace(out=[], seen=[]) -%}
 {{ ns.out | tojson }}"""
 
 
+def name_key(name: str) -> str:
+    """Key of a Home Assistant device known only by its name (see merge_devices)."""
+    return "name:" + " ".join(str(name).lower().split())
+
+
 def merge_devices(rows: list[dict]) -> dict[str, dict]:
-    """Several HA devices can share a MAC (an ESPHome device and its UniFi tracker):
-    merged into one, the first non-empty value of each field kept."""
+    """mac -> device. Several HA devices can share a MAC (an ESPHome device and its UniFi
+    tracker): merged into one, the first non-empty value of each field kept.
+    Devices HA knows without a MAC (Tuya Local, many hubs and cloud integrations) are kept
+    under name_key(name), when that name is unique, so a Wi-Fi client of the same name
+    can still be matched; their area may come from their entities."""
     out: dict[str, dict] = {}
+    named: dict[str, dict | None] = {}
     for d in rows:
+        if not d.get("mac"):
+            k = name_key(d.get("name") or "")
+            if k != "name:":
+                named[k] = None if k in named else d          # two devices with one name: neither
+            continue
         cur = out.get(d["mac"])
         if cur is None:
             out[d["mac"]] = {**d, "binary": list(d.get("binary") or []), "sensors": list(d.get("sensors") or [])}
@@ -81,6 +98,10 @@ def merge_devices(rows: list[dict]) -> dict[str, dict]:
         cur["binary"] += [b for b in d.get("binary") or [] if b[0] not in have]
         have = {e for e, _ in cur["sensors"]}
         cur["sensors"] += [x for x in d.get("sensors") or [] if x[0] not in have]
+    known = {name_key(d.get("name") or "") for d in out.values()}
+    for k, d in named.items():
+        if d is not None and k not in known:
+            out[k] = {**d, "binary": list(d.get("binary") or []), "sensors": list(d.get("sensors") or [])}
     return out
 
 
@@ -146,7 +167,8 @@ class HomeAssistant:
 
     def devices(self, max_age: float | None = None) -> dict[str, dict]:
         """mac -> {mac, name, area, floor, model, maker, binary: [[entity, device_class]],
-        sensors: [[entity, unit]]}, cached 120 s."""
+        sensors: [[entity, unit]]}, cached 120 s. Devices without a MAC are under
+        name_key(name) (merge_devices)."""
         def fetch():
             r = self._call("POST", "/api/template", LIST_TIMEOUT_S, json={"template": DEVICES_TEMPLATE})
             if r.status_code >= 400:

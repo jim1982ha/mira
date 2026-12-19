@@ -1,7 +1,7 @@
 """Floor-plan layout for the Live view, editable from the dashboard.
 
 Precedence: layout saved from the UI (/data/layout.json) > `layout:` in
-config.yaml > the bundled default plan.
+config.yaml > an empty plan (the editor's "Sample plan" loads default_layout.json).
 
 A layout is, in plan units (the plan is `size` = [width, height]):
   image   – "user" (uploaded, kept in /data) or None
@@ -20,6 +20,12 @@ A layout is, in plan units (the plan is `size` = [width, height]):
             left/right must be swapped
   meters_wide – optional, the plan's width in metres; without it the 3D model's
             size gives the scale, and without either, people can't be placed
+  floors  – optional, for a home on several floors: [{"name", "y"}] from the lowest up,
+            `y` the floor's height in model units (where the 3D view puts its rooms).
+            All floors share the plan's coordinates; each has its own picture
+            (floor 0: floorplan.<ext>, floor i: floorplan-<i>.<ext>)
+  room_floors – {room name: floor index} (missing: floor 0)
+  ap_floors   – {radio mac or "udr": floor index} (missing: floor 0)
 """
 from __future__ import annotations
 
@@ -37,6 +43,12 @@ MAX_MODEL_BYTES = 80 * 1024 * 1024
 IMAGE_TYPES = {"png": "image/png", "jpg": "image/jpeg", "webp": "image/webp"}
 MAX_IMAGE_BYTES = 10 * 1024 * 1024
 MAX_ROOMS = 60
+MAX_FLOORS = 10
+
+
+def image_name(floor: int, ext: str) -> str:
+    """File name of a floor's picture: floorplan.<ext> for the first floor, floorplan-<i>.<ext> above."""
+    return f"floorplan.{ext}" if floor == 0 else f"floorplan-{floor}.{ext}"
 
 
 def sniff_image(data: bytes) -> str | None:
@@ -129,6 +141,30 @@ def validate(raw: dict) -> dict:
         out["radars"][_name(k)] = [_num(v[0], -360, 720) % 360, 1 if v[1] else 0]
     if raw.get("meters_wide") not in (None, ""):
         out["meters_wide"] = _num(raw["meters_wide"], 1, 1000)
+    floors = raw.get("floors") or []
+    if not isinstance(floors, list) or len(floors) > MAX_FLOORS:
+        raise ValueError("floors must be a list of at most %d floors" % MAX_FLOORS)
+    if len(floors) >= 2:                                 # one floor is the same as none
+        out["floors"] = []
+        for f in floors:
+            if not isinstance(f, dict):
+                raise ValueError("floor must be {name, y}")
+            out["floors"].append({"name": _name(f.get("name")), "y": _num(f.get("y", 0), -1e7, 1e7)})
+
+        def index_map(key: str, keep) -> dict:
+            d = raw.get(key) or {}
+            if not isinstance(d, dict) or len(d) > 200:
+                raise ValueError(f"{key} must be an object")
+            m = {}
+            for k, v in d.items():
+                i = int(v)
+                if not 0 <= i < len(floors):
+                    raise ValueError(f"{key}: no floor {i}")
+                if keep(_name(k)) and i:
+                    m[_name(k)] = i
+            return m
+        out["room_floors"] = index_map("room_floors", lambda k: k in out["rooms"])
+        out["ap_floors"] = index_map("ap_floors", lambda k: True)
     return out
 
 
@@ -140,25 +176,27 @@ class LayoutStore:
         self.lock = threading.Lock()
 
     # ---- image ----
-    def image_file(self) -> tuple[str, str] | tuple[None, None]:
+    def image_file(self, floor: int = 0) -> tuple[str, str] | tuple[None, None]:
         for ext, ctype in IMAGE_TYPES.items():
-            p = os.path.join(self.dir, "floorplan." + ext)
+            p = os.path.join(self.dir, image_name(floor, ext))
             if os.path.isfile(p):
                 return p, ctype
         return None, None
 
-    def save_image(self, data: bytes) -> str:
+    def save_image(self, data: bytes, floor: int = 0) -> str:
         if len(data) > MAX_IMAGE_BYTES:
             raise ValueError("image larger than 10 MB")
         ext = sniff_image(data)
         if not ext:
             raise ValueError("image must be PNG, JPEG or WebP")
+        if not 0 <= floor < MAX_FLOORS:
+            raise ValueError("no such floor")
         with self.lock:
-            self._remove_images()
+            self._remove_images(floor, floor + 1)
             tmp = os.path.join(self.dir, "floorplan.tmp")
             with open(tmp, "wb") as f:
                 f.write(data)
-            os.replace(tmp, os.path.join(self.dir, "floorplan." + ext))
+            os.replace(tmp, os.path.join(self.dir, image_name(floor, ext)))
         return ext
 
     # ---- 3D model ----
@@ -182,11 +220,13 @@ class LayoutStore:
         if os.path.exists(p):
             os.remove(p)
 
-    def _remove_images(self):
-        for ext in IMAGE_TYPES:
-            p = os.path.join(self.dir, "floorplan." + ext)
-            if os.path.exists(p):
-                os.remove(p)
+    def _remove_images(self, first: int = 0, last: int = MAX_FLOORS):
+        """Remove the pictures of floors first..last-1."""
+        for i in range(first, last):
+            for ext in IMAGE_TYPES:
+                p = os.path.join(self.dir, image_name(i, ext))
+                if os.path.exists(p):
+                    os.remove(p)
 
     # ---- layout ----
     def _base(self) -> dict:
@@ -198,7 +238,7 @@ class LayoutStore:
                 log.warning("Ignoring bad %s: %s", self.path, e)
         if self.config_layout:
             return dict(self.config_layout)
-        return self.default()
+        return validate({})          # nothing drawn yet: rooms show as a grid; the editor offers the sample plan
 
     @staticmethod
     def default() -> dict:
@@ -215,6 +255,9 @@ class LayoutStore:
         if img == "user":
             p, _ = self.image_file()
             lay["image_url"] = f"api/floorplan?v={int(os.path.getmtime(p))}" if p else None
+            for i, f in enumerate(lay.get("floors") or []):
+                p = self.image_file(i)[0] if i else None
+                f["image_url"] = lay["image_url"] if i == 0 else (f"api/floorplan?floor={i}&v={int(os.path.getmtime(p))}" if p else None)
         else:
             lay["image_url"] = None
         model = lay.get("model")
@@ -234,6 +277,8 @@ class LayoutStore:
             os.replace(tmp, self.path)
             if lay.get("image") != "user":
                 self._remove_images()
+            else:                                    # pictures of floors the plan no longer has
+                self._remove_images(max(1, len(lay.get("floors") or [])))
             if lay.get("model") != "user":
                 self._remove_model()
         return self.current()

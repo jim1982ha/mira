@@ -16,10 +16,8 @@ self.addEventListener("fetch", (e) => {
   const url = new URL(e.request.url);
   if (e.request.method !== "GET" || url.origin !== location.origin) return;
   if (url.pathname.includes("/api/")) return; // live data: network only
-  // stale-while-revalidate for the shell and assets
-  e.respondWith(caches.open(VERSION).then(async (cache) => {
-    const hit = await cache.match(e.request, { ignoreSearch: true });
-    const net = fetch(e.request).then((r) => { if (r.ok) cache.put(e.request, r.clone()); return r; }).catch(() => hit);
-    return hit || net;
-  }));
+  // network first: an updated MIRA shows at once; the saved copy is only for when it is unreachable
+  e.respondWith(caches.open(VERSION).then((cache) =>
+    fetch(e.request, { cache: "no-cache" }).then((r) => { if (r.ok) cache.put(e.request, r.clone()); return r; })
+      .catch(async () => (await cache.match(e.request, { ignoreSearch: true })) || Response.error())));
 });

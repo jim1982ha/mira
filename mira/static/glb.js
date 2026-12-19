@@ -1,8 +1,9 @@
 /* GLB helpers shared by the 3D view and the floor-plan editor.
  * - loadGLB: load a (Draco-compressed) GLB, hide helper objects and duplicate
  *   state variants (e.g. cover.x__open / __half / __closed: only one is shown)
- * - analyze: footprint, rooms and UDR position (reads the `vk_rooms_json`
- *   room data some Home Assistant 3D exporters store in the model)
+ * - analyze: footprint, floors, rooms and router position (reads the `vk_rooms_json`
+ *   room data and `vk_level` tags some Home Assistant 3D exporters store in the model;
+ *   other models: floors found from their large flat surfaces)
  * - topDown: render a top-down picture of the model, used as the 2D plan
  * Model coordinates: Y up, floor plan on X (right) / Z (down). */
 import * as THREE from "./vendor/three.module.min.js";
@@ -82,10 +83,12 @@ export function analyze(root) {
   });
   const M = ref ? ref.matrixWorld : new THREE.Matrix4().makeRotationX(Math.PI / 2);
   const W = (x, y) => { const v = new THREE.Vector3(x, y, 0).applyMatrix4(M); return [v.x, v.z]; };
+  out.floors = findFloors(root, out.box);
   if (data && Array.isArray(data.rooms)) {
     for (const r of data.rooms) {
       if (!r || !r.name || !Array.isArray(r.points) || r.points.length < 3) continue;
-      out.rooms.push({ name: String(r.name), pts: r.points.map((p) => W(+p.x, +p.y)) });
+      const f = Math.round(+r.floor) - 1;                       // exporters number floors from 1
+      out.rooms.push({ name: String(r.name), pts: r.points.map((p) => W(+p.x, +p.y)), floor: f >= 0 && f < out.floors.length ? f : 0 });
     }
   }
   const ent = data && Array.isArray(data.entities) ? data.entities.find((e) => /udr|unifi|router|gateway/i.test(e.entityId || "")) : null;
@@ -100,16 +103,71 @@ export function analyze(root) {
   return out;
 }
 
-/** Top-down picture of the model (walls cut at ~80% height so rooms show). */
-export function topDown(root, box, maxPx = 2048) {
+/* The floors of a model, lowest first: [{name, y}] with y the floor's height in model
+ * units, or [] for a single floor. Exporters that tag their structure with `vk_level`
+ * give the floors directly (each level's lowest point). Other models: the heights where
+ * large surfaces face up, at least 2.2 m apart and with room for a storey above. */
+export function findFloors(root, box) {
+  const unit = box.maxX - box.minX > 200 ? 100 : 1;             // the same rule as the plan scale: > 200 wide is in cm
+  const levels = {};
+  root.traverse((o) => {
+    const u = o.userData || {};
+    if (u.vk_level == null || u.vk_role !== "structure" || String(u.vk_exterior) === "True") return;
+    const b = new THREE.Box3().setFromObject(o);
+    if (b.isEmpty()) return;
+    const k = String(u.vk_level);
+    levels[k] = Math.min(levels[k] ?? Infinity, b.min.y);
+  });
+  let ys = Object.keys(levels).sort((a, b) => +a - +b).map((k) => levels[k]);
+  if (ys.length < 2) ys = flatFloors(root, box, unit);
+  return ys.length < 2 ? [] : ys.map((y, i) => ({ name: `Floor ${i + 1}`, y: Math.round(y * 1000) / 1000 }));
+}
+function flatFloors(root, box, unit) {
+  const bin = 0.1 * unit, bins = new Map(), a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), n = new THREE.Vector3();
+  root.traverse((o) => {
+    if (!o.isMesh || !o.geometry || !o.geometry.attributes.position || !visibleInTree(o)) return;
+    const pos = o.geometry.attributes.position, idx = o.geometry.index, m = o.matrixWorld;
+    const tri = idx ? idx.count / 3 : pos.count / 3, step = Math.max(1, Math.floor(tri / 20000));   // big meshes: a sample is enough
+    for (let t = 0; t < tri; t += step) {
+      const i0 = idx ? idx.getX(3 * t) : 3 * t, i1 = idx ? idx.getX(3 * t + 1) : 3 * t + 1, i2 = idx ? idx.getX(3 * t + 2) : 3 * t + 2;
+      a.fromBufferAttribute(pos, i0).applyMatrix4(m); b.fromBufferAttribute(pos, i1).applyMatrix4(m); c.fromBufferAttribute(pos, i2).applyMatrix4(m);
+      n.crossVectors(b.clone().sub(a), c.clone().sub(a));
+      const area = n.length() / 2;
+      if (!area || n.y / (2 * area) < 0.95) continue;           // faces up
+      const k = Math.round((a.y + b.y + c.y) / 3 / bin);
+      bins.set(k, (bins.get(k) || 0) + area * step);
+    }
+  });
+  const top = Math.max(...bins.values(), 0), peaks = [];
+  for (const [k, v] of [...bins].sort((x, y) => x[0] - y[0])) {
+    if (v < top * 0.15) continue;
+    const y = k * bin;
+    if (y > box.maxY - 2.2 * unit) continue;                    // a roof or a ceiling, not a floor: no storey above it
+    if (peaks.length && y - peaks[peaks.length - 1].y < 2.2 * unit) { if (v > peaks[peaks.length - 1].v) peaks[peaks.length - 1] = { y, v }; continue; }
+    peaks.push({ y, v });
+  }
+  return peaks.map((p) => p.y);
+}
+/* Where a floor's view is cut, in model units: [from, to]. The floor's slab is kept,
+ * the floors below are dropped, and walls are cut at 60% of the storey so rooms show. */
+export function floorCut(floors, i, box) {
+  if (!floors || floors.length < 2) return [box.minY - 1, box.minY + (box.maxY - box.minY) * 0.8];
+  const y = floors[i].y, storey = (floors[i + 1] ? floors[i + 1].y : y + (y - floors[i - 1].y)) - y;
+  return [y - 0.1 * storey, y + 0.6 * storey];
+}
+
+/** Top-down picture of the model (walls cut at ~80% height so rooms show; one floor's
+ *  band only when `cut` = [from, to] is given). Always framed on the whole model, so
+ *  every floor's picture lines up with the plan. */
+export function topDown(root, box, maxPx = 2048, cut = null) {
   const w = box.maxX - box.minX, d = box.maxZ - box.minZ;
   const k = maxPx / Math.max(w, d), pw = Math.round(w * k), ph = Math.round(d * k);
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
   renderer.setPixelRatio(1); renderer.setSize(pw, ph, false);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.localClippingEnabled = true;
-  const cut = box.minY + (box.maxY - box.minY) * 0.8;
-  renderer.clippingPlanes = [new THREE.Plane(new THREE.Vector3(0, -1, 0), cut)];
+  const [lo, hi] = cut || [box.minY - 1, box.minY + (box.maxY - box.minY) * 0.8];
+  renderer.clippingPlanes = [new THREE.Plane(new THREE.Vector3(0, -1, 0), hi), new THREE.Plane(new THREE.Vector3(0, 1, 0), -lo)];
   const scene = new THREE.Scene();
   scene.add(new THREE.HemisphereLight(0xffffff, 0x666677, 2.2));
   const sun = new THREE.DirectionalLight(0xffffff, 1.2); sun.position.set(0.3, 1, 0.5); scene.add(sun);

@@ -92,8 +92,8 @@ Settings screen saves `config.yaml` there. Secrets come from `.env`, never from
    good ones; their room comes from Home Assistant.
 3. **Floor plan:** Settings → **Floor plan** → *Open the editor*. Import a
    picture or a 3D model (.glb) of your home, draw and name the rooms, and
-   place the router and devices. MIRA starts with a plain sample plan until
-   you do.
+   place the router and devices. Until then each room is drawn as a plain
+   box; *Sample plan* in the editor gives a starting point.
 4. **Calibrate:** leave the rooms empty and press **Calibrate** (about 10
    minutes). Use the **▾** next to it to calibrate one room while you are in
    another. Without a calibration MIRA learns a baseline on its own, but a
@@ -236,7 +236,7 @@ Settings → **Floor plan** → *Open the editor*:
 
 **Save** stores everything in `/data` (`layout.json`, `floorplan.*`,
 `model.glb`), so it survives container rebuilds. That layout overrides any
-`layout:` in `config.yaml`. **Sample plan** loads the plain-room plan MIRA starts with. Pictures over 2400 px are shrunk in the browser before upload. Models
+`layout:` in `config.yaml`. **Sample plan** loads a plain six-room plan to start from. Pictures over 2400 px are shrunk in the browser before upload. Models
 can be up to 80 MB.
 
 ### 3D view, replay, history and events

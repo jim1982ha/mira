@@ -196,6 +196,12 @@ def _num(q: dict, k: str, default):
         return default
 
 
+def _floor(q: dict) -> int:
+    """The ?floor= of a floor-plan picture (0 when absent, -1 when not a number)."""
+    v = q.get("floor", "0")
+    return int(v) if v.isdigit() and len(v) < 3 else -1
+
+
 def _need_json(req: Request):
     # not a "simple" content type, so other sites can't post here (CSRF)
     if req.ctype != "application/json":
@@ -268,7 +274,7 @@ def _model(d: Deps, req: Request):
 
 @route("GET", "/api/floorplan")
 def _floorplan(d: Deps, req: Request):
-    p, ctype = d.layouts.image_file()
+    p, ctype = d.layouts.image_file(_floor(req.query))
     if not p:
         return Response(404, b"no floor plan image", "text/plain")
     with open(p, "rb") as f:
@@ -291,7 +297,7 @@ def _floorplan_post(d: Deps, req: Request):
     def change():
         if not req.ctype.startswith("image/"):     # image/* is not a "simple" type: other sites can't post here
             raise ValueError("send the image with an image/* Content-Type")
-        d.layouts.save_image(req.body)
+        d.layouts.save_image(req.body, _floor(req.query))
     return _layout_change(d, change)
 
 

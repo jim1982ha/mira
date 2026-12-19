@@ -25,14 +25,15 @@ import zipfile
 
 import yaml
 
-from .layout import IMAGE_TYPES, MAX_IMAGE_BYTES, MAX_MODEL_BYTES, sniff_image
+from .layout import IMAGE_TYPES, MAX_FLOORS, MAX_IMAGE_BYTES, MAX_MODEL_BYTES, image_name, sniff_image
 from .layout import validate as validate_layout
 from .settings import SECRETS
 
 FORMAT = 1
 MAX_ARCHIVE_BYTES = 200 * 1024 * 1024        # what the import route accepts
 MAX_UNPACKED_BYTES = 400 * 1024 * 1024       # all files together, once unpacked
-STATE_FILES = ("layout.json", "calibration.json", "baseline.json", "model.glb") + tuple(f"floorplan.{e}" for e in IMAGE_TYPES)
+STATE_FILES = ("layout.json", "calibration.json", "baseline.json", "model.glb") + tuple(
+    image_name(i, e) for i in range(MAX_FLOORS) for e in IMAGE_TYPES)          # a picture per floor
 ALLOWED = {"manifest.json", "config.yaml", "history.db", *STATE_FILES}
 SECRET_KEY = re.compile(r"^(.*_)?(password|passwd|token|secret|api_key)$", re.I)   # key names, not words inside them
 
@@ -75,7 +76,7 @@ def export(config_path: str, state_dir: str, history=None, now: float | None = N
         for name in STATE_FILES:
             p = os.path.join(state_dir, name)
             if os.path.isfile(p):
-                z.write(p, name, zipfile.ZIP_STORED if name.endswith(".glb") or name.startswith("floorplan.") else zipfile.ZIP_DEFLATED)
+                z.write(p, name, zipfile.ZIP_STORED if name.endswith(".glb") or name.startswith("floorplan") else zipfile.ZIP_DEFLATED)
                 files.append(name)
         h = _history_bytes(history)
         if h:
@@ -138,11 +139,11 @@ def check(data: bytes) -> tuple[dict, dict[str, bytes]]:
             lay = validate_layout(json.loads(files["layout.json"]))
         except ValueError as e:
             raise ValueError(f"The floor plan in the backup is not valid: {e}") from None
-    images = [n for n in files if n.startswith("floorplan.")]
-    if len(images) > 1:
-        raise ValueError("The backup has more than one floor plan image")
+    images = [n for n in files if n.startswith("floorplan")]
+    if len({n.rsplit(".", 1)[0] for n in images}) < len(images):
+        raise ValueError("The backup has two pictures for the same floor")
     for n in images:
-        if len(files[n]) > MAX_IMAGE_BYTES or sniff_image(files[n]) != n.split(".", 1)[1]:
+        if len(files[n]) > MAX_IMAGE_BYTES or sniff_image(files[n]) != n.rsplit(".", 1)[1]:
             raise ValueError(f"{n} in the backup is not a valid image")
     if "model.glb" in files and (len(files["model.glb"]) > MAX_MODEL_BYTES or not files["model.glb"].startswith(b"glTF")):
         raise ValueError("model.glb in the backup is not a valid 3D model")
@@ -165,7 +166,9 @@ def check(data: bytes) -> tuple[dict, dict[str, bytes]]:
         "exported_at": man.get("exported_at"),
         "devices": len(cfg.anchors), "sensors": len(cfg.csi_nodes), "phones": len(cfg.phones), "rooms": zones,
         "home_assistant": cfg.homeassistant.url or "", "unifi": cfg.unifi.host,
-        "floor_plan": "own image" if images else ("rooms only" if lay else "sample plan"),
+        "floor_plan": ((f"own pictures, {len(images)} floors" if len(images) > 1 else "own image") if images
+                       else ("rooms only" if lay else "empty")),
+        "floors": len((lay or {}).get("floors") or []) or 1,
         "model": "own 3D model" if "model.glb" in files else "none",
         "plan_rooms": len((lay or {}).get("rooms") or {}),
         "calibrated_devices": len(calib),
