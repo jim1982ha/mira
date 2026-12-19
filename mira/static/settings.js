@@ -5,6 +5,7 @@
   const dlg = $("setDlg");
   if (!dlg) return;
   let cfg = null, dirty = false;
+  let secretsAt = "the .env file";   // where passwords live: .env (Docker) or the add-on's options
   let MAC = "", ENT = "";   // input patterns, sent by the server (mira/options.py PATTERNS)
   const say = (t, bad) => { $("stMsg").textContent = t || ""; $("stMsg").classList.toggle("bad", !!bad); };
 
@@ -131,13 +132,18 @@
     zonesList();
     $("stOpts").innerHTML = optGroups(cfg.options);
     const c = cfg.connections, s = cfg.secrets, yes = (b) => b ? `<span class="st-ok">✓ set</span>` : `<span class="st-bad">✗ not set</span>`;
+    // as an add-on, secrets are the add-on's options and Home Assistant is reached through the Supervisor
+    const key = (env, opt) => cfg.addon ? opt : env, viaSup = cfg.addon && c.ha_url === "http://supervisor/core";
     const card = (title, rows) => `<div class="st-card"><h5>${title}</h5>${rows.map(([k, v]) => `<div class="st-item"><span class="st-txt">${k}</span><span class="st-val">${v}</span></div>`).join("")}</div>`;
     $("stConn").innerHTML = [
-      card("UniFi", [["Gateway", `${esc(c.unifi_host)} · site ${esc(c.unifi_site)}`], ["User", esc(c.unifi_username || "–")], ["UNIFI_PASSWORD", yes(s.UNIFI_PASSWORD)]]),
-      card("Home Assistant", [["Address", esc(c.ha_url || "not set")], ["HA_TOKEN", yes(s.HA_TOKEN)]]),
-      card("MQTT", [["Broker", c.mqtt_enabled ? `${esc(c.mqtt_host)}:${esc(c.mqtt_port)}` : "off"], ["MQTT_PASSWORD", yes(s.MQTT_PASSWORD)]]),
+      card("UniFi", [["Gateway", `${esc(c.unifi_host)} · site ${esc(c.unifi_site)}`], ["User", esc(c.unifi_username || "–")], [key("UNIFI_PASSWORD", "unifi_password"), yes(s.UNIFI_PASSWORD)]]),
+      card("Home Assistant", viaSup ? [["Connection", `<span class="st-ok">✓ through the Supervisor</span>`]]
+        : [["Address", esc(c.ha_url || "not set")], [key("HA_TOKEN", "ha_token"), yes(s.HA_TOKEN)]]),
+      card("MQTT", [["Broker", c.mqtt_enabled ? `${esc(c.mqtt_host)}:${esc(c.mqtt_port)}` : "off"], cfg.mqtt_from_addon ? ["Login", `<span class="st-ok">✓ from the Mosquitto add-on</span>`] : [key("MQTT_PASSWORD", "mqtt_password"), yes(s.MQTT_PASSWORD)]]),
     ].join("");
     $("stPath").textContent = cfg.path;
+    secretsAt = cfg.addon ? "the add-on's Configuration tab" : "the .env file";
+    document.querySelectorAll(".secrets-at").forEach((e) => { e.textContent = secretsAt; });
     $("stRo").hidden = cfg.writable; $("stRo").textContent = cfg.writable ? "" : `Read only: ${cfg.reason}`;
     $("stSave").disabled = !cfg.writable;
     dlg.querySelectorAll(".st-body input, .st-body select").forEach((i) => { i.disabled = !cfg.writable && !i.closest('[data-stp="find"]') && i.id !== "bkHistory"; });
@@ -405,7 +411,7 @@
         <li>Home Assistant: ${esc(s.home_assistant || "not set")} · UniFi gateway: ${esc(s.unifi)}</li>
         <li>Floor plan: ${esc(s.floor_plan)} · 3D model: ${esc(s.model)} · ${s.plan_rooms} rooms drawn</li>
         <li>Calibration: ${s.calibrated_devices ? s.calibrated_devices + " devices" : "none"} · History: ${esc(h)}</li></ul>
-        ${sec.length ? `<p class="fd-warn">This MIRA has no ${esc(sec.join(", "))}: add ${sec.length > 1 ? "them" : "it"} to ~/docker/.env, or those connections won't work.</p>` : ""}
+        ${sec.length ? `<p class="fd-warn">This MIRA has no ${esc(sec.join(", "))}: add ${sec.length > 1 ? "them" : "it"} to ${esc(secretsAt)}, or those connections won't work.</p>` : ""}
         <div class="pe-row"><button type="button" id="bkGo" class="btn primary">Replace everything with this backup</button>
         <button type="button" id="bkNo" class="btn ghost">Cancel</button></div>`;
       $("bkNo").onclick = () => { box.hidden = true; bkData = null; };

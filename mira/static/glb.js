@@ -8,6 +8,7 @@
 import * as THREE from "./vendor/three.module.min.js";
 import { GLTFLoader } from "./vendor/GLTFLoader.js";
 import { DRACOLoader } from "./vendor/DRACOLoader.js";
+import { KTX2Loader } from "./vendor/KTX2Loader.js";
 
 let _loader = null;
 function loader() {
@@ -17,6 +18,15 @@ function loader() {
   draco.setDecoderConfig({ type: "wasm" });
   _loader = new GLTFLoader();
   _loader.setDRACOLoader(draco);
+  // KTX2 / Basis textures (KHR_texture_basisu, e.g. models optimised with glTF-Transform):
+  // the transcoder picks a GPU format, which needs a WebGL context to look at once
+  try {
+    const ktx2 = new KTX2Loader().setTranscoderPath(new URL("./vendor/basis/", import.meta.url).href);
+    const probe = new THREE.WebGLRenderer();
+    ktx2.detectSupport(probe);
+    probe.dispose(); probe.forceContextLoss();
+    _loader.setKTX2Loader(ktx2);
+  } catch (e) { console.warn("KTX2 textures not available", e); }
   return _loader;
 }
 

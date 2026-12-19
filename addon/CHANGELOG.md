@@ -9,6 +9,11 @@
 - Find devices says when Home Assistant has no area for a device, so you pick
   its room from the list.
 - The Rooms panel explains what to do while no device is set up.
+- 3D models with KTX2 / Basis textures (for example optimised with glTF-Transform) load.
+- Settings → Connections shows Home Assistant "through the Supervisor" and the MQTT
+  login "from the Mosquitto add-on", with no misleading "not set".
+- Each add-on option has a short description saying when it can stay empty.
+- After an update the dashboard reloads itself once to show the new version.
 
 ## 0.1.0
 

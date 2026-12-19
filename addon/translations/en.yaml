@@ -1,0 +1,23 @@
+configuration:
+  unifi_host:
+    name: UniFi console address
+    description: IP of your UDR, UDM, UCG or Cloud Key.
+  unifi_username:
+    name: UniFi username
+    description: A local, view-only UniFi OS user without 2FA.
+  unifi_password:
+    name: UniFi password
+  mqtt_username:
+    name: MQTT username
+    description: Leave empty with the Mosquitto broker add-on.
+  mqtt_password:
+    name: MQTT password
+    description: Leave empty with the Mosquitto broker add-on.
+  udr_ssh_password:
+    name: Router SSH password
+    description: Leave empty unless you switch MIRA to the SSH source.
+  ha_token:
+    name: Home Assistant token
+    description: Leave empty. Only to read another Home Assistant.
+network:
+  8099/tcp: Dashboard outside Home Assistant (optional)

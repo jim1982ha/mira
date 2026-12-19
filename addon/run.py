@@ -67,6 +67,7 @@ def main():
     if mqtt and not opts.get("mqtt_username"):
         os.environ.setdefault("MQTT_USERNAME", str(mqtt.get("username", "")))
         os.environ.setdefault("MQTT_PASSWORD", str(mqtt.get("password", "")))
+        os.environ["MIRA_MQTT_FROM_ADDON"] = "1"
     if not os.path.exists(CONFIG):
         os.makedirs(os.path.dirname(CONFIG), exist_ok=True)
         with open(CONFIG, "w") as f:

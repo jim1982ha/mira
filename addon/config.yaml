@@ -19,8 +19,6 @@ map:
   - addon_config:rw
 ports:
   8099/tcp: null
-ports_description:
-  8099/tcp: Dashboard outside Home Assistant (optional, off by default)
 options:
   unifi_host: "192.168.1.1"
   unifi_username: ""

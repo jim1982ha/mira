@@ -70,6 +70,8 @@ def read_settings(path: str, zones_hint: list[str] | None = None, ha_devices: di
                         "unifi_username": cfg.unifi.username, "ha_url": cfg.homeassistant.url,
                         "mqtt_enabled": cfg.mqtt.enabled, "mqtt_host": cfg.mqtt.host, "mqtt_port": cfg.mqtt.port},
         "secrets": {k: bool(os.environ.get(k)) for k in SECRETS},
+        "addon": bool(os.environ.get("SUPERVISOR_TOKEN")),          # running as a Home Assistant add-on
+        "mqtt_from_addon": os.environ.get("MIRA_MQTT_FROM_ADDON") == "1",   # login given by the Mosquitto add-on
         "devices": devices, "sensors": sensors,
         "phones": [{"mac": p.mac, "name": p.name} for p in cfg.phones],
         "zones": zones,

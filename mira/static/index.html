@@ -279,7 +279,7 @@ try{const t=localStorage.getItem('mira.theme');if(['auto','light','dark'].includ
             <span class="st-ctl"><input id="bkHistory" type="checkbox" class="st-switch" checked></span></div>
           <div class="st-item"><span class="st-txt"><b>Download a backup</b><small>devices, rooms, sensors, phones, detection settings, the UniFi, Home Assistant and MQTT addresses,
             the floor plan with its image or 3D model, and the empty-room calibration, in one .zip file.
-            Passwords and tokens are not in it: they stay in <code>~/docker/.env</code>.</small></span>
+            Passwords and tokens are not in it: they stay in <span class="secrets-at">the .env file</span>.</small></span>
             <span class="st-ctl"><a id="bkExport" class="btn primary" href="api/export" download>Download</a></span></div>
         </div>
         <div class="st-card"><h5>Import</h5>
@@ -293,7 +293,7 @@ try{const t=localStorage.getItem('mira.theme');if(['auto','light','dark'].includ
     <section data-stp="connections" hidden>
       <div id="stConn" class="st-cards"></div>
       <p class="pe-note">These addresses receive your passwords and tokens, so they can only be changed in
-        <code id="stPath">config.yaml</code>. Passwords and tokens stay in <code>~/docker/.env</code>.</p>
+        <code id="stPath">config.yaml</code>. Passwords and tokens stay in <span class="secrets-at">the .env file</span>.</p>
     </section>
   </div>
   <div class="pe-foot">
