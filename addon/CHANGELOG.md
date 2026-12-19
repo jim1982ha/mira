@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.11
+
+- Troubleshooting: `GET api/diag` gives each device's calibration and, with
+  `?mac=`, its recent signal (the last 12 hours), to see why an empty room was
+  flagged. Read-only; detection is unchanged.
+
 ## 0.1.10
 
 Fewer false detections in an empty home. **Run one new calibration after updating.**

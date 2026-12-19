@@ -265,3 +265,18 @@ def test_a_steady_device_with_rare_bursts_is_calibrated_on_its_bursts(tmp_path):
     det.start_calibration(1800, now=0)
     feed(0, 1800)
     assert feed(1800, 4 * 3600) == 0                     # four empty hours
+
+
+def test_diag_route_gives_a_devices_windows(tmp_path):
+    from mira.layout import LayoutStore
+    from mira.web import Deps, Request, Shared, handle
+    mac = "aa:00:00:00:00:31"
+    (tmp_path / "calibration.json").write_text(json.dumps({f"{mac}@ap1": {"std": 0.4, "mean": -60, "std_noise": 0.2, "mean_noise": 0.5}}))
+    (tmp_path / "baseline.json").write_text(json.dumps({mac: {"ap1": [[t, 0.41234, -60.04] for t in range(1000, 2000, 10)]}}))
+    shared = Shared()
+    shared.state = {"anchors": {mac: {"name": "Plug", "zone": "Patio"}}}
+    d = Deps(shared, None, LayoutStore(str(tmp_path)), None, str(tmp_path / "c.yaml"))
+    devs = json.loads(handle(d, Request("GET", "/api/diag", {})).body)
+    assert devs[mac]["zone"] == "Patio" and devs[mac]["calibration"]["ap1"]["std"] == 0.4 and devs[mac]["windows"] == {"ap1": 100}
+    one = json.loads(handle(d, Request("GET", "/api/diag", {"mac": mac.upper(), "from": "1200", "to": "1500", "every": "60"})).body)
+    assert one["windows"]["ap1"][0] == [1200, 0.41, -60.0] and len(one["windows"]["ap1"]) == 6

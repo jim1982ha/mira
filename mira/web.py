@@ -410,6 +410,39 @@ def _explain(d: Deps, req: Request):
                "why": explain_minute(rec, thr, hold)})
 
 
+@route("GET", "/api/diag")
+def _diag(d: Deps, req: Request):
+    """Read-only troubleshooting: each device's calibration and its recent signal windows
+    (baseline.json: [t, std, mean] every 10 s, the last 12 h), to see why an empty room
+    flagged. No mac: the devices and their calibration. ?mac=&from=&to=&every=: one device's
+    windows, every `every` s (default 30), small enough for a proxy with a size cap."""
+    def load(name):
+        try:
+            with open(os.path.join(d.layouts.dir, name), encoding="utf-8") as f:
+                return json.load(f)
+        except (OSError, ValueError):
+            return {}
+    cal, hist = load("calibration.json"), load("baseline.json")
+    anchors = ((d.shared.read("state") or {}).get("anchors")) or {}
+    mac = req.query.get("mac", "").lower()
+    if not mac:
+        macs = sorted(set(hist) | {k.split("@")[0] for k in cal} | set(anchors))
+        return ok({m: {"name": (anchors.get(m) or {}).get("name", ""), "zone": (anchors.get(m) or {}).get("zone", ""),
+                       "calibration": {k.partition("@")[2]: v for k, v in cal.items() if k.split("@")[0] == m},
+                       "windows": {ap: len(rows) for ap, rows in (hist.get(m) or {}).items()}} for m in macs})
+    t0, t1, every = _num(req.query, "from", 0), _num(req.query, "to", time.time()), max(10.0, _num(req.query, "every", 30))
+    out = {}
+    for ap, rows in (hist.get(mac) or {}).items():
+        keep, last = [], -1e18
+        for t, std, mean in rows:
+            if t0 <= t <= t1 and t - last >= every:
+                keep.append([int(t), round(std, 2), round(mean, 1)])
+                last = t
+        out[ap] = keep
+    return ok({"mac": mac, "name": (anchors.get(mac) or {}).get("name", ""), "zone": (anchors.get(mac) or {}).get("zone", ""),
+               "calibration": {k.partition("@")[2]: v for k, v in cal.items() if k.split("@")[0] == mac}, "windows": out})
+
+
 AGREEMENT_THRESHOLDS = (1.0, 1.5, 2.0, 3.0, 4.0)   # what the Wi-Fi vs sensor table compares, plus the current one
 
 
