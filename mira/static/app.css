@@ -405,3 +405,12 @@ dialog select, .st-body select { appearance: none; -webkit-appearance: none; pad
   background-image: linear-gradient(45deg, transparent 50%, var(--mut) 50%), linear-gradient(135deg, var(--mut) 50%, transparent 50%);
   background-position: right 14px center, right 9px center; background-size: 5px 5px; background-repeat: no-repeat; }
 dialog input:focus-visible, dialog select:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+/* the floor plan editor, inside the Settings window's Floor plan tab */
+.st-body:has(> .pe-embed:not([hidden])) { padding: 0; overflow: hidden; display: flex; }
+.pe-embed:not([hidden]) { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.pe-embed .pe-head { padding: 10px 16px; }
+.pe-embed .pe-msg { margin-left: auto; }
+.pe-embed input[type="checkbox"], .pe-embed input[type="range"] { width: auto; padding: 0; border: 0; background: none; }
+.pe-embed input[type="range"] { width: 100%; }
+dialog.setdlg.st-wide { width: min(1240px, 96vw); height: min(860px, 94vh); }

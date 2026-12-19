@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.5
+
+- The floor plan editor is shown directly in Settings → Floor plan (no "Open
+  the editor" step); the window's Save and Cancel cover it too.
+- A single failed poll of UniFi no longer shows a warning: gateways now and then
+  answer one request with an error or a cut-off reply, and the next poll works.
+  The warning shows after 3 failures in a row.
+
 ## 0.1.4
 
 - Room and entity suggestions open in MIRA's own menu, right under the field,

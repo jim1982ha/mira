@@ -90,7 +90,7 @@ Settings screen saves `config.yaml` there. Secrets come from `.env`, never from
    client UniFi sees, joined with Home Assistant (name, area, model), with a
    recommendation: good anchor, possible, not suitable, or phone. **Add** the
    good ones; their room comes from Home Assistant.
-3. **Floor plan:** Settings → **Floor plan** → *Open the editor*. Import a
+3. **Floor plan:** Settings → **Floor plan**. Import a
    picture or a 3D model (.glb) of your home, draw and name the rooms, and
    place the router and devices. Until then each room is drawn as a plain
    box; *Sample plan* in the editor gives a starting point.
@@ -216,7 +216,7 @@ add-on's Configuration tab.
 
 ### Floor plan and 3D model (edit in the dashboard)
 
-Settings → **Floor plan** → *Open the editor*:
+Settings → **Floor plan**:
 
 - **Import picture**: a PNG, JPEG or WebP of your floor plan (a screenshot from
   Sweet Home 3D, a scan, a photo). It becomes the background of the 2D view.

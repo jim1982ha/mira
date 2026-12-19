@@ -4,8 +4,10 @@
  * Rooms whose name matches a zone from config.yaml show live presence; other
  * names (Kitchen, Bathroom...) are plain labels. Saved to /data/layout.json. */
 (() => {
-  const dlg = document.getElementById("planDlg");
+  // the editor lives in the Settings window's Floor plan tab; Settings' Save and Cancel cover it (window.MIRA_PLAN)
+  const dlg = document.querySelector('[data-stp="plan"]'), setDlg = document.getElementById("setDlg");
   if (!dlg) return;
+  const on = () => !!(setDlg && setDlg.open && !dlg.hidden);
   const q = (id) => document.getElementById(id);
   const cv = q("peCanvas"), ctx = cv.getContext("2d");
   const nameIn = q("peName"), msg = q("peMsg");
@@ -17,6 +19,7 @@
   let drag = null, sel = null, hover = null;
   let selRadar = null;      // positioning radar picked on the plan: {name, key}
   let poll = null;          // live state refresh while the editor is open (radar dots)
+  let base = null;          // the layout as loaded, to tell unsaved changes
 
   const clone = (o) => JSON.parse(JSON.stringify(o));
   const cssv = css;
@@ -52,10 +55,11 @@
     ed.auto = autoPositions(d);
     sel = null; selRadar = null;
     fillZones();
-    dlg.showModal();
+    base = JSON.stringify(layoutBody());
     clearInterval(poll);
     poll = setInterval(async () => {
-      if (!dlg.open) { clearInterval(poll); return; }
+      if (!setDlg || !setDlg.open) { clearInterval(poll); return; }
+      if (!on()) return;
       try { const d2 = await (await fetch("api/state", { cache: "no-store" })).json(); if (d2 && d2.state) { st = d2.state; draw(); } } catch (err) { /* offline */ }
     }, 2000);
     requestAnimationFrame(() => { resize(); updatePanel(); });
@@ -267,7 +271,7 @@
   function updatePanelSoft() { const s = nameIn.selectionStart; updatePanel(); nameIn.setSelectionRange(s, s); }
   q("peDelRoom").onclick = () => { if (sel != null) { ed.rooms.splice(sel, 1); sel = null; updatePanel(); } };
   dlg.addEventListener("keydown", (e) => {
-    if ((e.key === "Delete" || e.key === "Backspace") && sel != null && document.activeElement !== nameIn) {
+    if ((e.key === "Delete" || e.key === "Backspace") && sel != null && !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName)) {
       e.preventDefault(); ed.rooms.splice(sel, 1); sel = null; updatePanel();
     }
   });
@@ -386,11 +390,12 @@
     const lay = layoutBody(); lay.image_url = ed.imgUrl; delete lay.model;
     ed.auto = autoPositions({ state: st, layout: lay });
   }
-  q("peSave").onclick = async () => {
+  // true when saved; false with the reason shown in the editor
+  async function save() {
     const names = ed.rooms.map((r) => r.name.trim());
-    if (names.some((n) => !n)) { say("Every room needs a name.", true); return; }
+    if (names.some((n) => !n)) { say("Every room needs a name.", true); return false; }
     const dup = names.find((n, i) => names.indexOf(n) !== i);
-    if (dup) { say(`Two rooms are named “${dup}”. Names must be unique.`, true); return; }
+    if (dup) { say(`Two rooms are named “${dup}”. Names must be unique.`, true); return false; }
     const btn = q("peSave"); btn.disabled = true; say("Saving…");
     try {
       if (ed.newFile) {
@@ -406,13 +411,20 @@
       const r = await fetch("api/layout", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
       const j = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(j.error || "save failed");
-      dlg.close();
+      ed.newFile = null; ed.modelFile = null; base = JSON.stringify(layoutBody());
+      say("Floor plan saved.");
       if (typeof tick === "function") tick();
-    } catch (err) { say("Couldn't save: " + err.message, true); }
+      return true;
+    } catch (err) { say("Couldn't save: " + err.message, true); return false; }
     finally { btn.disabled = false; }
+  }
+  q("peSave").onclick = save;
+  if (setDlg) setDlg.addEventListener("close", () => { clearInterval(poll); ed = null; });
+  window.MIRA_PLAN = {
+    show: () => { if (!ed) open(); else requestAnimationFrame(resize); },   // the tab is shown
+    dirty: () => !!(ed && (ed.newFile || ed.modelFile || JSON.stringify(layoutBody()) !== base)),
+    save,
   };
-  q("peCancel").onclick = () => dlg.close();
-  dlg.addEventListener("close", () => clearInterval(poll));
 
   /* ---------- drawing ---------- */
   function draw() {
@@ -504,12 +516,5 @@
     }
   }
 
-  new ResizeObserver(() => { if (dlg.open && ed) resize(); }).observe(cv);
-  const btn = q("planEditBtn");
-  if (btn) btn.onclick = () => {                 // the button sits in Settings: leave it first (asks if there are unsaved changes)
-    const st = q("setDlg");
-    if (st && st.open) { q("stCancel").click(); if (st.open) return; }
-    open();
-  };
-  if (new URLSearchParams(location.search).has("editplan")) setTimeout(open, 400);
+  new ResizeObserver(() => { if (on() && ed) resize(); }).observe(cv);
 })();

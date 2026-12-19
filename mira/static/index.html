@@ -170,63 +170,6 @@ try{const t=localStorage.getItem('mira.theme');if(['auto','light','dark'].includ
   </form>
 </dialog>
 
-<dialog id="planDlg" class="plandlg" aria-label="Floor plan editor">
-  <div class="pe-head">
-    <h3>Floor plan</h3>
-    <div class="pe-tools">
-      <label class="btn small ghost" title="PNG, JPEG or WebP picture of your floor plan">Import picture<input id="peFile" type="file" accept="image/png,image/jpeg,image/webp" hidden></label>
-      <label class="btn small ghost" title="3D model of your home (.glb). Its rooms are imported too when it has them.">Import 3D model (.glb)<input id="peGlb" type="file" accept=".glb,model/gltf-binary" hidden></label>
-      <button id="peAddRoom" class="btn small ghost">Add room</button>
-      <button id="peDefault" class="btn small ghost" title="Load the sample plan that ships with MIRA (plain rooms, no picture)">Sample plan</button>
-    </div>
-  </div>
-  <div class="pe-body">
-    <canvas id="peCanvas" aria-label="Floor plan: drag on empty space to draw a room"></canvas>
-    <aside class="pe-side">
-      <div id="peHint" class="pe-hint">
-        <b>Drag on the plan</b> to draw a room, or click a room to rename, move or resize it.
-        Drag your router / access points and the devices to where they really are.
-      </div>
-      <div id="peRoomBox" hidden>
-        <label class="pe-field">Room name
-          <input id="peName" list="peZoneList" autocomplete="off" maxlength="60">
-        </label>
-        <datalist id="peZoneList"></datalist>
-        <button id="peDelRoom" class="btn small ghost danger">Delete room</button>
-      </div>
-      <div id="peRadarBox" hidden>
-        <h4 id="peRadarName">Radar</h4>
-        <p class="pe-note">This radar reports where people are. Turn it to match the way it really faces:
-          the dots show what it sees now, so stand somewhere and check your dot lands on you.</p>
-        <label class="pe-field">Direction <span id="peFacingVal" class="hint"></span>
-          <input id="peFacing" type="range" min="0" max="359" step="1"></label>
-        <label class="pe-check"><input id="peMirror" type="checkbox"> Swap left and right
-          <small class="hint">if dots move the opposite way to people</small></label>
-        <p id="peRadarScale" class="pe-note"></p>
-        <button id="peRadarOff" class="btn small ghost">Don't place people from this radar</button>
-      </div>
-      <h4>Rooms from your config</h4>
-      <ul id="peZones" class="pe-zones"></ul>
-      <p class="pe-note">A room shows live presence when its name matches one of these.
-        Other names (Kitchen, Bathroom…) are just labels. <span id="peLabels"></span></p>
-      <h4>Files</h4>
-      <p id="peAssets" class="pe-note"></p>
-      <label class="pe-field" title="Needed to place people from a radar's distances. With a 3D model, its size is used when this is empty.">Plan width in metres
-        <input id="peMeters" type="number" min="1" max="1000" step="0.1"></label>
-      <div class="pe-row">
-        <button id="peNoImg" class="btn small ghost">Remove picture</button>
-        <button id="peNoModel" class="btn small ghost">Remove 3D model</button>
-        <button id="peUnpin" class="btn small ghost" title="Let MIRA place the router, access points and devices automatically">Auto-place devices</button>
-      </div>
-    </aside>
-  </div>
-  <div class="pe-foot">
-    <span id="peMsg" class="pe-msg" role="status"></span>
-    <button id="peCancel" class="btn ghost">Cancel</button>
-    <button id="peSave" class="btn primary">Save</button>
-  </div>
-</dialog>
-
 <dialog id="setDlg" class="plandlg setdlg" aria-label="Settings">
   <div class="pe-head">
     <h3><span class="st-acro" title="MIRA"><b>M</b>otion &amp; <b>I</b>ndoor <b>R</b>adio <b>A</b>nalytics</span> Settings</h3>
@@ -267,10 +210,57 @@ try{const t=localStorage.getItem('mira.theme');if(['auto','light','dark'].includ
     <section data-stp="detection" hidden>
       <div class="st-cards" id="stOpts"></div>   <!-- drawn from the settings table (mira/options.py) -->
     </section>
-    <section data-stp="plan" hidden>
-      <div class="st-cards"><div class="st-card"><h5>Floor plan</h5>
-        <div class="st-item"><span class="st-txt"><b>Plan, rooms and device spots</b><small>Import a floor plan image or 3D model, draw and name the rooms, place each device and set a radar's direction.</small></span>
-          <span class="st-ctl"><button id="planEditBtn" class="btn primary">Open the editor</button></span></div></div></div>
+    <section data-stp="plan" class="pe-embed" hidden>
+      <div class="pe-head">
+        <div class="pe-tools">
+          <label class="btn small ghost" title="PNG, JPEG or WebP picture of your floor plan">Import picture<input id="peFile" type="file" accept="image/png,image/jpeg,image/webp" hidden></label>
+          <label class="btn small ghost" title="3D model of your home (.glb). Its rooms are imported too when it has them.">Import 3D model (.glb)<input id="peGlb" type="file" accept=".glb,model/gltf-binary" hidden></label>
+          <button id="peAddRoom" class="btn small ghost">Add room</button>
+          <button id="peDefault" class="btn small ghost" title="Load the sample plan that ships with MIRA (plain rooms, no picture)">Sample plan</button>
+        </div>
+        <span id="peMsg" class="pe-msg" role="status"></span>
+      </div>
+      <div class="pe-body">
+    <canvas id="peCanvas" aria-label="Floor plan: drag on empty space to draw a room"></canvas>
+    <aside class="pe-side">
+      <div id="peHint" class="pe-hint">
+        <b>Drag on the plan</b> to draw a room, or click a room to rename, move or resize it.
+        Drag your router / access points and the devices to where they really are.
+      </div>
+      <div id="peRoomBox" hidden>
+        <label class="pe-field">Room name
+          <input id="peName" list="peZoneList" autocomplete="off" maxlength="60">
+        </label>
+        <datalist id="peZoneList"></datalist>
+        <button id="peDelRoom" class="btn small ghost danger">Delete room</button>
+      </div>
+      <div id="peRadarBox" hidden>
+        <h4 id="peRadarName">Radar</h4>
+        <p class="pe-note">This radar reports where people are. Turn it to match the way it really faces:
+          the dots show what it sees now, so stand somewhere and check your dot lands on you.</p>
+        <label class="pe-field">Direction <span id="peFacingVal" class="hint"></span>
+          <input id="peFacing" type="range" min="0" max="359" step="1"></label>
+        <label class="pe-check"><input id="peMirror" type="checkbox"> Swap left and right
+          <small class="hint">if dots move the opposite way to people</small></label>
+        <p id="peRadarScale" class="pe-note"></p>
+        <button id="peRadarOff" class="btn small ghost">Don't place people from this radar</button>
+      </div>
+      <h4>Rooms from your config</h4>
+      <ul id="peZones" class="pe-zones"></ul>
+      <p class="pe-note">A room shows live presence when its name matches one of these.
+        Other names (Kitchen, Bathroom…) are just labels. <span id="peLabels"></span></p>
+      <h4>Files</h4>
+      <p id="peAssets" class="pe-note"></p>
+      <label class="pe-field" title="Needed to place people from a radar's distances. With a 3D model, its size is used when this is empty.">Plan width in metres
+        <input id="peMeters" type="number" min="1" max="1000" step="0.1"></label>
+      <div class="pe-row">
+        <button id="peNoImg" class="btn small ghost">Remove picture</button>
+        <button id="peNoModel" class="btn small ghost">Remove 3D model</button>
+        <button id="peUnpin" class="btn small ghost" title="Let MIRA place the router, access points and devices automatically">Auto-place devices</button>
+      </div>
+    </aside>
+  </div>
+      <span hidden><button id="peCancel" type="button"></button><button id="peSave" type="button"></button></span>
     </section>
     <section data-stp="backup" hidden>
       <div class="st-cards">

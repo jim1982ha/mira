@@ -206,6 +206,8 @@ def test_engine_tick_builds_the_dashboard_state(tmp_path):
     assert state["detector"]["learn_s"] == 600 and state["detector"]["sensor_stale_s"] == 30
     src.fail = True
     e.step()
+    assert shared.snapshot()["error"] == ""                    # one failed poll: a gateway hiccup, not shown
+    e.step(); e.step()
     assert shared.snapshot()["error"].startswith("Poll failed")
     ha._devices[MACS[0]]["area"] = "Study"
     assert e.check_ha() and shared.take_requests() == (None, True)

@@ -5,6 +5,9 @@
   const dlg = $("setDlg");
   if (!dlg) return;
   let cfg = null, dirty = false;
+  const plan = () => window.MIRA_PLAN;                         // the floor plan editor, in the Floor plan tab (planedit.js)
+  const planDirty = () => !!(plan() && plan().dirty());
+  const anyDirty = () => dirty || planDirty();
   let secretsAt = "the .env file";   // where passwords live: .env (Docker) or the add-on's options
   let MAC = "", ENT = "";   // input patterns, sent by the server (mira/options.py PATTERNS)
   const say = (t, bad) => { $("stMsg").textContent = t || ""; $("stMsg").classList.toggle("bad", !!bad); };
@@ -147,7 +150,7 @@
     document.querySelectorAll(".secrets-at").forEach((e) => { e.textContent = secretsAt; });
     $("stRo").hidden = cfg.writable; $("stRo").textContent = cfg.writable ? "" : `Read only: ${cfg.reason}`;
     $("stSave").disabled = !cfg.writable;
-    dlg.querySelectorAll(".st-body input, .st-body select").forEach((i) => { i.disabled = !cfg.writable && !i.closest('[data-stp="find"]') && i.id !== "bkHistory"; });
+    dlg.querySelectorAll(".st-body input, .st-body select").forEach((i) => { i.disabled = !cfg.writable && !i.closest('[data-stp="find"], [data-stp="plan"]') && i.id !== "bkHistory"; });
     dirty = false; say("");
   }
 
@@ -352,13 +355,15 @@
   function show(tab) {
     dlg.querySelectorAll("[data-st]").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.st === tab)));
     dlg.querySelectorAll("[data-stp]").forEach((p) => { p.hidden = p.dataset.stp !== tab; });
+    dlg.classList.toggle("st-wide", tab === "plan");
+    if (tab === "plan" && plan()) { plan().show(); $("stSave").disabled = false; }   // the plan saves even when config.yaml is read-only
   }
   dlg.querySelectorAll("[data-st]").forEach((b) => { b.onclick = () => { show(b.dataset.st); if (b.dataset.st === "find" && !disc) loadDiscover(); }; });
 
-  dlg.addEventListener("input", (e) => { if (e.target.closest('[data-stp="backup"]')) return;   // not a setting
+  dlg.addEventListener("input", (e) => { if (e.target.closest('[data-stp="backup"], [data-stp="plan"]')) return;   // not a setting (the plan tracks its own)
     dirty = true; if (e.target.dataset.f === "zone") zonesList(); if (disc && (e.target.dataset.f === "zone" || e.target.id === "stOpt-rooms_from_ha")) renderSync(); });
   dlg.addEventListener("change", (e) => {
-    if (e.target.closest('[data-stp="backup"]')) return;
+    if (e.target.closest('[data-stp="backup"], [data-stp="plan"]')) return;
     const t = e.target;
     if (t.dataset.f === "kind") {        // sensor type on a device: show / hide its sensor fields
       const dev = t.closest(".st-dev"), box = dev.querySelector(".st-sensor"), sum = dev.querySelector("[data-sum]");
@@ -417,7 +422,7 @@
         <button type="button" id="bkNo" class="btn ghost">Cancel</button></div>`;
       $("bkNo").onclick = () => { box.hidden = true; bkData = null; };
       $("bkGo").onclick = async () => {
-        if (dirty && !confirm("Your unsaved changes in Settings will be lost. Go on?")) return;
+        if (anyDirty() && !confirm("Your unsaved changes in Settings will be lost. Go on?")) return;
         try {
           await bkSend(true);
           box.innerHTML = "<b>Imported.</b> MIRA is restarting on the backup; this page reloads in a few seconds.";
@@ -426,12 +431,20 @@
       };
     } catch (err) { box.className = "bk-check bad"; box.textContent = err.message; bkData = null; }
   });
-  $("stCancel").onclick = () => { if (!dirty || confirm("Discard your changes?")) dlg.close(); };
-  dlg.addEventListener("cancel", (e) => { if (dirty && !confirm("Discard your changes?")) e.preventDefault(); });
+  $("stCancel").onclick = () => { if (!anyDirty() || confirm("Discard your changes?")) dlg.close(); };
+  dlg.addEventListener("cancel", (e) => { if (anyDirty() && !confirm("Discard your changes?")) e.preventDefault(); });
 
   $("stSave").onclick = async () => {
-    const bad = [...dlg.querySelectorAll(".st-body input")].find((i) => !i.checkValidity());
+    const bad = [...dlg.querySelectorAll('.st-body input')].find((i) => !i.closest('[data-stp="plan"]') && !i.checkValidity());
     if (bad) { show(bad.closest("[data-stp]").dataset.stp); bad.focus(); bad.reportValidity(); return; }
+    if (planDirty()) {                                          // the floor plan first: it has its own checks
+      $("stSave").disabled = true;
+      const ok = await plan().save();
+      $("stSave").disabled = false;
+      if (!ok) { show("plan"); return; }
+      if (!dirty) { dlg.close(); return; }
+    }
+    if (!dirty && !(cfg && cfg.writable)) { dlg.close(); return; }
     $("stSave").disabled = true; say("Saving…");
     try {
       const r = await fetch("api/config", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(collect()) });
@@ -453,6 +466,7 @@
   };
 
   $("setBtn").onclick = () => open();
+  if (new URLSearchParams(location.search).has("editplan")) setTimeout(() => open("plan"), 400);
   window.addEventListener("mira:find-devices", () => open("find"));
   if ($("stEditDevs")) $("stEditDevs").onclick = () => open("devices");
   window.PresenceSettings = { open };

@@ -24,6 +24,8 @@ from .web import Shared, serve
 log = logging.getLogger("mira")
 
 
+SHOW_AFTER_FAILS = 3                            # polls failed in a row before the dashboard says so
+
 class Engine:
     """Everything built from the config: source, detector, sensors, MQTT, pinger.
     Rebuilt when the settings change from the dashboard.
@@ -66,6 +68,7 @@ class Engine:
             self.pinger = Pinger(cfg.ping_interval_s)
         self.last_score_push = 0.0
         self.backoff = cfg.poll_interval_s
+        self.fails = 0                          # polls failed in a row
         shared.set_engine(cfg.source, self.ha, self.synced)
         self.discovery.configure(cfg, self.ha)
         if layouts is not None:                 # room sync may have renamed plan rooms
@@ -76,12 +79,19 @@ class Engine:
         t = self.clock()
         try:
             readings = self.source.poll()
+            if self.fails >= SHOW_AFTER_FAILS:
+                log.info("Polling works again")
+            self.fails = 0
             self.shared.set_error("")
             self.backoff = self.cfg.poll_interval_s
         except Exception as e:  # keep running through UDR reboots, timeouts...
-            log.warning("Poll failed: %s", e)
-            self.shared.set_error(f"Poll failed: {e}")
-            self.backoff = min(self.backoff * 2, 60)
+            # a UniFi gateway now and then answers one request with an error or a cut-off
+            # reply; the next poll works. Only failures in a row reach the dashboard.
+            self.fails += 1
+            log.warning("Poll failed (%d in a row): %s", self.fails, e)
+            if self.fails >= SHOW_AFTER_FAILS:
+                self.shared.set_error(f"Poll failed: {e}")
+            self.backoff = self.cfg.poll_interval_s if self.fails == 1 else min(self.backoff * 2, 60)
             readings = None
         self.tick(t, readings)
         return max(0.0, self.backoff - (self.clock() - t))
