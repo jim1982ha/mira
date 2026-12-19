@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.4
+
+- Room and entity suggestions open in MIRA's own menu, right under the field,
+  in MIRA's colours, filtered as you type (arrow keys and Enter work), instead
+  of the browser's own list, which some browsers drew huge over the window.
+- Dropdowns look the same in every browser.
+
 ## 0.1.3
 
 - The page always runs the installed version's scripts, also behind a cache
