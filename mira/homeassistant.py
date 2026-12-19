@@ -98,6 +98,12 @@ def merge_devices(rows: list[dict]) -> dict[str, dict]:
         cur["binary"] += [b for b in d.get("binary") or [] if b[0] not in have]
         have = {e for e, _ in cur["sensors"]}
         cur["sensors"] += [x for x in d.get("sensors") or [] if x[0] not in have]
+    for d in out.values():                                    # a MAC device without a room (a UniFi tracker)
+        twin = named.get(name_key(d.get("name") or ""))       # takes it from its MAC-less twin (Tuya Local)
+        if twin:
+            for k in ("area", "floor", "model", "maker"):
+                if not d.get(k) and twin.get(k):
+                    d[k] = twin[k]
     known = {name_key(d.get("name") or "") for d in out.values()}
     for k, d in named.items():
         if d is not None and k not in known:

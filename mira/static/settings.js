@@ -142,7 +142,7 @@
       card("MQTT", [["Broker", c.mqtt_enabled ? `${esc(c.mqtt_host)}:${esc(c.mqtt_port)}` : "off"], cfg.mqtt_from_addon ? ["Login", `<span class="st-ok">✓ from the Mosquitto add-on</span>`] : [key("MQTT_PASSWORD", "mqtt_password"), yes(s.MQTT_PASSWORD)]]),
     ].join("");
     $("stPath").textContent = cfg.path;
-    $("stVer").textContent = cfg.version ? "· v" + cfg.version : "";
+    $("stVer").textContent = cfg.version ? "MIRA v" + cfg.version : "";
     secretsAt = cfg.addon ? "the add-on's Configuration tab" : "the .env file";
     document.querySelectorAll(".secrets-at").forEach((e) => { e.textContent = secretsAt; });
     $("stRo").hidden = cfg.writable; $("stRo").textContent = cfg.writable ? "" : `Read only: ${cfg.reason}`;

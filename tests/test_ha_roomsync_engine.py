@@ -397,3 +397,12 @@ def test_browser_reads_only_room_fields_the_server_sends(tmp_path):
     reads = {m for f in ("app.js", "live.js", "live3d.js") for m in re.findall(r"\bzs\.([a-z_]+)", (static / f).read_text())}
     assert reads, "no zs.<field> reads found: the check would pass for nothing"
     assert reads - live - recorded == set(), "the dashboard reads room fields the server never sends"
+
+
+def test_the_page_asks_for_its_scripts_by_version():
+    from mira import web
+    page = web.handle(None, web.Request("GET", "/index.html", {}))
+    h = web.shell_hash()
+    assert f'v/{h}/app.js"'.encode() in page.body and b"__SHELL_HASH__" not in page.body
+    js = web.handle(None, web.Request("GET", f"/v/{h}/live3d.js", {}))
+    assert js.code == 200 and b"from \"./glb.js\"" in js.body and "immutable" in js.cache

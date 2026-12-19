@@ -5,6 +5,7 @@ import functools
 import hashlib
 import json
 import os
+import re
 import threading
 import time
 from urllib.parse import parse_qs
@@ -428,15 +429,19 @@ def handle(d: Deps, req: Request) -> Response:
         return r[0](d, req)
     if req.method != "GET" or req.path.startswith("/api/"):
         return Response(404, b"not found", "text/plain")
-    full, rel = static_file(req.path)
+    path, versioned = req.path, re.match(r"/v/[0-9a-f]{1,64}(/.+)$", req.path)
+    if versioned:                      # v/<hash>/app.js: the version in the path, which no cache ignores (a
+        path = versioned.group(1)      # Cloudflare in front of Home Assistant served old scripts despite ?v=)
+    full, rel = static_file(path)
     if not full:
         return Response(404, b"not found", "text/plain")
     with open(full, "rb") as f:
         body = f.read()
-    if rel == "sw.js":
+    if rel.endswith((".html", ".js")):  # the page links its files under v/<hash>/; sw.js names its cache after it
         body = body.replace(b"__SHELL_HASH__", shell_hash().encode())
-    return Response(200, body, TYPES.get(os.path.splitext(full)[1], "application/octet-stream"),
-                    "no-cache" if _no_cache(rel) else "public, max-age=604800")
+    cache = ("no-store" if rel.endswith(".html") else "public, max-age=31536000, immutable" if versioned
+             else "no-cache" if _no_cache(rel) else "public, max-age=604800")
+    return Response(200, body, TYPES.get(os.path.splitext(full)[1], "application/octet-stream"), cache)
 
 
 def serve(shared: Shared, port: int, *, config_path: str, history, layouts, discovery) -> ThreadingHTTPServer:

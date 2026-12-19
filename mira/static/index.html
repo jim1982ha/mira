@@ -50,7 +50,7 @@
 <script>/* apply saved theme before first paint */
 try{const t=localStorage.getItem('mira.theme');if(['auto','light','dark'].includes(t))document.documentElement.dataset.theme=t}catch(e){}
 </script>
-<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="v/__SHELL_HASH__/app.css">
 </head>
 <body>
 <header class="top">
@@ -229,7 +229,7 @@ try{const t=localStorage.getItem('mira.theme');if(['auto','light','dark'].includ
 
 <dialog id="setDlg" class="plandlg setdlg" aria-label="Settings">
   <div class="pe-head">
-    <h3><span class="st-acro" title="MIRA"><b>M</b>otion &amp; <b>I</b>ndoor <b>R</b>adio <b>A</b>nalytics <small id="stVer"></small></span> Settings</h3>
+    <h3><span class="st-acro" title="MIRA"><b>M</b>otion &amp; <b>I</b>ndoor <b>R</b>adio <b>A</b>nalytics</span> Settings</h3>
     <nav class="tabs st-tabs" role="tablist">
       <button role="tab" data-st="find" aria-selected="false">Find devices</button>
       <button role="tab" data-st="devices" aria-selected="true">Devices</button>
@@ -297,17 +297,18 @@ try{const t=localStorage.getItem('mira.theme');if(['auto','light','dark'].includ
     </section>
   </div>
   <div class="pe-foot">
+    <span id="stVer" class="st-ver"></span>
     <span id="stMsg" class="pe-msg" role="status"></span>
     <button id="stCancel" class="btn ghost">Cancel</button>
     <button id="stSave" class="btn primary">Save</button>
   </div>
 </dialog>
 
-<script src="common.js"></script>
-<script src="layout.js"></script>
-<script src="live.js"></script>
-<script src="app.js"></script>
-<script src="planedit.js"></script>
-<script src="settings.js"></script>
+<script src="v/__SHELL_HASH__/common.js"></script>
+<script src="v/__SHELL_HASH__/layout.js"></script>
+<script src="v/__SHELL_HASH__/live.js"></script>
+<script src="v/__SHELL_HASH__/app.js"></script>
+<script src="v/__SHELL_HASH__/planedit.js"></script>
+<script src="v/__SHELL_HASH__/settings.js"></script>
 </body>
 </html>

@@ -191,3 +191,10 @@ def test_devices_without_a_mac_match_by_name():
     cfg = Config()
     cfg.anchors = [Anchor("10:20:30:00:00:99", "LED Strip", "Office")]
     assert _subset(cfg, ha)["10:20:30:00:00:99"]["area"] == "Living Room"    # its room follows HA too
+
+
+def test_a_mac_device_takes_its_room_from_its_mac_less_twin():
+    from mira.homeassistant import merge_devices
+    ha = merge_devices([{"mac": "10:20:30:00:00:98", "name": "LED Strip", "area": ""},            # UniFi tracker
+                        {"mac": "", "name": "LED Strip", "area": "Living Room", "maker": "Tuya"}])  # Tuya Local
+    assert ha["10:20:30:00:00:98"]["area"] == "Living Room"

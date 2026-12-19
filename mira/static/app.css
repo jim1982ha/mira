@@ -390,3 +390,6 @@ a.btn { text-decoration: none; display: inline-flex; align-items: center; }
 .fd-sync { border: 1px solid var(--accent); background: color-mix(in srgb, var(--accent) 8%, transparent); border-radius: 12px; padding: 10px 12px; margin: 8px 0; font-size: 13.5px; }
 .fd-sync ul { margin: 6px 0 8px; padding-left: 18px; }
 .st-body input.from-ha { background: var(--chip); color: var(--mut); cursor: not-allowed; }
+
+/* version, bottom left of the Settings window */
+.st-ver { margin-right: auto; color: var(--mut); font-size: 12px; font-family: ui-monospace, monospace; }

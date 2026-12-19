@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.3
+
+- The page always runs the installed version's scripts, also behind a cache
+  such as Cloudflare: they are now linked under a path that names the version.
+  (0.1.1 and 0.1.2 could still show old scripts: the "UDR" label, "HA_TOKEN not
+  set", no version shown.)
+- The version shows in the bottom-left corner of Settings.
+- A device's room comes from Home Assistant also when its MAC is on one device
+  (the UniFi tracker) and its room on another of the same name (Tuya Local).
+
 ## 0.1.1
 
 - All your access points show on the plan while no device is set up yet, and the
