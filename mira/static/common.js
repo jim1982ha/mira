@@ -81,3 +81,69 @@ window.MIRA = { esc, css, hexA, sameRoom, sceneClock, waveAlpha };   // for the 
   document.addEventListener("scroll", (e) => { if (box && !box.contains(e.target)) place(); }, true);
   document.querySelectorAll("input[list]").forEach(take);
 })();
+
+/* MIRA's own confirmation box, in place of the browser's confirm(): resolves true on the
+ * confirming button, false on the other one, Escape or a click outside. */
+function askMira(text, { ok = "OK", cancel = "Cancel", danger = false } = {}) {
+  return new Promise((done) => {
+    const d = document.createElement("dialog");
+    d.className = "ask";
+    d.innerHTML = `<p>${esc(text)}</p><div class="row"><button type="button" class="btn ghost" data-a="0">${esc(cancel)}</button>`
+      + `<button type="button" class="btn ${danger ? "danger-fill" : "primary"}" data-a="1">${esc(ok)}</button></div>`;
+    let answer = false;
+    d.addEventListener("click", (e) => {
+      const b = e.target.closest("[data-a]");
+      if (b) { answer = b.dataset.a === "1"; d.close(); } else if (e.target === d) d.close();   // the backdrop
+    });
+    d.addEventListener("close", () => { d.remove(); done(answer); });
+    document.body.appendChild(d);
+    d.showModal();
+    d.querySelector('[data-a="1"]').focus();
+  });
+}
+
+/* Dropdowns: a <select> opens MIRA's menu (the same look as the suggestion menus) in place
+ * of the browser's list. The <select> stays the real control: its value, change events and
+ * the keyboard on a closed dropdown are unchanged. */
+(function selectMenus() {
+  if (matchMedia("(pointer: coarse)").matches) return;      // phones and tablets: their own full-screen picker suits fingers better
+  let box = null, sel = null, hi = -1;
+  const close = () => { if (box) box.remove(); box = null; if (sel) sel.classList.remove("open"); sel = null; };
+  function mark(i) { hi = i; [...box.children].forEach((c, k) => c.classList.toggle("on", k === i)); if (i >= 0) box.children[i].scrollIntoView({ block: "nearest" }); }
+  function pick(i) {
+    const s = sel, o = s && s.options[i]; close();
+    if (!o || o.disabled || s.selectedIndex === i) return;
+    s.selectedIndex = i;
+    s.dispatchEvent(new Event("input", { bubbles: true })); s.dispatchEvent(new Event("change", { bubbles: true }));
+  }
+  function open(s) {
+    close(); sel = s; s.classList.add("open");
+    box = document.createElement("div"); box.className = "suggest"; box.setAttribute("role", "listbox");
+    box.innerHTML = [...s.options].map((o, i) => `<div class="sg-item${i === s.selectedIndex ? " cur" : ""}${o.disabled ? " off" : ""}" role="option">${esc(o.textContent)}</div>`).join("");
+    (s.closest("dialog") || document.body).appendChild(box);
+    const r = s.getBoundingClientRect(), below = innerHeight - r.bottom - 8, up = below < 160 && r.top > below;
+    box.style.maxHeight = Math.min(280, up ? r.top - 8 : below) + "px"; box.style.width = Math.max(r.width, 160) + "px";
+    box.style.left = r.left + "px"; box.style.top = (up ? r.top - box.offsetHeight - 4 : r.bottom + 4) + "px";
+    const b = box.getBoundingClientRect();
+    box.style.left = (parseFloat(box.style.left) + r.left - b.left) + "px";
+    box.style.top = (parseFloat(box.style.top) + (up ? r.top - 4 - b.bottom : r.bottom + 4 - b.top)) + "px";
+    mark(s.selectedIndex);
+  }
+  const usable = (t) => t && t.tagName === "SELECT" && !t.multiple && !t.disabled && t.size <= 1;
+  document.addEventListener("mousedown", (e) => {
+    if (box && box.contains(e.target)) { e.preventDefault(); const k = [...box.children].indexOf(e.target.closest(".sg-item")); if (k >= 0) pick(k); return; }
+    if (usable(e.target) && e.button === 0) { e.preventDefault(); e.target.focus(); if (sel === e.target) close(); else open(e.target); return; }
+    if (box) close();
+  }, true);
+  document.addEventListener("keydown", (e) => {
+    if (box && sel === e.target) {
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); mark(Math.max(0, Math.min(sel.options.length - 1, hi + (e.key === "ArrowDown" ? 1 : -1)))); }
+      else if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick(hi); }
+      else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(); }
+      else if (e.key === "Tab") close();
+    } else if (usable(e.target) && (e.key === " " || e.key === "Enter" || (e.altKey && e.key === "ArrowDown"))) { e.preventDefault(); open(e.target); }
+  }, true);
+  document.addEventListener("focusout", (e) => { if (e.target === sel) close(); });
+  addEventListener("resize", close);
+  document.addEventListener("scroll", (e) => { if (box && !box.contains(e.target)) close(); }, true);
+})();

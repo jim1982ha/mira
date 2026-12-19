@@ -422,7 +422,7 @@
         <button type="button" id="bkNo" class="btn ghost">Cancel</button></div>`;
       $("bkNo").onclick = () => { box.hidden = true; bkData = null; };
       $("bkGo").onclick = async () => {
-        if (anyDirty() && !confirm("Your unsaved changes in Settings will be lost. Go on?")) return;
+        if (anyDirty() && !(await askMira("Your unsaved changes in Settings will be lost.", { ok: "Replace anyway", danger: true }))) return;
         try {
           await bkSend(true);
           box.innerHTML = "<b>Imported.</b> MIRA is restarting on the backup; this page reloads in a few seconds.";
@@ -431,8 +431,9 @@
       };
     } catch (err) { box.className = "bk-check bad"; box.textContent = err.message; bkData = null; }
   });
-  $("stCancel").onclick = () => { if (!anyDirty() || confirm("Discard your changes?")) dlg.close(); };
-  dlg.addEventListener("cancel", (e) => { if (anyDirty() && !confirm("Discard your changes?")) e.preventDefault(); });
+  const leave = async () => { if (!anyDirty() || await askMira("Discard your changes?", { ok: "Discard", cancel: "Keep editing", danger: true })) dlg.close(); };
+  $("stCancel").onclick = leave;
+  dlg.addEventListener("cancel", (e) => { if (anyDirty()) { e.preventDefault(); leave(); } });
 
   $("stSave").onclick = async () => {
     const bad = [...dlg.querySelectorAll('.st-body input')].find((i) => !i.closest('[data-stp="plan"]') && !i.checkValidity());

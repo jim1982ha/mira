@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.6
+
+- Confirmations (discard changes, replace everything from a backup) use MIRA's
+  own box instead of the browser's popup.
+- Dropdowns open MIRA's own menu on a computer (phones keep their own picker).
+
 ## 0.1.5
 
 - The floor plan editor is shown directly in Settings → Floor plan (no "Open

@@ -414,3 +414,11 @@ dialog input:focus-visible, dialog select:focus-visible { outline: 2px solid var
 .pe-embed input[type="checkbox"], .pe-embed input[type="range"] { width: auto; padding: 0; border: 0; background: none; }
 .pe-embed input[type="range"] { width: 100%; }
 dialog.setdlg.st-wide { width: min(1240px, 96vw); height: min(860px, 94vh); }
+
+/* confirmation box (common.js askMira) */
+dialog.ask { max-width: min(400px, 92vw); padding: 20px 22px 16px; box-shadow: 0 24px 80px rgba(0,0,0,.45); }
+dialog.ask p { color: var(--fg); font-size: 15px; margin: 0 0 4px; line-height: 1.45; }
+dialog.ask .row { margin-top: 16px; }
+.btn.danger-fill { background: var(--hot); border-color: var(--hot); color: #fff; }
+.suggest .sg-item.off { opacity: .45; pointer-events: none; }
+select.open { outline: 2px solid var(--accent); outline-offset: 1px; }
