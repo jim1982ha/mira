@@ -511,3 +511,15 @@ body.wall .split { display: none; }
 .pe-hand { flex: none; width: 26px; height: 26px; display: grid; place-items: center; border-radius: 6px; border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
   background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); cursor: pointer; padding: 0; }
 .pe-hand:hover { background: var(--accent); color: #fff; }
+/* editor: the status line on its own row, Display and floors at the right; a resizable side panel */
+.pe-msg { order: 10; flex-basis: 100%; margin-right: 0; }
+.pe-msg:empty { display: none; }
+.pe-body { grid-template-columns: minmax(0, 1fr) 12px var(--pe-side, 290px); }
+.pe-split { grid-area: auto; border-left: 0; }
+.pe-body.no-side { grid-template-columns: minmax(0, 1fr) 12px 0; }
+.pe-body.no-side .pe-side { display: none; }
+@media (max-width: 760px) {
+  .pe-split { display: none; }
+  .pe-body, .pe-body.no-side { grid-template-columns: 1fr; }
+  .pe-body.no-side .pe-side { display: block; }
+}

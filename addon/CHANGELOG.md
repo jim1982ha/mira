@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.27
+
+- Floor plan editor:
+  - Display and the floor tabs are aligned to the right of the toolbar. The
+    status message goes on its own line below.
+  - The side panel can be resized like on the main page: drag the bar, drag
+    it nearly shut or double-click it to hide it, double-click again to bring
+    it back. Arrow keys work on a focused bar. Remembered on each device.
+
 ## 0.1.26
 
 - Floor plan editor: a device moved by hand (dragged, or put on another floor)

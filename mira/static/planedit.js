@@ -899,4 +899,42 @@
   }
 
   new ResizeObserver(() => { if (on() && ed) resize(); }).observe(cv);
+
+  /* The side panel's width: drag the bar (nearly shut hides it), double-click hides or shows
+   * it, arrow keys on the focused bar. Kept on this device. */
+  (function sideSplit() {
+    const bar = q("peSplit"), body = bar.parentElement, side = body.querySelector(".pe-side"), MIN = 220;
+    const max = () => body.clientWidth * 0.55;
+    let last = 290;
+    const set = (px, keep = true) => {
+      body.classList.toggle("no-side", px === 0);
+      if (px) { body.style.setProperty("--pe-side", Math.round(px) + "px"); last = px; }
+      if (keep) try { localStorage.setItem("mira.pe.side", String(Math.round(px))); } catch (e) { /* private mode */ }
+    };
+    try { const v = localStorage.getItem("mira.pe.side"); if (v !== null) set(+v, false); } catch (e) { /* private mode */ }
+    bar.addEventListener("pointerdown", (e) => {
+      if (e.button) return;
+      e.preventDefault();
+      try { bar.setPointerCapture(e.pointerId); } catch (err) { /* window listeners follow it */ }
+      bar.classList.add("drag"); document.body.classList.add("splitting");
+      const start = body.classList.contains("no-side") ? 0 : side.offsetWidth, x0 = e.clientX;
+      let want = start, frame = 0, moved = false;
+      const apply = (keep) => set(want < MIN * 0.6 ? 0 : Math.min(max(), Math.max(MIN, want)), keep);
+      const move = (ev) => { if (ev.pointerId !== e.pointerId) return; want = start + x0 - ev.clientX; moved = moved || Math.abs(want - start) > 2; if (moved && !frame) frame = requestAnimationFrame(() => { frame = 0; apply(false); }); };
+      const up = (ev) => {
+        if (ev.pointerId !== e.pointerId) return;
+        removeEventListener("pointermove", move); removeEventListener("pointerup", up); removeEventListener("pointercancel", up); bar.removeEventListener("lostpointercapture", up);
+        cancelAnimationFrame(frame); bar.classList.remove("drag"); document.body.classList.remove("splitting");
+        if (moved) apply(true);
+      };
+      addEventListener("pointermove", move); addEventListener("pointerup", up); addEventListener("pointercancel", up); bar.addEventListener("lostpointercapture", up);
+    });
+    bar.addEventListener("dblclick", () => set(body.classList.contains("no-side") ? last : 0));
+    bar.addEventListener("keydown", (e) => {
+      if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+      e.preventDefault();
+      const cur = body.classList.contains("no-side") ? 0 : side.offsetWidth, next = cur + (e.key === "ArrowLeft" ? 30 : -30);
+      set(next < MIN ? (e.key === "ArrowLeft" ? MIN : 0) : Math.min(max(), next));
+    });
+  })();
 })();
