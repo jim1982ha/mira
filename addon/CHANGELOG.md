@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.1.14
+
+- Clearer sensor settings in Devices. Three types in plain words, each showing
+  only its own fields:
+  - **Motion sensor (PIR, camera)**: one entity. The room shows movement, then
+    stays occupied for the hold time.
+  - **Presence sensor (mmWave radar)**: presence entity and optional moving
+    entity. Score, people positions and Wi-Fi sensing on the same board are
+    under "More".
+  - **Wi-Fi sensing board (ESPectre)**: motion entity. Score, reading rate and
+    status are under "More".
+- Each field has a short line saying what it is for.
+- The "×" of a sensor with no Wi-Fi device no longer wraps onto its own line.
+- No change to config.yaml: a motion sensor is saved as before.
+
 ## 0.1.13
 
 - Troubleshooting: `GET api/diag?aps=1` shows how the access points hear each

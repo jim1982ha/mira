@@ -12,28 +12,56 @@
   let MAC = "", ENT = "";   // input patterns, sent by the server (mira/options.py PATTERNS)
   const say = (t, bad) => { $("stMsg").textContent = t || ""; $("stMsg").classList.toggle("bad", !!bad); };
 
+  /* Sensor types as the form shows them. "motion" (a PIR, a camera's motion) is saved as a radar
+     with only a moving entity: movement, then the room stays occupied for the hold time. */
+  const TYPES = [["motion", "Motion sensor (PIR, camera)"], ["radar", "Presence sensor (mmWave radar)"], ["csi", "Wi-Fi sensing board (ESPectre)"]];
+  const KIND = { motion: "radar", radar: "radar", csi: "csi" };
+  const uiType = (sn) => (!sn || !sn.kind ? "" : sn.kind === "csi" ? "csi"
+    : sn.moving_entity && !sn.motion_entity && !sn.motion_topic && !sn.score_entity && !sn.target_entities && !sn.wifi_motion_entity ? "motion" : "radar");
+  const typeOptions = (t, none) => (none ? `<option value="">No sensor</option>` : "") +
+    TYPES.map(([v, l]) => `<option value="${v}"${v === t ? " selected" : ""}>${l}</option>`).join("");
   /* One line saying what a sensor reads, shown while its settings are folded away. */
-  const senSummary = (sn) => [sn.kind === "csi" ? "Wi-Fi sensing" : "Radar presence", sn.moving_entity && "moving",
-    sn.score_entity && "score", sn.target_entities && "positions", sn.kind !== "csi" && sn.wifi_motion_entity && "Wi-Fi sensing"].filter(Boolean).join(" · ");
-  function sensorBox(sn, standalone, open = true) {
+  const senSummary = (sn) => { const t = uiType(sn);
+    return t === "motion" ? `Motion sensor · ${sn.moving_entity}` : [t === "csi" ? "Wi-Fi sensing" : "Presence radar", sn.moving_entity && "moving",
+      sn.score_entity && "score", sn.target_entities && "positions", t === "radar" && sn.wifi_motion_entity && "Wi-Fi sensing"].filter(Boolean).join(" · "); };
+  const entField = (k, label, v, ph, list = "stEntBin", wide = false, hint = "") =>
+    `<label${wide ? ' class="st-wide"' : ""}>${label}<input data-k="${k}" value="${esc(v)}" placeholder="${ph}" pattern="${ENT}" spellcheck="false" list="${list}"><small class="ent-chk"></small>${hint ? `<small class="st-hint">${hint}</small>` : ""}</label>`;
+  /* A sensor's settings: only the fields of its type, the rarely needed ones under "More". */
+  function sensorBox(sn, standalone, open = true, type = null) {
     sn = sn || {};
+    const t = type || uiType(sn) || "motion";
+    let main = "", more = "";
+    if (t === "motion") {
+      main = entField("moving_entity", "Motion entity", sn.moving_entity || sn.motion_entity, "binary_sensor.…_motion", "stEntBin", true,
+        "On when someone moves. The room then stays occupied for the hold time (Detection settings).");
+    } else if (t === "radar") {
+      main = entField("motion_entity", "Presence entity", sn.motion_entity, "binary_sensor.…_presence", "stEntBin", false, "On while someone is there, even still.") +
+        entField("moving_entity", "Moving entity · optional", sn.moving_entity, "binary_sensor.…_moving", "stEntBin", false, "On while they move.");
+      more = entField("score_entity", "Movement score entity", sn.score_entity, "sensor.…_movement", "stEntNum") +
+        `<label>Score that counts as movement<input data-k="score_threshold" type="number" step="any" min="0" value="${esc(sn.score_threshold ?? "")}" placeholder="1"></label>` +
+        `<label class="st-wide" title="Each tracked person's X and Y in mm, as pairs: target 1 X, target 1 Y, target 2 X…">People positions X Y<input data-k="target_entities" value="${esc(sn.target_entities)}" placeholder="sensor.…_target_1_x sensor.…_target_1_y" spellcheck="false"><small class="st-hint">The plan then draws people where the radar sees them.</small></label>` +
+        entField("wifi_motion_entity", "Wi-Fi sensing on the same board", sn.wifi_motion_entity, "binary_sensor.…_wifi_motion", "stEntBin", false,
+          "Supports a room already flagged, never starts presence alone.") +
+        entField("wifi_rate_entity", "Its Wi-Fi reading rate", sn.wifi_rate_entity, "sensor.…_csi_rate", "stEntNum", false, "Ignored below 10 readings a second.") +
+        entField("wifi_status_entity", "Its Wi-Fi status", sn.wifi_status_entity, "sensor.…_wifi_status", "stEntNum", false, "Ignored while calibrating, no signal or off.");
+    } else {
+      main = entField("motion_entity", "Motion entity", sn.motion_entity, "binary_sensor.…_motion", "stEntBin", true, "On when the board senses movement.");
+      more = entField("score_entity", "Movement score entity", sn.score_entity, "sensor.…_movement", "stEntNum") +
+        `<label>Score that counts as movement<input data-k="score_threshold" type="number" step="any" min="0" value="${esc(sn.score_threshold ?? "")}" placeholder="1"></label>` +
+        entField("wifi_rate_entity", "Reading rate entity", sn.wifi_rate_entity, "sensor.…_csi_rate", "stEntNum", false, "Ignored below 10 readings a second.") +
+        entField("wifi_status_entity", "Status entity", sn.wifi_status_entity, "sensor.…_wifi_status", "stEntNum", false, "Ignored while calibrating, no signal or off.");
+    }
     return `${standalone ? "" : `<button type="button" class="st-sum" data-sum aria-expanded="${open}">${esc(senSummary(sn))}<span>${open ? "Hide" : "Edit"}</span></button>`}
-    <div class="st-sensor"${open ? "" : " hidden"}>
-      ${standalone ? `<label>Type<select data-k="kind"><option value="radar"${sn.kind !== "csi" ? " selected" : ""}>Radar (presence)</option><option value="csi"${sn.kind === "csi" ? " selected" : ""}>Wi-Fi CSI (motion)</option></select></label>` : ""}
-      <label>${sn.kind === "csi" ? "Motion" : "Presence"} entity<input data-k="motion_entity" value="${esc(sn.motion_entity)}" placeholder="binary_sensor.…_presence" pattern="${ENT}" spellcheck="false" list="stEntBin"><small class="ent-chk"></small></label>
-      <label>Moving entity · optional<input data-k="moving_entity" value="${esc(sn.moving_entity)}" placeholder="binary_sensor.…_moving" pattern="${ENT}" spellcheck="false" list="stEntBin"><small class="ent-chk"></small></label>
-      <label>Score entity · optional<input data-k="score_entity" value="${esc(sn.score_entity)}" placeholder="sensor.…_movement" pattern="${ENT}" spellcheck="false" list="stEntNum"><small class="ent-chk"></small></label>
-      <label>Score = motion at<input data-k="score_threshold" type="number" step="any" min="0" value="${esc(sn.score_threshold ?? "")}" placeholder="1"></label>
-      ${sn.kind === "csi" ? "" : `<label title="Wi-Fi sensing (ESPectre) on the same board: supports a room already flagged, never starts presence alone">Wi-Fi motion entity · optional<input data-k="wifi_motion_entity" value="${esc(sn.wifi_motion_entity)}" placeholder="binary_sensor.…_wifi_motion" pattern="${ENT}" spellcheck="false" list="stEntBin"><small class="ent-chk"></small></label>`}
-      <label title="Wi-Fi sensing is ignored while it gets fewer than 10 readings a second">Wi-Fi rate entity · optional<input data-k="wifi_rate_entity" value="${esc(sn.wifi_rate_entity)}" placeholder="sensor.…_csi_rate" pattern="${ENT}" spellcheck="false" list="stEntNum"><small class="ent-chk"></small></label>
-      <label title="Wi-Fi sensing is ignored while this says calibrating, no signal or off">Wi-Fi status entity · optional<input data-k="wifi_status_entity" value="${esc(sn.wifi_status_entity)}" placeholder="sensor.…_wifi_status" pattern="${ENT}" spellcheck="false" list="stEntNum"><small class="ent-chk"></small></label>
-      ${sn.kind === "csi" ? "" : `<label class="st-wide" title="Each tracked person's X and Y in mm, as pairs: target 1 X, target 1 Y, target 2 X… The plan then draws people where the radar sees them">Radar targets X Y · optional<input data-k="target_entities" value="${esc(sn.target_entities)}" placeholder="sensor.…_target_1_x sensor.…_target_1_y" spellcheck="false"></label>`}
+    <div class="st-sensor" data-type="${t}"${open ? "" : " hidden"}>
+      ${standalone ? `<label class="st-wide">Type<select data-t="type">${typeOptions(t, false)}</select></label>` : ""}
+      ${main}
+      ${more ? `<details class="st-wide st-more"><summary>More</summary><div class="st-more-body">${more}</div></details>` : ""}
     </div>`;
   }
   // with "rooms from Home Assistant" on, a device HA knows takes its name and room from HA: edit them there
   const fromHa = (d, k) => d.from_ha && d.ha && d.ha[k];   // the server applied Home Assistant to this device
   function devRow(d) {
-    const kind = d.sensor ? d.sensor.kind || "radar" : "";
+    const type = uiType(d.sensor);
     const lockN = fromHa(d, "name"), lockZ = fromHa(d, "area"), known = !!d.mac;
     const ha = `<span class="st-ha" title="From Home Assistant: change it there">HA</span>`;
     const name = lockN ? `<input data-f="name" type="hidden" value="${esc(d.name)}"><span class="st-name">${esc(d.name)} ${ha}</span>`
@@ -46,7 +74,7 @@
       <div class="st-row">
         <div class="st-who">${name}${mac}</div>
         <div>${zone}</div>
-        <select data-f="kind" aria-label="Sensor"><option value="">No sensor</option><option value="radar"${kind === "radar" ? " selected" : ""}>Radar</option><option value="csi"${kind === "csi" ? " selected" : ""}>Wi-Fi sensing</option></select>
+        <select data-f="kind" aria-label="Sensor">${typeOptions(type, true)}</select>
         <button class="st-x" title="Remove" aria-label="Remove ${esc(d.name)}">×</button>
       </div>${d.sensor ? sensorBox(d.sensor, false, !d.sensor.motion_entity && !d.sensor.motion_topic) : ""}</div>`;
   }
@@ -66,10 +94,10 @@
   function senRow(s) {
     return `<div class="st-dev" data-sen="1">
       <div class="st-row"><input data-f="name" value="${esc(s.name)}" maxlength="60" required aria-label="Name" placeholder="Sensor name">
-        <span class="hint">no WiFi device</span>
         <input data-f="zone" value="${esc(s.zone)}" list="stZoneList" maxlength="60" required aria-label="Room" placeholder="Room">
-        <span></span><button class="st-x" title="Remove" aria-label="Remove">×</button></div>
-      ${sensorBox(s.sensor || { kind: "radar" }, true)}</div>`;
+        <span class="hint" title="A sensor with no Wi-Fi device of MIRA's">sensor only</span>
+        <button class="st-x" title="Remove" aria-label="Remove">×</button></div>
+      ${sensorBox(s.sensor, true, true, uiType(s.sensor) || "motion")}</div>`;
   }
   const phoneRow = (p) => `<div class="st-row st-phone" data-phone="1">
       <input data-f="name" value="${esc(p.name)}" maxlength="60" required aria-label="Phone name" placeholder="Name">
@@ -78,7 +106,7 @@
 
   function readSensor(box) {
     if (!box) return null;
-    const o = {};
+    const o = { kind: KIND[box.dataset.type] || "radar" };
     box.querySelectorAll("[data-k]").forEach((i) => { const v = i.value.trim(); if (v !== "") o[i.dataset.k] = i.dataset.k === "score_threshold" ? Number(v) : v; });
     return o;
   }
@@ -87,7 +115,7 @@
       const f = (k) => el.querySelector(`[data-f="${k}"]`).value.trim();
       const kind = f("kind");
       return { mac: f("mac"), name: f("name"), zone: f("zone"), ip: (cfg.devices.find((d) => d.mac === el.dataset.mac) || {}).ip || "",
-        sensor: kind ? { ...readSensor(el.querySelector(".st-sensor")), kind } : null };
+        sensor: kind ? readSensor(el.querySelector(".st-sensor")) : null };
     });
     const sensors = [...$("stSensors").children].map((el) => ({ name: el.querySelector('[data-f="name"]').value.trim(),
       zone: el.querySelector('[data-f="zone"]').value.trim(), sensor: readSensor(el.querySelector(".st-sensor")) }));
@@ -298,7 +326,8 @@
   const EXTRAS = [["Wi-Fi sensing", ["wifi_motion_entity", "wifi_rate_entity", "wifi_status_entity"]], ["positions", ["target_entities"]]];
   function formSensor(mac) {
     const dev = $("stDevices").querySelector(`.st-dev[data-mac="${CSS.escape(mac)}"]`);
-    return dev ? { dev, kind: dev.querySelector('[data-f="kind"]').value, sn: readSensor(dev.querySelector(".st-sensor")) || {} } : null;
+    const type = dev && dev.querySelector('[data-f="kind"]').value;
+    return dev ? { dev, type, kind: KIND[type] || "", sn: readSensor(dev.querySelector(".st-sensor")) || {} } : null;
   }
   function sensorExtras(mac, sug) {
     const f = formSensor(mac);
@@ -328,7 +357,7 @@
       for (const [, keys] of EXTRAS) for (const k of keys) if (sug[k] && !f.sn[k]) merged[k] = sug[k];
       if (box) box.remove();
       const sumEl = f.dev.querySelector("[data-sum]"); if (sumEl) sumEl.remove();
-      f.dev.insertAdjacentHTML("beforeend", sensorBox(merged));
+      f.dev.insertAdjacentHTML("beforeend", sensorBox(merged, false, true, uiType(merged)));
       say(`Added to ${(c.ha || {}).name || c.mac}. Press Save to apply.`);
     } else {
       const el = $("stDevices").querySelector(`.st-dev[data-mac="${CSS.escape(rm.dataset.fdRoom)}"] [data-f="zone"]`);
@@ -365,14 +394,14 @@
   dlg.addEventListener("change", (e) => {
     if (e.target.closest('[data-stp="backup"], [data-stp="plan"]')) return;
     const t = e.target;
-    if (t.dataset.f === "kind") {        // sensor type on a device: show / hide its sensor fields
+    if (t.dataset.f === "kind" || t.dataset.t === "type") {   // sensor type: show only that type's fields
       const dev = t.closest(".st-dev"), box = dev.querySelector(".st-sensor"), sum = dev.querySelector("[data-sum]");
-      const keep = readSensor(box) || {};
+      const keep = readSensor(box) || {}, standalone = t.dataset.t === "type";
       if (box) box.remove();
       if (sum) sum.remove();
       if (!t.value) return;
-      dev.insertAdjacentHTML("beforeend", sensorBox({ ...keep, kind: t.value }));
-      dev.querySelector(".st-sensor input").focus();
+      dev.insertAdjacentHTML("beforeend", sensorBox(keep, standalone, true, t.value));
+      dev.querySelector(`.st-sensor ${standalone ? "input" : "input, select"}`).focus();
       checkAll();
     }
   });
@@ -388,7 +417,7 @@
     $("stSenWrap").hidden = !$("stSensors").children.length;
   });
   $("stAddDev").onclick = () => { addDevRow({ mac: "", name: "", zone: "" }); $("stDevices").lastElementChild.querySelector("input:not([type=hidden])").focus(); dirty = true; };
-  $("stAddSen").onclick = () => { $("stSenWrap").hidden = false; $("stSensors").insertAdjacentHTML("beforeend", senRow({ name: "", zone: "", sensor: { kind: "radar" } })); $("stSensors").lastElementChild.querySelector("input").focus(); dirty = true; };
+  $("stAddSen").onclick = () => { $("stSenWrap").hidden = false; $("stSensors").insertAdjacentHTML("beforeend", senRow({ name: "", zone: "", sensor: null })); $("stSensors").lastElementChild.querySelector("input").focus(); dirty = true; };
   $("stAddPhone").onclick = () => { $("stPhones").insertAdjacentHTML("beforeend", phoneRow({ name: "", mac: "" })); $("stPhones").lastElementChild.querySelector("input").focus(); dirty = true; };
   /* Backup: download everything as a .zip; import shows what a file holds, then replaces MIRA's files with it */
   const bkLink = () => { $("bkExport").href = $("bkHistory").checked ? "api/export" : "api/export?history=0";

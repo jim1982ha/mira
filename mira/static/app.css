@@ -440,3 +440,9 @@ select.open { outline: 2px solid var(--accent); outline-offset: 1px; }
 .pe-side .pe-row .btn { padding: 6px 6px; font-size: 12.5px; }
 /* 2D plan zoom: back to the whole plan */
 .live-zoom { position: absolute; right: 14px; bottom: 14px; z-index: 3; padding: 6px 14px; }
+/* sensor settings: a short line under a field, and the rarely needed fields folded under "More" */
+.st-sensor .st-hint { font-size: 11.5px; color: var(--mut); opacity: .85; }
+.st-more > summary { cursor: pointer; font-size: 12.5px; color: var(--mut); padding: 2px 0; }
+.st-more-body { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 12px; margin-top: 8px; }
+.st-more-body .st-wide { grid-column: 1 / -1; }
+@media (max-width: 720px) { .st-more-body { grid-template-columns: 1fr; } }
