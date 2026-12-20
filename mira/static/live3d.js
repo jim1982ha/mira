@@ -216,16 +216,19 @@ function build() {
     const dl = label(a.name, "l3-dev"); dl.position.set(end.x, dy + (M ? 0.45 * wpm : 0.48), end.z); g.add(dl);
     const geo = new THREE.BufferGeometry();
     geo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(N * 3), 3));
-    // normal blending: added up, packets crowding a short beam turned it white; no depth test:
-    // the model's walls and furniture never hide a beam
-    const mat = new THREE.PointsMaterial({ map: DOT, size: 0.32, color: theme.spark, transparent: true, depthWrite: false, depthTest: false });
-    const pts = new THREE.Points(geo, mat); pts.renderOrder = 3; g.add(pts);
+    // drawn twice: in plain view, bright and solid; behind a wall or furniture, a faint dashed
+    // "x-ray" (the second copy ignores depth). Normal blending: added up, crowded packets turned white.
+    const mat = new THREE.PointsMaterial({ map: DOT, size: 0.32, color: theme.spark, transparent: true, depthWrite: false });
+    const ghostMat = new THREE.PointsMaterial({ map: DOT, size: 0.32, color: theme.spark, transparent: true, depthWrite: false, depthTest: false, opacity: 0.3 });
+    const pts = new THREE.Points(geo, mat); pts.renderOrder = 4; g.add(pts);
+    const ghostPts = new THREE.Points(geo, ghostMat); ghostPts.renderOrder = 3; g.add(ghostPts);
     const lineGeo = new THREE.BufferGeometry(); lineGeo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(60 * 3), 3));
-    const line = new THREE.Line(lineGeo, new THREE.LineBasicMaterial({ color: theme.spark, transparent: true, opacity: 0.5, depthTest: false, depthWrite: false }));
-    line.renderOrder = 3;
-    g.add(line);
-    if (!start) { line.visible = false; pts.visible = false; continue; }   // no radio on this floor
-    links[mac] = { start, end, geo, mat, lineGeo, line, pts, dev, dl, zone: a.zone, lift: M ? 0.25 * wpm : null };
+    const line = new THREE.Line(lineGeo, new THREE.LineBasicMaterial({ color: theme.spark, transparent: true, opacity: 0.6, depthWrite: false }));
+    const ghostLine = new THREE.Line(lineGeo, new THREE.LineDashedMaterial({ color: theme.spark, transparent: true, opacity: 0.3, depthTest: false, depthWrite: false, dashSize: 0.12, gapSize: 0.1 }));
+    line.renderOrder = 4; ghostLine.renderOrder = 3;
+    g.add(line, ghostLine);
+    if (!start) { line.visible = false; pts.visible = false; ghostLine.visible = false; ghostPts.visible = false; continue; }   // no radio on this floor
+    links[mac] = { start, end, geo, mat, ghostMat, lineGeo, line, ghostLine, pts, ghostPts, dev, dl, zone: a.zone, lift: M ? 0.25 * wpm : null, cross: null };
     devAt["anchors:" + mac] = end.clone();
   }
 
@@ -323,6 +326,47 @@ function arcPoint(a, b, t, amp, phase, out, lift = null) {
   return out;
 }
 
+/* Where each beam goes through the 3D model (walls, furniture), on its calm arc: rays along
+ * it against the model, a few beams per frame once the model has loaded. A hit near either end
+ * (the device on its shelf, the access point on the ceiling) or in what the ceiling cut
+ * removes does not count. */
+const beamRay = new THREE.Raycaster();
+function findCrossings() {
+  if (!world || !model.root || !model.holder.visible) return;
+  if (world.crossRoot !== model.root) {                         // a new model or a new scene: start over
+    world.crossRoot = model.root; world.crossTodo = Object.keys(world.links);
+    for (const Lk of Object.values(world.links)) for (const X of Lk.cross || []) { world.group.remove(X.ring, X.glow); X.ring.geometry.dispose(); X.ring.material.dispose(); X.glow.material.dispose(); }
+    for (const Lk of Object.values(world.links)) Lk.cross = null;
+    model.holder.updateMatrixWorld(true);
+  }
+  const t0 = performance.now(), a = new THREE.Vector3(), b = new THREE.Vector3(), dir = new THREE.Vector3(), nrm = new THREE.Vector3();
+  while (world.crossTodo.length && performance.now() - t0 < 6) {
+    const Lk = world.links[world.crossTodo.shift()]; if (!Lk) continue;
+    const SEG = 32, L = Lk.start.distanceTo(Lk.end), skip = Math.max(0.35 * (world.metre || 1), L * 0.06), found = [];
+    for (let i = 0; i < SEG; i++) {
+      arcPoint(Lk.start, Lk.end, i / SEG, 0, 0, a, Lk.lift); arcPoint(Lk.start, Lk.end, (i + 1) / SEG, 0, 0, b, Lk.lift);
+      const d = a.distanceTo(b); if (!d) continue;
+      beamRay.set(a, dir.subVectors(b, a).normalize()); beamRay.far = d;
+      for (const h of beamRay.intersectObject(model.root, true)) {
+        if (CUT.distanceToPoint(h.point) < 0 || !h.face) continue;
+        const t = (i + h.distance / d) / SEG;
+        if (h.point.distanceTo(Lk.start) < skip || h.point.distanceTo(Lk.end) < skip) continue;
+        if (found.some((f) => Math.abs(f.t - t) * L < 0.25 * (world.metre || 1))) continue;   // the two faces of one wall: one ring
+        found.push({ t, p: h.point.clone(), n: nrm.copy(h.face.normal).transformDirection(h.object.matrixWorld).clone() });
+      }
+    }
+    Lk.cross = found.sort((x, y) => x.t - y.t).slice(0, 6).map((f) => {
+      const r = 0.55 * Math.max(0.35, world.sz);
+      const ring = new THREE.Mesh(new THREE.RingGeometry(0.72, 1, 40), new THREE.MeshBasicMaterial({ color: world.theme.spark, transparent: true, opacity: 0.5, depthTest: false, depthWrite: false, side: THREE.DoubleSide }));
+      ring.position.copy(f.p); ring.lookAt(f.p.clone().add(f.n)); ring.scale.setScalar(r); ring.renderOrder = 5;
+      const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: DOT, color: world.theme.spark, transparent: true, opacity: 0.3, depthTest: false, depthWrite: false }));
+      glow.position.copy(f.p); glow.scale.setScalar(r * 2.2); glow.renderOrder = 5;
+      world.group.add(ring, glow);
+      return { t: f.t, ring, glow, r };
+    });
+  }
+}
+
 const clock = window.MIRA.sceneClock();
 function frame(now) {
   requestAnimationFrame(frame);
@@ -380,12 +424,26 @@ function frame(now) {
     const lp = Lk.lineGeo.attributes.position.array;
     for (let i = 0; i < 60; i++) { arcPoint(Lk.start, Lk.end, i / 59, amp, phase, tmp, Lk.lift); lp[i * 3] = tmp.x; lp[i * 3 + 1] = tmp.y; lp[i * 3 + 2] = tmp.z; }
     Lk.lineGeo.attributes.position.needsUpdate = true;
+    Lk.ghostLine.computeLineDistances();
     Lk.line.material.color.copy(c); Lk.line.material.opacity = 0.55 + 0.4 * k;
+    Lk.ghostMat.color.copy(c); Lk.ghostMat.size = size * 0.8; Lk.ghostLine.material.color.copy(c);
+    Lk.ghostLine.material.dashSize = size * 0.5; Lk.ghostLine.material.gapSize = size * 0.45;
     Lk.dev.material.emissive.copy(c);
     // waves off: hide the beams; replay: faint beams, so the figures stay easy to follow
-    Lk.line.visible = waves !== "off";
-    if (Lk.pts) Lk.pts.visible = waves === "on";
-    if (waves === "dim") Lk.line.material.opacity = 0.18;
+    Lk.line.visible = Lk.ghostLine.visible = waves !== "off";
+    Lk.pts.visible = Lk.ghostPts.visible = waves === "on";
+    if (waves === "dim") { Lk.line.material.opacity = 0.18; Lk.ghostLine.material.opacity = 0.1; } else Lk.ghostLine.material.opacity = 0.3;
+    // where it goes through a wall or a piece of furniture: a ring on the surface that flashes
+    // as each packet passes
+    for (const X of Lk.cross || []) {
+      let near = 1; for (let i = 0; i < n; i++) { const t = ((i / n) + time / (3200 - 1400 * k)) % 1; near = Math.min(near, Math.abs(t - X.t)); }
+      const flash = Math.max(0, 1 - near * n * 1.2), on = waves === "on";
+      X.ring.visible = X.glow.visible = waves !== "off";
+      X.ring.material.color.copy(c); X.glow.material.color.copy(c);
+      X.ring.material.opacity = (on ? 0.45 + 0.5 * flash : 0.2);
+      X.ring.scale.setScalar(X.r * (1 + 0.35 * flash));
+      X.glow.material.opacity = on ? 0.25 + 0.6 * flash : 0.1;
+    }
   }
 
   // CSI nodes
@@ -482,6 +540,7 @@ function frame(now) {
   renderer.render(scene, camera);
   labels.render(scene, camera);
   if (time - (world.declutterAt || 0) > 150) { world.declutterAt = time; declutter(); }
+  if (model.root && world.crossRoot !== model.root || (world.crossTodo && world.crossTodo.length)) findCrossings();
 }
 
 /* Room names never sit on top of each other: the room open in the side panel first, then the

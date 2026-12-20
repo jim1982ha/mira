@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.41
+
+- 3D view with a 3D model: a Wi-Fi path that goes through a wall or a piece
+  of furniture shows it. The part in plain view is bright and solid; the part
+  behind is a faint dashed "x-ray"; and where it passes through, a ring on
+  the surface flashes as each data dot goes by.
+
 ## 0.1.40
 
 - 3D view, Wi-Fi paths:

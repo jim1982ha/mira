@@ -6,7 +6,12 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 echo "· JavaScript syntax"
-for f in mira/static/*.js tools/smoke/*.mjs; do node --check "$f"; done
+# files with import/export are ES modules: checked as such (plain --check reads a .js as a
+# script and let a module's duplicate declaration through)
+for f in mira/static/*.js tools/smoke/*.mjs; do
+  if grep -qE '^(import|export) ' "$f"; then node --input-type=module --check < "$f" || { echo "  in $f"; exit 1; }
+  else node --check "$f"; fi
+done
 
 echo "· Python style and tests"
 docker image inspect mira:latest >/dev/null 2>&1 || docker build -q -t mira:latest . >/dev/null
