@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.39
+
+- 3D view: room names never cover each other. When two would overlap, the
+  room open in the side panel wins, then rooms with someone in them, then
+  the nearest; the other shows again once there is space.
+- The room open in the side panel has a plain accent frame (it was a dashed
+  outline).
+- Settings → Devices: every sensor's settings are always shown, without
+  Edit / Hide; the line above them follows what you type.
+
 ## 0.1.38
 
 - Main page:

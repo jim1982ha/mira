@@ -26,14 +26,12 @@
     return [t === "csi" ? "Wi-Fi sensing board" : "Presence sensor", sn.motion_entity || sn.motion_topic || (t === "csi" && sn.score_entity) || "no entity yet",
       t === "radar" && sn.moving_entity && "+ moving", sn.target_entities && "+ positions", t === "radar" && sn.wifi_motion_entity && "+ Wi-Fi sensing"].filter(Boolean).join(" · "); };
   /* Set up enough to fold away: its main entity is filled in. */
-  const senReady = (sn) => { sn = sn || {}; const t = uiType(sn);
-    return t === "motion" ? !!(sn.moving_entity || sn.motion_entity) : t === "csi" ? !!(sn.motion_entity || sn.motion_topic || sn.score_entity) : !!(sn.motion_entity || sn.motion_topic); };
   const entField = (k, label, v, ph, list = "stEntBin", wide = false, hint = "") =>
     `<label${wide ? ' class="st-wide"' : ""}>${label}<input data-k="${k}" value="${esc(v)}" placeholder="${ph}" pattern="${ENT}" spellcheck="false" list="${list}"><small class="ent-chk"></small>${hint ? `<small class="st-hint">${hint}</small>` : ""}</label>`;
   /* A sensor's settings: only the fields of its type, the rarely needed ones under "More". */
   function sensorBox(sn, standalone, open = null, type = null) {
     sn = sn || {};
-    if (open === null) open = !senReady(sn);
+    open = true;                                                    // always shown in full: no Edit / Hide
     const t = type || uiType(sn) || "motion";
     let main = "", more = "";
     if (t === "motion") {
@@ -56,7 +54,7 @@
         entField("wifi_rate_entity", "Reading rate entity", sn.wifi_rate_entity, "sensor.…_csi_rate", "stEntNum", false, "Ignored below 10 readings a second.") +
         entField("wifi_status_entity", "Status entity", sn.wifi_status_entity, "sensor.…_wifi_status", "stEntNum", false, "Ignored while calibrating, no signal or off.");
     }
-    return `<button type="button" class="st-sum" data-sum aria-expanded="${open}"><b>${esc(senSummary(sn))}</b><span>${open ? "Hide" : "Edit"}</span></button>
+    return `<div class="st-sum" data-sum><b>${esc(senSummary(sn))}</b></div>
     <div class="st-sensor" data-type="${t}"${open ? "" : " hidden"}>
       ${standalone ? `<label class="st-wide">Type<select data-t="type">${typeOptions(t, false)}</select></label>` : ""}
       ${main}
@@ -404,7 +402,9 @@
   dlg.querySelectorAll("[data-st]").forEach((b) => { b.onclick = () => show(b.dataset.st); });
 
   dlg.addEventListener("input", (e) => { if (e.target.closest('[data-stp="backup"], [data-stp="plan"]')) return;   // not a setting (the plan tracks its own)
-    dirty = true; if (e.target.dataset.f === "zone") zonesList(); if (disc && (e.target.dataset.f === "zone" || e.target.id === "stOpt-rooms_from_ha")) renderSync(); });
+    dirty = true; if (e.target.dataset.f === "zone") zonesList();
+    const sb = e.target.closest(".st-sensor"), sm = sb && sb.previousElementSibling;   // the card's heading says what it now reads
+    if (sm && sm.matches("[data-sum]")) sm.querySelector("b").textContent = senSummary(readSensor(sb)); if (disc && (e.target.dataset.f === "zone" || e.target.id === "stOpt-rooms_from_ha")) renderSync(); });
   dlg.addEventListener("change", (e) => {
     if (e.target.closest('[data-stp="backup"], [data-stp="plan"]')) return;
     const t = e.target;
@@ -420,13 +420,6 @@
     }
   });
   dlg.addEventListener("click", (e) => {
-    const sum = e.target.closest("[data-sum]");
-    if (sum) {
-      const box = sum.nextElementSibling, open = box.hidden;
-      box.hidden = !open; sum.setAttribute("aria-expanded", String(open)); sum.querySelector("span").textContent = open ? "Hide" : "Edit";
-      if (!open) sum.querySelector("b").textContent = senSummary(readSensor(box));   // folded: say what it now reads
-      return;
-    }
     const x = e.target.closest(".st-x"); if (!x) return;
     (x.closest(".st-dev") || x.closest(".st-row")).remove(); dirty = true;
 

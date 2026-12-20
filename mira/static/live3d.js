@@ -475,6 +475,26 @@ function frame(now) {
 
   renderer.render(scene, camera);
   labels.render(scene, camera);
+  if (time - (world.declutterAt || 0) > 150) { world.declutterAt = time; declutter(); }
+}
+
+/* Room names never sit on top of each other: the room open in the side panel first, then the
+ * rooms with someone in them, then the nearest; a name that would cover one already shown
+ * waits (hidden) until the view leaves it room. */
+function declutter() {
+  const near = (R) => camera.position.distanceToSquared(R.lab.position);
+  const items = Object.entries(world.rooms).map(([z, R]) => {
+    const el = R.lab.element, small = el.lastChild;
+    const busy = small && (small.classList.contains("hot") || small.classList.contains("ok"));
+    return { el, rank: (z === selected ? 0 : busy ? 1 : 2), d: near(R) };
+  }).filter((x) => x.el.style.display !== "none").sort((a, b) => a.rank - b.rank || a.d - b.d);
+  const taken = [];
+  for (const it of items) {
+    const r = it.el.getBoundingClientRect();
+    const clash = r.width && taken.some((t) => r.left < t.right + 4 && r.right > t.left - 4 && r.top < t.bottom + 2 && r.bottom > t.top - 2);
+    it.el.classList.toggle("l3-hide", !!clash);
+    if (!clash && r.width) taken.push(r);
+  }
 }
 
 function resize() {

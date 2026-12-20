@@ -131,7 +131,8 @@ body {
 /* 3D labels */
 .labels3d { position: absolute; inset: 0; pointer-events: none; }
 .l3-room { color: var(--fg); font: 600 13px system-ui, sans-serif; white-space: nowrap; background: color-mix(in srgb, var(--bg) 82%, transparent); padding: 4px 8px; border-radius: 8px; }
-.l3-room.sel { outline: 2px dashed var(--accent); }
+.l3-room.sel { box-shadow: 0 0 0 2px var(--accent); }
+.l3-room.l3-hide { visibility: hidden; }
 .l3-room small { display: block; font-weight: 500; font-size: 11.5px; color: var(--mut); }
 .l3-room small.hot { color: var(--score); } .l3-room small.ok { color: var(--ok); }
 .l3-udr { color: var(--fg); font: 700 12.5px system-ui, sans-serif; background: color-mix(in srgb, var(--bg) 82%, transparent); padding: 2px 7px; border-radius: 6px; white-space: nowrap; }
@@ -315,7 +316,7 @@ dialog.setdlg { width: min(1240px, 96vw); height: min(860px, 94vh); }   /* one s
 .st-zone { font-weight: 500; }
 .st-mac { color: var(--mut); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
 .st-ha { display: inline-block; font-size: 10.5px; font-weight: 700; letter-spacing: .04em; padding: 1px 5px; border-radius: 5px; background: var(--chip); color: var(--mut); vertical-align: 1px; }
-.st-sum { display: flex; justify-content: space-between; gap: 10px; width: calc(100% - 18px); margin: 6px 0 0 18px; padding: 6px 10px; border: 0; border-left: 3px solid var(--accent); border-radius: 0 8px 8px 0; background: var(--chip); color: var(--fg); font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+.st-sum { display: flex; justify-content: space-between; gap: 10px; width: calc(100% - 18px); box-sizing: border-box; margin: 6px 0 0 18px; padding: 6px 10px; border: 0; border-left: 3px solid var(--accent); border-radius: 0 8px 8px 0; background: var(--chip); color: var(--fg); font: inherit; font-size: 13px; text-align: left; }
 .st-sum span { color: var(--accent); font-weight: 600; }
 .st-sensor { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 12px; margin: 0 0 4px 18px; padding: 10px; border-left: 3px solid var(--accent); background: var(--chip, rgba(127,127,127,.08)); border-radius: 0 0 8px 0; }
 .st-sensor[hidden] { display: none; }
