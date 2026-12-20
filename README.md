@@ -248,9 +248,16 @@ can be up to 80 MB.
 
 ### 3D view, replay, history and events
 
-* **2D / 3D:** the switch in the Live view's corner. The 3D view is a
-  rotatable model: drag to orbit, pinch or scroll to zoom. It turns slowly on
-  its own when you leave it.
+* **2D / 3D:** the switch in the Live view's corner. The 3D view moves like a
+  map:
+  * drag to pan, Shift + drag to rotate and tilt, Ctrl/⌘ + drag or the wheel to
+    zoom, double-click to zoom in on a spot;
+  * on a touch screen: one finger pans; two fingers pinch to zoom, twist to
+    rotate, slide up or down together to tilt;
+  * keys: arrows or W A S D pan, Shift + arrows or Q / E rotate and tilt,
+    + / − zoom.
+
+  It turns slowly on its own when left alone for 15 s.
 * **Timeline and replay:** under the plan, one lane per room for the last 6 or
   24 hours: movement in orange, occupied in green, events as pins. Tap or drag
   to replay a minute (the plan, rooms and their explanations show what was

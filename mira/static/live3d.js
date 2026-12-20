@@ -6,7 +6,7 @@
  * where a positioning radar sees people: they stand or walk where it sees them.
  */
 import * as THREE from "./vendor/three.module.min.js";
-import { OrbitControls } from "./vendor/OrbitControls.js";
+import { createNav } from "./nav3d.js";
 import { CSS2DRenderer, CSS2DObject } from "./vendor/CSS2DRenderer.js";
 import { loadGLB } from "./glb.js";
 
@@ -28,13 +28,9 @@ host.appendChild(labels.domElement);
 
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 500);
-const controls = new OrbitControls(camera, renderer.domElement);
-controls.enableDamping = true; controls.dampingFactor = 0.08;
-controls.maxPolarAngle = Math.PI * 0.46; controls.minDistance = 6; controls.maxDistance = 60;
-controls.autoRotate = !reduce; controls.autoRotateSpeed = 0.35;
-let idleTimer = 0;
-controls.addEventListener("start", () => { controls.autoRotate = false; clearTimeout(idleTimer); });
-controls.addEventListener("end", () => { idleTimer = setTimeout(() => (controls.autoRotate = !reduce), 15000); });
+// navigation as on the VESTA map: drag pans, Shift + drag rotates and tilts, the wheel zooms (nav3d.js)
+const controls = createNav(camera, renderer.domElement, { minDist: 6, maxDist: 60, autoRotate: !reduce,
+  active: () => host.offsetParent !== null && !document.hidden });
 
 scene.add(new THREE.HemisphereLight(0xffffff, 0x223344, 1.1));
 const sun = new THREE.DirectionalLight(0xffffff, 1.4); sun.position.set(8, 18, 10); scene.add(sun);
@@ -249,11 +245,11 @@ function build() {
   // frame the camera on the plan
   const span = Math.max(L.pw, L.ph) * S;
   if (!framed) {
-    if (narrow) camera.position.set(0, span * 1.05, span * 0.62);   // steeper view for tall phone plans
-    else camera.position.set(span * 0.1, span * 0.95, span * 0.85);
-    controls.target.set(0, 0, 0);
+    controls.look(narrow ? new THREE.Vector3(0, span * 1.05, span * 0.62)   // steeper view for tall phone plans
+      : new THREE.Vector3(span * 0.1, span * 0.95, span * 0.85));
     framed = true;
   }
+  controls.setBounds(span * 0.75);
   world = { sz, group: g, rooms, links, csi, figures, rings, halos, theme, span, nR, people, radar, upm: L.upm, P,
     metre: M ? M.perMeter * M.k : 1 };                           // scene units per metre (1 without a 3D model)
 }
@@ -322,7 +318,7 @@ function frame(now) {
   const time = clock(now);                                      // stops while a replay is paused
   if (!world || !data || host.offsetParent === null || document.hidden) return;
   const s = data.state, thr = s.threshold || 3, T = world.theme;
-  controls.update();
+  controls.update(now);
 
   for (const [z, zs] of Object.entries(s.zones)) {
     const A = zoneAnim[z] || (zoneAnim[z] = { walk: 0, stand: 0, drift: Math.random() * 10 });
@@ -493,6 +489,7 @@ window.live3dRetheme = () => { if (data) build(); };
 /* Tap / click on a room's floor opens it; a drag (orbit) doesn't. */
 let selected = null, waves = "on";
 window.live3dSelect = (z) => { selected = z || null; };
+window.live3dCamera = () => ({ target: controls.target.toArray(), position: camera.position.toArray() });   // read-only: tests, support
 window.live3dWaves = (m) => { waves = m; };
 window.live3dNames = (on) => { labels.domElement.classList.toggle("no-names", !on); };
 window.live3dNames(!!window.MIRA_NAMES);

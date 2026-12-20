@@ -1,6 +1,6 @@
 Files in this folder come from other projects, unchanged except for import paths:
 
-- three.js r170 (three.module.min.js, GLTFLoader, DRACOLoader, KTX2Loader, OrbitControls,
+- three.js r170 (three.module.min.js, GLTFLoader, DRACOLoader, KTX2Loader,
   CSS2DRenderer, BufferGeometryUtils, WorkerPool, ColorSpaces): MIT, see three-LICENSE.txt
 - draco/ (Draco decoder, Google): Apache-2.0
 - basis/ (Basis Universal transcoder, Binomial LLC): Apache-2.0

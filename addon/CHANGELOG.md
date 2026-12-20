@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.1.35
+
+- 3D view: navigation works like the VESTA map.
+  - Mouse or trackpad: drag pans (the spot you grab stays under the pointer).
+    Shift + drag rotates (left/right) and tilts (up/down). Ctrl/⌘ + drag and
+    the wheel zoom; a trackpad pinch zooms too. Sideways scrolling pans, and a
+    double-click zooms in one step towards that spot.
+  - Touch screen: one finger pans; two fingers pinch to zoom, twist to rotate,
+    and slide up or down together to tilt.
+  - Keys, while the 3D view is shown: arrows or W A S D pan, Shift + arrows or
+    Q / E rotate and tilt, + / − or PgUp / PgDn zoom.
+  - Tapping a room still opens it; the view still turns slowly when left
+    alone for 15 s.
+
 ## 0.1.34
 
 - 3D view: the glow around the access points is no longer cut off in a

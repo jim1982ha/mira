@@ -1,6 +1,6 @@
 // Service worker: app shell offline, live data always from the network.
 const VERSION = "mira-__SHELL_HASH__";   // filled in by the server: a hash of the dashboard's files (mira/web.py)
-const SHELL = ["./", "index.html", "app.css", "common.js", "app.js", "live.js", "layout.js", "live3d.js", "planedit.js", "settings.js", "glb.js", "vendor/three.module.min.js", "vendor/OrbitControls.js", "vendor/CSS2DRenderer.js", "manifest.webmanifest", "favicon.svg",
+const SHELL = ["./", "index.html", "app.css", "common.js", "app.js", "live.js", "layout.js", "live3d.js", "planedit.js", "settings.js", "glb.js", "vendor/three.module.min.js", "nav3d.js", "vendor/CSS2DRenderer.js", "manifest.webmanifest", "favicon.svg",
   "favicon.ico", "icons/icon-192.png", "icons/icon-512.png", "icons/apple-touch-icon.png"];
 
 self.addEventListener("install", (e) => {
