@@ -218,9 +218,11 @@ add-on's Configuration tab.
 
 Settings → **Floor plan**:
 
-- **Import picture**: a PNG, JPEG or WebP of your floor plan (a screenshot from
+- **Import** takes either file below (its ▾ menu also has the sample plan and
+  removes the picture or the model):
+- **A picture**: a PNG, JPEG or WebP of your floor plan (a screenshot from
   Sweet Home 3D, a scan, a photo). It becomes the background of the 2D view.
-- **Import 3D model (.glb)**: a binary glTF of your home (Draco compression
+- **A 3D model (.glb)**: a binary glTF of your home (Draco compression
   is supported). The 3D view then shows your real model, and MIRA renders a
   top view of it for the 2D plan, so both line up. If the model carries room
   data (`vk_rooms_json`, written by some Home Assistant 3D exporters), the rooms
@@ -233,13 +235,20 @@ Settings → **Floor plan**:
 - **Several floors**: a 3D model with floors gets one tab per floor, each with
   its own top view and rooms (floors come from the model's `vk_level` tags or,
   for other models, from its large flat surfaces). With pictures, **Add floor**
-  adds a floor: import its picture and draw its rooms. Drag an access point on
-  a floor to put it there; double-click a floor's name to rename it. The live
+  adds a floor: import its picture and draw its rooms (its ▾ menu renames or
+  removes the floor shown). Drag an access point on a floor to put it there;
+  double-click a floor's name to rename it. The live
   view then has a floor picker next to 2D / 3D, and the 3D view cuts away
   everything above the floor shown.
 - **Place devices**: drag the router, access points and devices to where they
-  really are. Devices you don't move are placed automatically.
-  **Auto-place devices** unpins them all.
+  really are. Each device's icon in the side panel says where its position
+  comes from (placed by MIRA in its room, from the 3D model, or set by hand);
+  click it to choose another, or to type X, Y and Z (height, for the 3D view)
+  or click the plan. **Reset positions** puts every device back where the 3D
+  model or MIRA places it.
+- **Scale**: the ruler (bottom right of the plan) is a line 5 m long by the
+  scale MIRA has. Drag its ends onto something you know, click its length and
+  type the real one: radars then place people at the right distance.
 
 **Save** stores everything in `/data` (`layout.json`, `floorplan.*`,
 `model.glb`), so it survives container rebuilds. That layout overrides any

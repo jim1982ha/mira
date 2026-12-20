@@ -172,20 +172,25 @@ function build() {
   const wpm = M ? M.perMeter * M.k : 0;                        // world units per metre
   const sz = M ? Math.min(1, Math.max(0.15, (0.45 * wpm) / 0.84)) : 1;
   const ceil = M ? 2.5 * wpm : 1.2;
+  // heights set by hand in the editor (metres above the floor), when the plan has a scale
+  const HT = (data.layout || {}).heights || {}, wpmAny = wpm || (L.upm ? L.upm * S : 0);
+  const hAt = (id, def) => (HT[id] != null && wpmAny ? HT[id] * wpmAny : def);
   for (const [key, rd] of Object.entries(L.radios)) {
     const u = P(rd);
     if (rd.kind === "gateway") {                               // Dream Router: white rounded tower with a blue status ring
+      const gy = hAt("aps:" + key, 0);
       const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.32 * sz, 0.55 * sz, 8, 24), new THREE.MeshStandardMaterial({ color: 0xf2f4f7, roughness: 0.35, metalness: 0.05 }));
-      body.position.set(u.x, (0.1 + 0.32 + 0.275) * sz, u.z); g.add(body);
+      body.position.set(u.x, gy + (0.1 + 0.32 + 0.275) * sz, u.z); g.add(body);
       const led = new THREE.Mesh(new THREE.TorusGeometry(0.325 * sz, 0.025 * sz, 8, 40), new THREE.MeshStandardMaterial({ color: theme.accent, emissive: theme.accent, emissiveIntensity: 1.2 }));
-      led.rotation.x = Math.PI / 2; led.position.set(u.x, 0.45 * sz, u.z); g.add(led);
-      tops[key] = new THREE.Vector3(u.x, 0.9 * sz, u.z);
+      led.rotation.x = Math.PI / 2; led.position.set(u.x, gy + 0.45 * sz, u.z); g.add(led);
+      tops[key] = new THREE.Vector3(u.x, gy + 0.9 * sz, u.z);
     } else {                                                    // access point: white disc with a blue LED ring
+      const ay = hAt("aps:" + key, ceil);
       const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.42 * sz, 0.46 * sz, 0.12 * sz, 40), new THREE.MeshStandardMaterial({ color: 0xf2f4f7, roughness: 0.35 }));
-      disc.position.set(u.x, ceil, u.z); g.add(disc);
+      disc.position.set(u.x, ay, u.z); g.add(disc);
       const led = new THREE.Mesh(new THREE.TorusGeometry(0.22 * sz, 0.03 * sz, 8, 40), new THREE.MeshStandardMaterial({ color: theme.accent, emissive: theme.accent, emissiveIntensity: 1.4 }));
-      led.rotation.x = Math.PI / 2; led.position.set(u.x, ceil - 0.07 * sz, u.z); g.add(led);
-      tops[key] = new THREE.Vector3(u.x, ceil - 0.05 * sz, u.z);
+      led.rotation.x = Math.PI / 2; led.position.set(u.x, ay - 0.07 * sz, u.z); g.add(led);
+      tops[key] = new THREE.Vector3(u.x, ay - 0.05 * sz, u.z);
     }
     // the glow: drawn over the model (a camera-facing square half hidden by a floor or a wall
     // showed as a bright band with a straight edge), soft and small
@@ -204,10 +209,11 @@ function build() {
   for (const [mac, p] of Object.entries(L.anchors)) {
     const a = data.state.anchors[mac]; if (!a) continue;
     const start = tops[L.link[mac]] || firstTop;
-    const end = P(p, M ? 0.8 * wpm + 0.14 * sz : 0.35);       // the top of the device box
+    const dy = hAt("anchors:" + mac, M ? 0.8 * wpm : 0.22);     // a model: on furniture height
+    const end = P(p, dy + (M ? 0.14 * sz : 0.13));              // the top of the device box
     const dev = new THREE.Mesh(new THREE.BoxGeometry(0.42 * sz, 0.28 * sz, 0.42 * sz), new THREE.MeshStandardMaterial({ color: theme.card, emissive: theme.spark, emissiveIntensity: 0.8 }));
-    dev.position.set(end.x, M ? 0.8 * wpm : 0.22, end.z); g.add(dev);              // a model: on furniture height
-    const dl = label(a.name, "l3-dev"); dl.position.set(end.x, M ? 1.25 * wpm : 0.7, end.z); g.add(dl);
+    dev.position.set(end.x, dy, end.z); g.add(dev);
+    const dl = label(a.name, "l3-dev"); dl.position.set(end.x, dy + (M ? 0.45 * wpm : 0.48), end.z); g.add(dl);
     const geo = new THREE.BufferGeometry();
     geo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(N * 3), 3));
     const mat = new THREE.PointsMaterial({ map: DOT, size: 0.32, color: theme.spark, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
@@ -223,11 +229,11 @@ function build() {
   // CSI nodes
   const csi = {};
   for (const [name, p] of Object.entries(L.csi || {})) {
-    const c = P(p, 0);
-    devAt["csi:" + name] = c.clone();
+    const c = P(p, 0), py = hAt("csi:" + name, 0.2);
+    devAt["csi:" + name] = P(p, py);
     const puck = new THREE.Mesh(new THREE.CylinderGeometry(0.32 * sz, 0.32 * sz, 0.22 * sz, 6), new THREE.MeshStandardMaterial({ color: theme.card, emissive: theme.spark, emissiveIntensity: 0.9 }));
-    puck.position.set(c.x, 0.2, c.z); g.add(puck);
-    if (!p.onDevice) { const lab = label(name + (data.state.csi[name].kind === "radar" ? " · radar" : " · CSI"), "l3-dev l3-sen"); lab.position.set(c.x, 0.7, c.z); g.add(lab); }
+    puck.position.set(c.x, py, c.z); g.add(puck);
+    if (!p.onDevice) { const lab = label(name + ({ motion: " · motion", presence: " · presence", wifi: " · Wi-Fi" }[data.state.csi[name].type] || ""), "l3-dev l3-sen"); lab.position.set(c.x, py + 0.5, c.z); g.add(lab); }
     const waves = [];
     for (let i = 0; i < 3; i++) {
       const m = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 16, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshBasicMaterial({ color: theme.spark, transparent: true, opacity: 0.2, depthWrite: false, wireframe: true }));
@@ -238,7 +244,7 @@ function build() {
 
   // figures (one per room, shown when needed), and a few for people placed by a radar
   const figures = {}, people = [];
-  const life = (F) => { if (M) F.root.scale.setScalar(Math.min(3, Math.max(0.6, (1.7 * M.perMeter * M.k) / 1.6))); return F; };  // life-size in the model
+  const life = (F) => { if (M) F.root.scale.setScalar((1.8 * M.perMeter * M.k) / 1.67); return F; };  // 1.80 m tall in the model (its head tops at 1.67)
   for (const z of Object.keys(rooms)) figures[z] = life(makeFigure(g, theme));
   const radar = {};
   for (const name of Object.keys(L.fans || {})) radar[name] = { at: L.csi[name], r: window.RadarFacing(data.layout || {}, name, data.state.csi[name]) };

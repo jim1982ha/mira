@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.1.38
+
+- Main page:
+  - Events: the room filters stay on one line; swipe or drag them sideways,
+    or use the arrows at the ends.
+  - Devices: grouped by room, with a search box (name, room or MAC).
+  - Sensors are named by type (motion, presence, Wi-Fi sensing), not "radar".
+  - 3D view with a 3D model: the figure is 1.80 m tall.
+  - Wall view: its button sits at the right, after ⓘ, with a full-screen
+    icon. The plan fills the window under the header, without a frame. Esc
+    (or the button) leaves the wall view, not only full screen.
+  - Display → "Rooms and access points" also hides the access points' names.
+- Floor plan editor:
+  - Each device's position icon opens a menu: placed by MIRA, from the 3D
+    model, or set by hand, with X, Y and Z (height, used by the 3D view)
+    to type, or a click on the plan.
+  - A ruler (bottom right) sets the plan's scale: a 5 m line by the scale
+    MIRA has; drag its ends and click its length to type the real one. It
+    replaces the "Real width" field.
+  - Import is one button (a picture or a .glb); its menu has the sample
+    plan and removes the picture or the model. Add floor's menu renames or
+    removes the floor shown. "Place devices from 3D model" is gone (Reset
+    positions and each device's menu do it), so the side panel has no
+    buttons left at the bottom.
+
 ## 0.1.37
 
 - A room's detail during a replay no longer jumps:

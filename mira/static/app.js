@@ -167,7 +167,7 @@ const spanLabel = (pts) => (pts.length > 1 ? "last " + Math.max(1, Math.round((p
 const roomState = (zs) => ROOM_STATE[zs.state] || ROOM_STATE.learning;   // the server decides zs.state
 const sensorsIn = (s, z) => Object.entries(s.csi || {}).filter(([, n]) => n.zone === z);
 const devicesIn = (s, z) => Object.entries(s.anchors || {}).filter(([, a]) => a.zone === z);
-const kindName = (n) => (n.kind === "radar" ? "radar" : "CSI sensor");
+const kindName = (n) => ({ motion: "motion sensor", presence: "presence sensor", wifi: "Wi-Fi sensing" }[n.type] || (n.kind === "radar" ? "presence sensor" : "Wi-Fi sensing"));
 
 const sensorText = (n) => n.now || "";   // the server phrases it (mira/devicestate.py); replay sets its own
 
@@ -386,9 +386,9 @@ function renderDevices(d) {
   $("devSummary").textContent = attention ? `${attention} of ${items.length + sens.length} need attention.` : `All ${items.length + sens.length} devices and sensors are working.`;
   if (ptab !== "devices") return;
   const open = new Set([...$("devList").querySelectorAll("details[open]")].map((e) => e.dataset.k));
-  $("devList").innerHTML = items.map(({ mac, a, v }) => `
+  const devRow = ({ mac, a, v }) => `
     <details class="dev ${v.level}" data-k="${esc(mac)}" ${open.has(mac) ? 'open data-was="1"' : ""}>
-      <summary><span class="dname">${esc(a.name)}<small>${esc(a.zone)}</small></span><span class="tag ${v.level}">${esc(v.label)}</span></summary>
+      <summary><span class="dname">${esc(a.name)}<small>Wi-Fi device</small></span><span class="tag ${v.level}">${esc(v.label)}</span></summary>
       <p class="small">${esc(v.text)}</p>
       <dl class="nums">
         <dt>Signal</dt><dd>${a.rssi == null ? "–" : a.rssi + " dBm"}</dd>
@@ -403,13 +403,26 @@ function renderDevices(d) {
       </dl>
       <h5>Signal <span class="mut">· ${spanLabel(d.series[mac] || [])}</span></h5>
       <canvas class="chart sm" data-mac="${esc(mac)}"></canvas>
-    </details>`).join("")
-    + (sens.length ? `<h4>Presence sensors <span class="mut">· from Home Assistant</span></h4>` + sens.map(({ name, n, v }) => `
+    </details>`;
+  const senRow = ({ name, n, v }) => `
     <details class="dev ${v.level}" data-k="s:${esc(name)}" ${open.has("s:" + name) ? 'open data-was="1"' : ""}>
-      <summary><span class="dname">${esc(name)}<small>${esc(n.zone)} · ${kindName(n)}</small></span><span class="tag ${v.level}">${esc(v.label)}</span></summary>
+      <summary><span class="dname">${esc(name)}<small>${kindName(n)}</small></span><span class="tag ${v.level}">${esc(v.label)}</span></summary>
       <p class="small">${esc(v.text)}</p>
       ${n.score != null ? `<dl class="nums"><dt>Score</dt><dd>${esc(n.score)}</dd></dl>` : ""}
-    </details>`).join("") : "");
+    </details>`;
+  // one group per room (A to Z); in each, what needs attention first, then by name
+  const find = ($("devFind").value || "").trim().toLowerCase();
+  const match = (...t) => !find || t.join(" ").toLowerCase().includes(find);
+  const groups = new Map();
+  const add = (zone, row, level, name) => { if (!groups.has(zone)) groups.set(zone, []); groups.get(zone).push({ row, level, name }); };
+  for (const it of items) if (match(it.a.name, it.a.zone, it.mac, "wi-fi")) add(it.a.zone || "No room", devRow(it), it.v.level, it.a.name || it.mac);
+  for (const it of sens) if (match(it.name, it.n.zone, kindName(it.n), "sensor")) add(it.n.zone || "No room", senRow(it), it.v.level, it.name);
+  const zones = [...groups.keys()].sort((x, y) => x.localeCompare(y, undefined, { sensitivity: "base", numeric: true }));
+  $("devList").innerHTML = zones.map((z) => {
+    const list = groups.get(z).sort((x, y) => ORDER[x.level] - ORDER[y.level] || x.name.localeCompare(y.name, undefined, { sensitivity: "base", numeric: true }));
+    const warn = list.filter((x) => x.level === "bad" || x.level === "warn").length;
+    return `<section class="devgroup"><h4 class="devroom">${esc(z)} <span class="mut">· ${list.length}${warn ? ` · <span class="hotc">${warn} need${warn === 1 ? "s" : ""} attention</span>` : ""}</span></h4>${list.map((x) => x.row).join("")}</section>`;
+  }).join("") || `<p class="mut pad">${find ? "No device matches." : "No devices yet."}</p>`;
   $("devList").querySelectorAll("details").forEach((el) => el.addEventListener("toggle", () => {
     if (!el.open) return;
     drawDevCharts();
@@ -437,6 +450,38 @@ function drawDevCharts() {
   $("devList").querySelectorAll("details[open] canvas[data-mac]").forEach((cv) => spark(cv, last.series[cv.dataset.mac] || [], css("--spark")));
 }
 
+$("devFind").addEventListener("input", () => { if (last) renderDevices(last); });
+
+/* A row of chips on one line: arrows at the ends while there is more that way, swipe or
+ * drag sideways, and a mouse wheel scrolls it sideways. */
+function hscrollUpdate(row) {
+  const box = row.parentElement, max = row.scrollWidth - row.clientWidth;
+  box.querySelector('[data-d="-1"]').hidden = row.scrollLeft <= 2;
+  box.querySelector('[data-d="1"]').hidden = row.scrollLeft >= max - 2;
+}
+function hscroll(row) {
+  const box = row.parentElement;
+  box.querySelectorAll(".hs-btn").forEach((b) => (b.onclick = () => row.scrollBy({ left: +b.dataset.d * row.clientWidth * 0.7, behavior: "smooth" })));
+  row.addEventListener("scroll", () => hscrollUpdate(row), { passive: true });
+  new ResizeObserver(() => hscrollUpdate(row)).observe(row);
+  row.addEventListener("wheel", (e) => {
+    if (Math.abs(e.deltaY) <= Math.abs(e.deltaX) || row.scrollWidth <= row.clientWidth) return;
+    e.preventDefault(); row.scrollLeft += e.deltaY;
+  }, { passive: false });
+  row.addEventListener("pointerdown", (e) => {                   // a mouse drags it like a finger
+    if (e.pointerType !== "mouse" || e.button) return;
+    const x0 = e.clientX, s0 = row.scrollLeft; let moved = false;
+    const move = (ev) => { if (Math.abs(ev.clientX - x0) > 4) moved = true; if (moved) { row.scrollLeft = s0 - (ev.clientX - x0); row.classList.add("dragging"); } };
+    const up = () => {
+      removeEventListener("pointermove", move); removeEventListener("pointerup", up);
+      row.classList.remove("dragging");
+      if (moved) { row.dataset.dragged = "1"; setTimeout(() => delete row.dataset.dragged, 0); }   // the click that ends a drag picks nothing
+    };
+    addEventListener("pointermove", move); addEventListener("pointerup", up);
+  });
+}
+hscroll($("evFilter"));
+
 /* ---------------- events panel ---------------- */
 const HOME_LANE = "Someone home";   // timeline row: a phone on the Wi-Fi or any room occupied (the header's "Someone home")
 const EV_ICON = { enter: ["●", "hot"], motion: ["↯", "hot"], empty: ["○", ""], arrive: ["⌂", "ok"], leave: ["→", ""], calibration: ["◎", ""] };
@@ -450,10 +495,20 @@ async function loadEvents(seen) {
   } catch (e) { /* offline */ }
 }
 function renderEvents() {
-  const zones = last ? Object.keys(last.state.zones) : [];
-  $("evFilter").innerHTML = [`<button class="chip btnchip ${evFilter ? "" : "on"}" data-z="">All</button>`]
-    .concat(zones.map((z) => `<button class="chip btnchip ${evFilter === z ? "on" : ""}" data-z="${esc(z)}">${esc(z)}</button>`)).join("");
-  $("evFilter").querySelectorAll("button").forEach((b) => (b.onclick = () => { evFilter = b.dataset.z; loadEvents(true); }));
+  const zones = last ? Object.keys(last.state.zones) : [], ef = $("evFilter"), key = zones.join("|");
+  if (ef.dataset.key !== key) {                                // built when the rooms change: the row keeps its scroll
+    ef.dataset.key = key;
+    ef.innerHTML = [`<button class="chip btnchip" data-z="">All</button>`].concat(zones.map((z) => `<button class="chip btnchip" data-z="${esc(z)}">${esc(z)}</button>`)).join("");
+    ef.querySelectorAll("button").forEach((b) => (b.onclick = () => { if (ef.dataset.dragged) return; evFilter = b.dataset.z; loadEvents(true); }));
+  }
+  ef.querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.dataset.z === evFilter));
+  const cur = ef.querySelector(".on");
+  if (cur && ef.dataset.sel !== evFilter) {                     // a new pick: in view, clear of the arrows
+    ef.dataset.sel = evFilter;
+    if (cur.offsetLeft < ef.scrollLeft + 30) ef.scrollLeft = cur.offsetLeft - 34;
+    else if (cur.offsetLeft + cur.offsetWidth > ef.scrollLeft + ef.clientWidth - 30) ef.scrollLeft = cur.offsetLeft + cur.offsetWidth - ef.clientWidth + 34;
+  }
+  hscrollUpdate(ef);
   if (!events.length) { $("events").innerHTML = `<p class="mut pad">No events yet.</p>`; return; }
   let html = "", day = "";
   for (const e of events) {
@@ -651,6 +706,8 @@ function applyWall() {
   const on = location.hash === "#wall";
   document.body.classList.toggle("wall", on);
   $("wallExit").hidden = !on;
+  $("wallBtn").innerHTML = SVG(on ? WALL_OUT : WALL_IN);
+  $("wallBtn").title = on ? "Leave the wall view (Esc)" : "Wall view: the plan alone, full screen (for a wall tablet). Esc to leave.";
   setTimeout(() => { drawLanes(); if (last) emit(shown()); }, 50);
 }
 /* Resize the side panel and the timeline by dragging the bars between them and the plan.
@@ -729,8 +786,16 @@ function applyWall() {
     });
   }
 })();
-$("wallBtn").onclick = () => { location.hash = "wall"; document.documentElement.requestFullscreen?.().catch(() => {}); };
-$("wallExit").onclick = () => { history.replaceState(null, "", location.pathname + location.search); applyWall(); if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); };
+const WALL_IN = '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>', WALL_OUT = '<path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/>';
+function leaveWall() { history.replaceState(null, "", location.pathname + location.search); applyWall(); if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); }
+$("wallBtn").onclick = () => {
+  if (document.body.classList.contains("wall")) { leaveWall(); return; }
+  location.hash = "wall"; document.documentElement.requestFullscreen?.().catch(() => {});
+};
+$("wallExit").onclick = leaveWall;
+// Esc leaves full screen (the browser does that): the wall view goes with it
+document.addEventListener("fullscreenchange", () => { if (!document.fullscreenElement && document.body.classList.contains("wall")) leaveWall(); });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && document.body.classList.contains("wall") && !document.querySelector("dialog[open]")) leaveWall(); });
 addEventListener("hashchange", applyWall);
 
 /* ---------------- timeline + replay ---------------- */

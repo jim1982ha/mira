@@ -42,6 +42,7 @@
       udr: lay.udr ? [...lay.udr] : null, anchors: clone(lay.anchors || {}), csi: clone(lay.csi || {}), aps: clone(lay.aps || {}),
       model: lay.model || null, modelUrl: lay.model_url || null, frame: lay.model_frame ? [...lay.model_frame] : null, modelFile: null,
       radars: clone(lay.radars || {}), metersWide: lay.meters_wide || null,
+      autoIds: new Set(lay.auto_ids || []), heights: clone(lay.heights || {}), ruler: null,
     };
     e.pics.forEach((p) => { if (p.url) loadImg(e, p); });
     return e;
@@ -78,7 +79,7 @@
       if (!on()) return;
       try { const d2 = await (await fetch("api/state", { cache: "no-store" })).json(); if (d2 && d2.state) { st = d2.state; draw(); } } catch (err) { /* offline */ }
     }, 2000);
-    requestAnimationFrame(() => { resize(); updatePanel(); });
+    requestAnimationFrame(() => { resize(); updatePanel(); setRuler(show.ruler); });
     if (ed.model && ed.frame) syncFromModel(ed);
   }
   /* Opening the editor with a model: devices it places go where it puts them (the reference),
@@ -219,6 +220,13 @@
       drag = { type: "pan", x0: m.x, y0: m.y, zx: zoom.x, zy: zoom.y }; cv.setPointerCapture(e.pointerId); cv.style.cursor = "grabbing"; return;
     }
     const h = hit(m.x, m.y, e.shiftKey), pt = inv(m.x, m.y);
+    if (placing) { placeAt(pt); return; }                         // "click on the plan to place it"
+    if (!q("peRulerBox").hidden) rulerBox(false);
+    if (show.ruler && ed.ruler && !e.shiftKey) {                  // the ruler: its ends, its line, its length
+      const rh = rulerHit(m);
+      if (rh === "label") { rulerBox(true); return; }
+      if (rh) { cv.setPointerCapture(e.pointerId); drag = { type: "ruler", part: rh, start: pt, a0: { ...ed.ruler.a }, b0: { ...ed.ruler.b } }; return; }
+    }
     cv.setPointerCapture(e.pointerId);
     if (!e.shiftKey && !(h && h.type === "point")) {                // plain drag moves the view; a plain click selects a room
       drag = { type: "pan", x0: m.x, y0: m.y, zx: zoom.x, zy: zoom.y, click: h && h.type === "room" ? h.i : -1 };
@@ -254,7 +262,17 @@
       const z = Math.min(8, Math.max(1, drag.z * d / (drag.d || 1))), k = z / drag.z;
       setZoom(z, c.x - (drag.c.x - drag.zx) * k, c.y - (drag.c.y - drag.zy) * k); draw(); return;
     }
+    if (drag && drag.type === "ruler") {
+      const R = ed.ruler, dx = pt.x - drag.start.x, dy = pt.y - drag.start.y;
+      if (drag.part === "a") R.a = { x: pt.x, y: pt.y };
+      else if (drag.part === "b") R.b = { x: pt.x, y: pt.y };
+      else { R.a = { x: drag.a0.x + dx, y: drag.a0.y + dy }; R.b = { x: drag.b0.x + dx, y: drag.b0.y + dy }; }
+      rulerBox(false); draw(); return;
+    }
     if (!drag) {
+      if (placing) { cv.style.cursor = "crosshair"; return; }
+      const rh = show.ruler && ed.ruler && !e.shiftKey ? rulerHit(m) : null;
+      if (rh) { cv.style.cursor = rh === "label" ? "pointer" : rh === "line" ? "move" : "grab"; return; }
       const h = hit(m.x, m.y, e.shiftKey);
       cv.style.cursor = h && h.type === "point" ? "grab" : !e.shiftKey ? (zoom.z > 1 ? "grab" : "default")
         : !h ? "crosshair" : h.type === "resize" ? (h.corner === "nw" || h.corner === "se" ? "nwse-resize" : "nesw-resize") : "move";
@@ -265,7 +283,8 @@
     const [pw, ph] = ed.size;
     if (drag.type === "point") {
       const c = clampPt(pt), p = drag.p;
-      ed[p.kind][p.key] = [c.x, c.y]; ed.byHand.add(p.kind + ":" + p.key);
+      ed[p.kind][p.key] = [c.x, c.y]; ed.byHand.add(p.kind + ":" + p.key); ed.autoIds.delete(p.kind + ":" + p.key);
+      if (srcFor === p.kind + ":" + p.key) fillHand(srcFor);
       if (p.kind === "aps" && ed.floors.length) { if (ed.floor) ed.apFloors[p.key] = ed.floor; else delete ed.apFloors[p.key]; p.away = false; }
       if (p.kind !== "aps" && ed.floors.length) { ed.devFloors[p.key] = ed.floor; p.away = false; }
       if (p.kind === "aps") recalcAuto();          // other radios may follow (e.g. the gateway's own Wi-Fi)
@@ -297,6 +316,7 @@
       const a = drag.start, b = drag.cur, w = Math.abs(b.x - a.x), h = Math.abs(b.y - a.y);
       if (w > 2 && h > 2) addRoom({ x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), w, h });
     }
+    if (drag && drag.type === "ruler") { drag = null; draw(); return; }
     const wasPoint = drag && drag.type === "point";
     drag = null; draw();
     if (wasPoint) renderDevs();                                     // its row now shows the "moved by hand" mark
@@ -328,7 +348,7 @@
     q("peFacing").value = v ? v[0] : 0; q("peMirror").checked = !!(v && v[1]);
     q("peFacingVal").textContent = v ? `${Math.round(v[0])}°` : "not set";
     q("peRadarOff").hidden = !v;
-    q("peRadarScale").textContent = planUpm() ? "" : "Enter the plan width in metres (under Files) so MIRA can turn the radar's distances into places on the plan.";
+    q("peRadarScale").textContent = planUpm() ? "" : "Set the plan's scale with the ruler (bottom right of the plan) so MIRA can turn the radar's distances into places on the plan.";
   }
   function setFacing(deg, mirror) {
     if (!selRadar) return;
@@ -339,7 +359,6 @@
   q("peFacing").addEventListener("input", (e) => setFacing(+e.target.value));
   q("peMirror").addEventListener("change", (e) => setFacing(+q("peFacing").value, e.target.checked));
   q("peRadarOff").onclick = () => { if (selRadar) { delete ed.radars[selRadar.key]; updateRadar(); draw(); } };
-  q("peMeters").addEventListener("input", (e) => { const v = parseFloat(e.target.value); ed.metersWide = v >= 1 && v <= 1000 ? v : null; updateRadar(); draw(); });
 
   function nextName() {
     const used = new Set(ed.rooms.map((r) => r.name));
@@ -361,12 +380,6 @@
     q("peRoomBox").hidden = !r;
     q("peHint").hidden = !!r || !!selRadar;
     updateRadar();
-    const m = q("peMeters"), auto = window.PlanUnitsPerMeter({ size: ed.size, model: ed.model, model_frame: ed.frame });
-    if (document.activeElement !== m) m.value = ed.metersWide || "";
-    m.placeholder = auto ? (ed.size[0] / auto).toFixed(1) : "e.g. 12";
-    q("peMetersNote").textContent = auto
-      ? `How wide the plan is in real life, to place people seen by a radar. Your 3D model gives ${(ed.size[0] / auto).toFixed(1)} m: type a value only if that's wrong.`
-      : "How wide the plan is in real life. Only needed for radars that show where people are.";
     if (r) nameIn.value = r.name;
     const placed = new Set(ed.rooms.map((x) => x.name));
     q("peZones").innerHTML = Object.keys(st.zones).length ? "" : '<li class="todo"><span>○</span>No devices yet<small>add them in Settings → Devices</small></li>';
@@ -377,10 +390,6 @@
     const unknown = ed.rooms.filter((x) => !st.zones[x.name]).map((x) => x.name);
     q("peLabels").textContent = unknown.length ? `A room shows presence when it has devices. ${unknown.length} other room${unknown.length === 1 ? " is a label" : "s are labels"}.` : "";
     q("peLabels").title = unknown.join(", ");
-    const hasPic = !!(pic().url || pic().file);
-    q("peNoModel").hidden = !ed.model; q("pePlaceModel").hidden = !ed.model; q("peNoImg").hidden = !hasPic;
-    q("peAssets").textContent = [(hasPic ? "Picture ✓" : "No picture") + (ed.floors.length ? ` (${floorName(ed.floor)})` : ""), ed.model ? "3D model ✓" : "no 3D model"].join(" · ");
-    q("peDelFloor").hidden = !ed.floors.length;
     renderDevs();
     draw();
   }
@@ -404,10 +413,8 @@
       const name = p.label.split(" · ")[0];
       const fl = many ? `<select class="pe-fl" data-fl="${esc(id)}" title="Floor this device is on" aria-label="Floor of ${esc(name)}">${ed.floors.map((_, i) => `<option value="${i}"${i === ptFloor(p) ? " selected" : ""}>${esc(floorName(i))}</option>`).join("")}</select>` : "";
       const src = posSource(p.kind, p.key);
-      const mark = src === "hand"
-        ? `<button class="pe-src hand" data-unhand="${esc(id)}" title="Moved by hand. Click to put it back ${ed.model ? "where the 3D model or MIRA places it" : "where MIRA places it"}" aria-label="Moved by hand: put ${esc(name)} back">${HAND}</button>`
-        : src === "model" ? `<span class="pe-src model" title="Placed where the 3D model puts it" role="img" aria-label="Placed from the 3D model">${CUBE}</span>`
-          : `<span class="pe-src auto" title="Placed by MIRA (in its room)" role="img" aria-label="Placed by MIRA">${AUTO}</span>`;
+      const what = { hand: "Set by hand", model: "From the 3D model", auto: "Placed by MIRA" }[src];
+      const mark = `<button class="pe-src ${src}" data-src="${esc(id)}" title="${what}. Click to change" aria-label="${what}: change where ${esc(name)}'s position comes from" aria-haspopup="dialog">${{ hand: HAND, model: CUBE, auto: AUTO }[src]}</button>`;
       return `<li class="${shown ? "" : "off"}${picked === p.key ? " picked" : ""}">
         <button class="pe-eye" data-eye="${esc(id)}" title="${shown ? "Hide on the plan" : "Show on the plan"}" aria-pressed="${shown}">${shown ? EYE : EYE_OFF}</button>
         <button class="pe-dev" data-pick="${esc(p.key)}" title="Find it on the plan"><b>${esc(name)}</b><small>${esc(KIND_LABEL[p.kind])}${p.zone ? " · " + esc(p.zone) : ""}</small></button>${mark}${fl}</li>`;
@@ -419,14 +426,15 @@
   function posSource(kind, key) {
     const id = kind + ":" + key;
     if (ed.byHand.has(id)) return "hand";
+    if (ed.autoIds.has(id)) return "auto";                           // the model has one, but MIRA's was chosen
     if (ed.modelIds.has(id)) return "model";
     return ed[kind] && ed[kind][key] ? "hand" : "auto";
   }
   q("peDevFind").addEventListener("input", () => renderDevs());
   for (const [c, svg] of [["auto", AUTO], ["model", CUBE], ["hand", HAND]]) q("peDevs").parentElement.querySelector(`.pe-legend .pe-src.${c}`).innerHTML = svg;
   q("peDevs").addEventListener("click", (e) => {
-    const eye = e.target.closest("[data-eye]"), pick = e.target.closest("[data-pick]"), unhand = e.target.closest("[data-unhand]");
-    if (unhand) { resetOne(unhand.dataset.unhand); return; }
+    const eye = e.target.closest("[data-eye]"), pick = e.target.closest("[data-pick]"), src = e.target.closest("[data-src]");
+    if (src) { srcMenu(src.dataset.src, src); return; }
     if (eye) { const id = eye.dataset.eye; if (ed.hidden.has(id)) ed.hidden.delete(id); else ed.hidden.add(id); }
     else if (pick) {
       picked = picked === pick.dataset.pick ? null : pick.dataset.pick;
@@ -458,22 +466,107 @@
   q("peDispBtn").addEventListener("click", () => dispMenu(q("peDispMenu").hidden));
   document.addEventListener("pointerdown", (e) => { if (!q("peDispMenu").hidden && !e.target.closest("#peDispMenu, #peDispBtn")) dispMenu(false); });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !q("peDispMenu").hidden) { e.stopPropagation(); dispMenu(false); q("peDispBtn").focus(); } }, true);
-  /* One device back to its default spot: the 3D model's, or MIRA's own placement. */
-  async function resetOne(id) {
+  /* Where a device's position comes from, chosen in its menu (the icon in the list):
+   * MIRA's own placement in its room, the 3D model's, or set by hand (typed X, Y, Z or a
+   * click on the plan). Switching to MIRA's or the model's is saved at once when nothing
+   * else waits for Save. */
+  const splitId = (id) => { const [kind, ...rest] = id.split(":"); return [kind, rest.join(":")]; };
+  const pointOf = (id) => { const [kind, key] = splitId(id); return allPoints().find((p) => p.kind === kind && p.key === key); };
+  const DEF_Z = (id) => { const [kind, key] = splitId(id); return kind === "aps" ? (((st.radios || {})[key] || {}).kind === "gateway" ? 0 : 2.5) : kind === "csi" ? 0.2 : 0.8; };
+  async function setSource(id, src) {
     if (!ed) return;
     const untouched = JSON.stringify(layoutBody()) === base;
-    const [kind, ...rest] = id.split(":"), key = rest.join(":");
-    delete ed[kind][key]; ed.byHand.delete(id);
-    if (kind === "aps") delete ed.apFloors[key]; else delete ed.devFloors[key];
-    let from = "where MIRA places it";
-    if (ed.model && ed.frame) {
-      try { const got = await placeFromModel(await loadedModelInfo(), id); if (got.placed && got.placed.length) from = "where the 3D model puts it"; }
-      catch (err) { console.warn(err); }
+    const [kind, key] = splitId(id), p = pointOf(id), name = p ? p.label.split(" · ")[0] : key;
+    if (src === "hand") {                                       // pinned where it stands now, on its floor
+      if (p && !ed[kind][key]) { const c = clampPt(p); ed[kind][key] = [c.x, c.y]; }
+      if (p && ed.floors.length) { const f = ptFloor(p); if (kind === "aps") { if (f) ed.apFloors[key] = f; else delete ed.apFloors[key]; } else ed.devFloors[key] = f; }
+      ed.byHand.add(id); ed.autoIds.delete(id);
+      recalcAuto(); updatePanel(); fillHand(id);
+      say(`${name}: set by hand. Type where it is, drag it, or click the plan. Save to keep.`);
+      return;
     }
-    recalcAuto(); updatePanel();
-    const name = (allPoints().find((p) => p.kind === kind && p.key === key) || {}).label || key;
-    const what = `${name.split(" · ")[0]} is back ${from}`;
+    delete ed[kind][key]; ed.byHand.delete(id); delete ed.heights[id];
+    if (kind === "aps") delete ed.apFloors[key]; else delete ed.devFloors[key];
+    let what;
+    if (src === "auto") {
+      if (ed.modelIds.has(id)) ed.autoIds.add(id); else ed.autoIds.delete(id);
+      what = `${name} is placed by MIRA, in its room`;
+    } else {
+      ed.autoIds.delete(id); what = `${name} is where MIRA places it: the 3D model has no position for it`;
+      if (ed.model && ed.frame) {
+        try { const got = await placeFromModel(await loadedModelInfo(), id); if (got.placed && got.placed.length) what = `${name} is where the 3D model puts it`; }
+        catch (err) { console.warn(err); }
+      }
+    }
+    recalcAuto(); updatePanel(); srcMenu(null);
     if (untouched && await save()) say(`${what}. Saved.`); else say(`${what}. Save to keep.`);
+  }
+  /* the menu, next to the icon that opened it (null closes it) */
+  let srcFor = null;
+  function srcMenu(id, btn) {
+    const box = q("peSrcMenu");
+    if (!id || (srcFor === id && !box.hidden)) { box.hidden = true; srcFor = null; return; }
+    srcFor = id;
+    const p = pointOf(id); if (!p) return;
+    const cur = posSource(p.kind, p.key);
+    q("peSrcName").textContent = p.label.split(" · ")[0];
+    box.querySelectorAll("[data-src]").forEach((b) => b.setAttribute("aria-checked", String(b.dataset.src === cur)));
+    const inModel = ed.modelIds.has(id), mb = box.querySelector('[data-src="model"]');
+    mb.disabled = !inModel;
+    q("peSrcModelNote").textContent = !ed.model ? "no 3D model imported" : inModel ? "where the model puts it" : "the 3D model has no position for it";
+    q("peHandBox").hidden = cur !== "hand";
+    if (cur === "hand") fillHand(id);
+    box.hidden = false;
+    const r = btn.getBoundingClientRect(), w = box.offsetWidth, h = box.offsetHeight;
+    box.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.right - w)) + "px";
+    box.style.top = (r.bottom + 6 + h > innerHeight - 8 ? Math.max(8, r.top - h - 6) : r.bottom + 6) + "px";
+  }
+  // X and Y in metres from the plan's top-left corner when the plan has a scale, else in plan units
+  function fillHand(id) {
+    if (srcFor !== id) return;
+    const p = pointOf(id); if (!p) return;
+    q("peHandBox").hidden = false;
+    const upm = planUpm(), f = upm ? 1 / upm : 1, d = upm ? 2 : 1;
+    for (const [inp, v] of [["peX", p.x], ["peY", p.y]]) if (document.activeElement !== q(inp)) q(inp).value = (v * f).toFixed(d);
+    q("peHandBox").querySelectorAll(".u").forEach((u) => { u.textContent = upm ? "m" : ""; });
+    const z = q("peZ"); z.placeholder = String(DEF_Z(id));
+    if (document.activeElement !== z) z.value = ed.heights[id] != null ? ed.heights[id] : "";
+    q("peXyzNote").textContent = (upm ? "From the plan's top-left corner. " : "In plan units (the plan is " + Math.round(ed.size[0]) + " wide): set the scale with the ruler to use metres. ")
+      + "Z: height above its floor, for the 3D view" + (upm ? "" : " once the plan has a scale") + "; empty for the usual height.";
+  }
+  function typedXY() {
+    if (!srcFor) return;
+    const [kind, key] = splitId(srcFor), upm = planUpm(), f = upm || 1;
+    const x = parseFloat(q("peX").value), y = parseFloat(q("peY").value);
+    if (!isFinite(x) || !isFinite(y)) return;
+    const c = clampPt({ x: x * f, y: y * f });
+    ed[kind][key] = [c.x, c.y]; ed.byHand.add(srcFor);
+    if (kind === "aps") recalcAuto();
+    draw();
+  }
+  q("peX").addEventListener("input", typedXY); q("peY").addEventListener("input", typedXY);
+  q("peZ").addEventListener("input", () => {
+    if (!srcFor) return;
+    const v = parseFloat(q("peZ").value);
+    if (q("peZ").value === "" || !isFinite(v)) delete ed.heights[srcFor]; else ed.heights[srcFor] = Math.min(50, Math.max(0, v));
+  });
+  q("peSrcMenu").addEventListener("click", (e) => { const b = e.target.closest("[data-src]"); if (b && !b.disabled && srcFor) setSource(srcFor, b.dataset.src); });
+  for (const [c, svg] of [["auto", AUTO], ["model", CUBE], ["hand", HAND]]) q("peSrcMenu").querySelector(`.pe-src.${c}`).innerHTML = svg;
+  // a click on the plan puts it there (on the floor shown)
+  let placing = null;
+  q("pePlaceClick").onclick = () => {
+    placing = srcFor; q("peSrcMenu").hidden = true;
+    const p = pointOf(placing);
+    cv.style.cursor = "crosshair";
+    say(`Click on the plan where ${p ? p.label.split(" · ")[0] : "it"} is${ed.floors.length ? ` (on ${floorName(ed.floor)})` : ""}. Esc to cancel.`);
+  };
+  function placeAt(pt) {
+    const id = placing, [kind, key] = splitId(id), c = clampPt(pt);
+    placing = null; cv.style.cursor = "";
+    ed[kind][key] = [c.x, c.y]; ed.byHand.add(id); ed.autoIds.delete(id);
+    if (ed.floors.length) { if (kind === "aps") { if (ed.floor) ed.apFloors[key] = ed.floor; else delete ed.apFloors[key]; } else ed.devFloors[key] = ed.floor; }
+    recalcAuto(); updatePanel();
+    const p = pointOf(id); say(`${p ? p.label.split(" · ")[0] : key} placed. Save to keep.`);
   }
   q("peDevsAll").addEventListener("click", () => { ed.hidden.clear(); renderDevs(); draw(); });
   q("peDevsNone").addEventListener("click", () => { for (const p of allPoints()) if (p.key !== picked) ed.hidden.add(p.kind + ":" + p.key); renderDevs(); draw(); });
@@ -512,7 +605,7 @@
     inp.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); done(true); } else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); done(false); } };
     inp.onblur = () => done(true);
   }
-  q("peAddFloor").onclick = () => {
+  const addFloor = () => {
     const unit = ed.model && ed.frame && ed.frame[2] > 200 ? 100 : 1;   // the model's units: cm or m
     if (!ed.floors.length) { ed.floors = [{ name: "Floor 1", y: ed.frame ? ed.frame[3] : 0 }]; ed.rooms.forEach((r) => { r.floor = 0; }); }
     const last = ed.floors[ed.floors.length - 1];
@@ -521,7 +614,7 @@
     setFloor(ed.floors.length - 1); renderFloors();
     say(`${floorName(ed.floor)} added: import its picture, then draw its rooms. Double-click a floor's name to rename it.`);
   };
-  q("peDelFloor").onclick = async () => {
+  const removeFloor = async () => {
     const i = ed.floor, n = ed.rooms.filter(onFloor).length;
     if (!(await askMira(`Remove ${floorName(i)}${n ? ` and its ${n} room${n === 1 ? "" : "s"}` : ""}?`, { ok: "Remove", danger: true }))) return;
     ed.rooms = ed.rooms.filter((r) => !onFloor(r));
@@ -544,7 +637,7 @@
   q("peReset").onclick = async () => {
     if (!(await askMira("Reset every device position? Devices go where the 3D model puts them; the others are placed automatically. Positions you set by hand are lost.", { ok: "Reset", danger: true }))) return;
     const untouched = JSON.stringify(layoutBody()) === base;
-    ed.udr = null; ed.aps = {}; ed.anchors = {}; ed.csi = {}; ed.byHand.clear(); ed.devFloors = {}; ed.apFloors = {};
+    ed.udr = null; ed.aps = {}; ed.anchors = {}; ed.csi = {}; ed.byHand.clear(); ed.autoIds.clear(); ed.heights = {}; ed.devFloors = {}; ed.apFloors = {};
     let note = "Devices are placed automatically.";
     if (ed.model && ed.frame) {
       say("Placing devices from the 3D model…");
@@ -556,9 +649,11 @@
   };
 
   /* ---------- image ---------- */
-  q("peFile").addEventListener("change", async (e) => {
-    const f = e.target.files && e.target.files[0]; e.target.value = "";
-    if (!f) return;
+  const picked1 = (e) => { const f = e.target.files && e.target.files[0]; e.target.value = ""; return f; };
+  q("peFile").addEventListener("change", (e) => { const f = picked1(e); if (f) loadPicture(f); });
+  q("peGlb").addEventListener("change", (e) => { const f = picked1(e); if (f) loadModel(f); });
+  q("peAny").addEventListener("change", (e) => { const f = picked1(e); if (f) (/\.glb$/i.test(f.name) ? loadModel(f) : loadPicture(f)); });
+  async function loadPicture(f) {
     if (!/^image\/(png|jpeg|webp)$/.test(f.type)) { say("Use a PNG, JPEG or WebP picture.", true); return; }
     say("Loading picture…");
     try {
@@ -590,7 +685,7 @@
       resize(); say(ed.model ? "Picture loaded for the 2D view. The 3D view keeps your 3D model; remove it if it no longer matches."
         : "Picture loaded. Drag on it to draw each room, then Save.");
     } catch (err) { say("Couldn't read that picture.", true); }
-  });
+  }
   /* ---------- 3D model (GLB) ---------- */
   const SYN = new Set(["room", "bedroom", "bed"]);
   function matchZone(name) {
@@ -602,9 +697,7 @@
       return u[0] === t[0] && u.slice(1).every((w) => SYN.has(w)) && t.slice(1).every((w) => SYN.has(w));
     }) || name;
   }
-  q("peGlb").addEventListener("change", async (e) => {
-    const f = e.target.files && e.target.files[0]; e.target.value = "";
-    if (!f) return;
+  async function loadModel(f) {
     if (!/\.glb$/i.test(f.name)) { say("Choose a .glb file (binary glTF).", true); return; }
     say("Reading 3D model…");
     try {
@@ -626,7 +719,7 @@
       ed.model = "user"; ed.modelFile = new Blob([buf], { type: "model/gltf-binary" }); ed.frame = [b.minX, b.minZ, W, b.minY].map((v) => Math.round(v * 1000) / 1000);
       ed.floors = fl.map((f) => ({ name: f.name, y: f.y })); ed.floor = 0; ed.apFloors = {}; ed.devFloors = {};
       ed.pics = pics; pics.forEach((p) => loadImg(ed, p));
-      ed.anchors = {}; ed.csi = {}; ed.aps = {}; ed.byHand = new Set(); ed.modelIds = new Set();   // a new model: its positions are the reference
+      ed.anchors = {}; ed.csi = {}; ed.aps = {}; ed.byHand = new Set(); ed.modelIds = new Set(); ed.autoIds = new Set(); ed.heights = {};   // a new model: its positions are the reference
       modelInfo = { key: ed.frame.join(",") + "|new", info };
       ed.udr = info.udr ? P(info.udr[0], info.udr[1]) : null;
       if (info.rooms.length) {
@@ -644,7 +737,7 @@
       sel = null; recalcAuto(); renderFloors(); resize(); updatePanel();
       say(`3D model loaded${info.rooms.length ? ` with ${info.rooms.length} rooms` : ""}${fl.length ? ` on ${fl.length} floors` : ""}. ${placedNote(got)} Check the room names, then Save.`);
     } catch (err) { console.warn(err); say("Couldn't read that model: " + (err.message || err), true); }
-  });
+  }
   /* Devices the 3D model places: a model can hold Home Assistant entities by id (an object
    * named `light.desk`, or the exporter's entity list). A device whose Home Assistant device
    * has one of them is pinned there, on the floor at that height. */
@@ -682,6 +775,7 @@
       const id = (list || []).find((x) => ents[x]) || byName(names); if (!id) return;
       if (only && only !== kind + ":" + key) return;
       ed.modelIds.add(kind + ":" + key);                                         // the model has a position for it
+      if (ed.autoIds.has(kind + ":" + key)) return;                              // left where MIRA places it, by choice
       if (ed.byHand.has(kind + ":" + key)) { kept.push(name); return; }          // placed by hand: the person's choice wins
       const e = ents[id], c = clampPt({ x: (e.x - fr[0]) * k, y: (e.z - fr[1]) * k }), p = [c.x, c.y], f = floorAt(e, p, zone);
       const was = ed[kind][key], wasF = floors[key];
@@ -712,18 +806,9 @@
     : (got.placed.length ? `${got.placed.length} device${got.placed.length === 1 ? "" : "s"} placed where the model puts them (${list4(got.placed)}).`
       : got.kept.length ? "" : "No device of MIRA's matched an entity in the model.")
       + (got.kept.length ? ` ${got.kept.length} placed by hand kept where you put ${got.kept.length === 1 ? "it" : "them"} (${list4(got.kept)}).` : "");
-  q("pePlaceModel").onclick = async () => {
-    if (!ed.model || !ed.frame) { say("Import a 3D model first.", true); return; }
-    say("Looking for your devices in the 3D model…");
-    try {
-      const got = await placeFromModel(await loadedModelInfo());
-      recalcAuto(); updatePanel(); say(placedNote(got).trim() + (got.moved && got.moved.length ? " Save to keep them." : ""), !!got.none);
-    } catch (err) { console.warn(err); say("Couldn't read the 3D model: " + (err.message || err), true); }
-  };
-  q("peNoModel").onclick = () => { ed.model = null; ed.modelFile = null; ed.frame = null; updatePanel(); say("3D model removed. The 3D view will use plain rooms."); };
-
-  q("peNoImg").onclick = () => { Object.assign(pic(), { url: null, el: null, file: null }); updatePanel(); say("Picture removed. Rooms are kept."); };
-  q("peDefault").onclick = async () => {
+  const removeModel = () => { ed.model = null; ed.modelFile = null; ed.frame = null; ed.modelIds = new Set(); updatePanel(); say("3D model removed. The 3D view will use plain rooms. Save to keep."); };
+  const removePicture = () => { Object.assign(pic(), { url: null, el: null, file: null }); updatePanel(); say("Picture removed. Rooms are kept. Save to keep."); };
+  const loadSample = async () => {
     try {
       const lay = await (await fetch("api/layout/default", { cache: "no-store" })).json();
       const auto = ed.auto; ed = fromLayout(lay); ed.auto = auto; sel = null; renderFloors();
@@ -741,6 +826,8 @@
       room_floors: ed.floors.length >= 2 ? Object.fromEntries(ed.rooms.filter((r) => r.floor).map((r) => [r.name.trim(), r.floor])) : undefined,
       ap_floors: ed.floors.length >= 2 ? Object.fromEntries(Object.entries(ed.apFloors).filter(([, i]) => i > 0 && i < ed.floors.length)) : undefined,
       by_hand: ed.byHand.size ? [...ed.byHand] : undefined,
+      auto_ids: ed.autoIds.size ? [...ed.autoIds] : undefined,
+      heights: Object.keys(ed.heights).length ? Object.fromEntries(Object.entries(ed.heights).map(([k, v]) => [k, r3(v)])) : undefined,
       dev_floors: ed.floors.length >= 2 ? Object.fromEntries(Object.entries(ed.devFloors).filter(([, i]) => i >= 0 && i < ed.floors.length)) : undefined,
       model: ed.model, model_frame: ed.model ? ed.frame : undefined,
       rooms: Object.fromEntries(ed.rooms.map((r) => {
@@ -823,6 +910,133 @@
     dirty: () => !!(ed && (ed.pics.some((p) => p.file) || ed.modelFile || JSON.stringify(layoutBody()) !== base)),
     save,
   };
+
+  /* ---------- ruler: the plan's scale from a known distance ----------
+   * A line on the plan (5 m long by the scale MIRA has, or a guess without one): drag its
+   * ends or the line itself, click its length to say how long it really is. That sets the
+   * plan's width in metres (meters_wide), which turns radar distances into places. */
+  show.ruler = pref("ruler", true);
+  const RULER_SVG = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17L17 3l4 4L7 21z"/><path d="M7 13l2 2M10 10l2 2M13 7l2 2"/></svg>';
+  q("peRuler").innerHTML = RULER_SVG;
+  const rulerUpm = () => planUpm() || ed.size[0] / 20;          // no scale yet: guess a 20 m wide plan
+  function rulerDefault() {
+    const len = 5 * rulerUpm() * view.sc * zoom.z;              // 5 m on screen
+    const zb = q("peZoomFit").getBoundingClientRect(), cr = cv.getBoundingClientRect();
+    const right = view.W - 20, y = Math.min(view.H - 64, zb.top - cr.top - 22);
+    const b = inv(right, y), a = inv(Math.max(20, right - len), y);
+    ed.ruler = { a, b };
+  }
+  function setRuler(onOff) {
+    show.ruler = onOff;
+    try { localStorage.setItem("mira.pe.ruler", onOff ? "1" : "0"); } catch (err) { /* private mode */ }
+    q("peRuler").setAttribute("aria-pressed", String(onOff));
+    if (onOff && !ed.ruler) rulerDefault();
+    if (!onOff) rulerBox(false);
+    draw();
+  }
+  q("peRuler").onclick = () => setRuler(!show.ruler);
+  const rulerLen = () => Math.hypot(ed.ruler.b.x - ed.ruler.a.x, ed.ruler.b.y - ed.ruler.a.y);   // plan units
+  let rulerLabel = null;                                        // where its length is drawn (screen)
+  function rulerHit(m) {
+    const A = T(ed.ruler.a.x, ed.ruler.a.y), B = T(ed.ruler.b.x, ed.ruler.b.y);
+    if (rulerLabel && m.x >= rulerLabel.x && m.x <= rulerLabel.x + rulerLabel.w && m.y >= rulerLabel.y && m.y <= rulerLabel.y + rulerLabel.h) return "label";
+    if (Math.hypot(m.x - A.x, m.y - A.y) < 11) return "a";
+    if (Math.hypot(m.x - B.x, m.y - B.y) < 11) return "b";
+    const L2 = (B.x - A.x) ** 2 + (B.y - A.y) ** 2, t = L2 ? Math.max(0, Math.min(1, ((m.x - A.x) * (B.x - A.x) + (m.y - A.y) * (B.y - A.y)) / L2)) : 0;
+    return Math.hypot(m.x - (A.x + t * (B.x - A.x)), m.y - (A.y + t * (B.y - A.y))) < 7 ? "line" : null;
+  }
+  function drawRuler(C) {
+    const A = T(ed.ruler.a.x, ed.ruler.a.y), B = T(ed.ruler.b.x, ed.ruler.b.y), ang = Math.atan2(B.y - A.y, B.x - A.x);
+    const nx = -Math.sin(ang) * 7, ny = Math.cos(ang) * 7;
+    ctx.lineCap = "round";
+    for (const [w, col] of [[6, hexA("#000000", 0.45)], [2.5, "#fbbf24"]]) {
+      ctx.strokeStyle = col; ctx.lineWidth = w; ctx.beginPath();
+      ctx.moveTo(A.x, A.y); ctx.lineTo(B.x, B.y);
+      for (const P of [A, B]) { ctx.moveTo(P.x - nx, P.y - ny); ctx.lineTo(P.x + nx, P.y + ny); }
+      ctx.stroke();
+    }
+    for (const P of [A, B]) { ctx.beginPath(); ctx.arc(P.x, P.y, 5, 0, Math.PI * 2); ctx.fillStyle = "#fbbf24"; ctx.fill(); ctx.strokeStyle = "#111"; ctx.lineWidth = 1.5; ctx.stroke(); }
+    ctx.lineCap = "butt";
+    const upm = planUpm(), m = rulerLen() / (upm || rulerUpm());
+    const txt = upm ? `${m < 10 ? m.toFixed(2) : m.toFixed(1)} m` : `≈ ${m.toFixed(1)} m · click to set`;
+    ctx.font = "600 12px system-ui,sans-serif"; ctx.textAlign = "center";
+    const tw = ctx.measureText(txt).width, mx = (A.x + B.x) / 2, my = (A.y + B.y) / 2 - 18;
+    rulerLabel = { x: mx - tw / 2 - 8, y: my - 11, w: tw + 16, h: 22 };
+    ctx.fillStyle = "#fbbf24"; ctx.beginPath(); ctx.roundRect(rulerLabel.x, rulerLabel.y, rulerLabel.w, rulerLabel.h, 11); ctx.fill();
+    ctx.fillStyle = "#111"; ctx.fillText(txt, mx, my + 4);
+  }
+  function rulerBox(open) {
+    const box = q("peRulerBox");
+    if (!open) { box.hidden = true; return; }
+    const upm = planUpm(), auto = window.PlanUnitsPerMeter({ size: ed.size, model: ed.model, model_frame: ed.frame });
+    q("peRulerLen").value = upm ? (rulerLen() / upm).toFixed(2) : "";
+    q("peRulerModel").hidden = !(ed.metersWide && auto);
+    q("peRulerNote").textContent = ed.metersWide ? `The plan is ${ed.metersWide.toFixed(1)} m wide${auto ? ` (the 3D model says ${(ed.size[0] / auto).toFixed(1)} m)` : ""}.`
+      : auto ? `The scale comes from your 3D model (${(ed.size[0] / auto).toFixed(1)} m wide). Type a length only if it is wrong.`
+        : "No scale yet: put the line on something you know (a wall, a door) and type its real length.";
+    box.hidden = false;
+    const r = rulerLabel || { x: view.W - 260, y: view.H - 140, w: 0, h: 0 };
+    box.style.left = Math.max(8, Math.min(view.W - box.offsetWidth - 8, r.x + r.w / 2 - box.offsetWidth / 2)) + "px";
+    box.style.top = Math.max(8, r.y - box.offsetHeight - 8) + "px";
+    q("peRulerLen").focus(); q("peRulerLen").select();
+  }
+  function rulerSet() {
+    const v = parseFloat(q("peRulerLen").value), len = rulerLen();
+    if (!(v > 0) || !(len > 0)) { q("peRulerNote").textContent = "Type the line's real length in metres."; return; }
+    const w = ed.size[0] * v / len;
+    if (w < 1 || w > 1000) { q("peRulerNote").textContent = `That makes the plan ${w.toFixed(1)} m wide: check the line and the length.`; return; }
+    ed.metersWide = Math.round(w * 100) / 100;
+    rulerBox(false); updateRadar(); draw();
+    say(`Scale set: the plan is ${ed.metersWide.toFixed(1)} m wide. Save to keep.`);
+  }
+  q("peRulerSet").onclick = rulerSet;
+  q("peRulerLen").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); rulerSet(); } });
+  q("peRulerModel").onclick = () => { ed.metersWide = null; rulerBox(false); updateRadar(); draw(); say("Scale from the 3D model again. Save to keep."); };
+
+  /* ---------- toolbar menus: Import (picture, 3D model, sample, remove) and floors ---------- */
+  function menuOf(btn, box, fill, act) {
+    const close = () => { box.hidden = true; q(btn).setAttribute("aria-expanded", "false"); };
+    q(btn).addEventListener("click", () => {
+      if (!box.hidden) { close(); return; }
+      fill(); box.hidden = false; q(btn).setAttribute("aria-expanded", "true");
+    });
+    box.addEventListener("click", (e) => { const b = e.target.closest("[data-act]"); if (b && !b.disabled) { close(); act(b.dataset.act); } });
+    document.addEventListener("pointerdown", (e) => { if (!box.hidden && !box.parentElement.contains(e.target)) close(); });
+    return close;
+  }
+  const hasPic = () => !!(pic().url || pic().file);
+  const closeImport = menuOf("peImportMore", q("peImportMenu"), () => {
+    q("peAssets").textContent = [(hasPic() ? "Picture ✓" : "No picture") + (ed.floors.length ? ` (${floorName(ed.floor)})` : ""), ed.model ? "3D model ✓" : "no 3D model"].join(" · ");
+    q("peImportMenu").querySelector('[data-act="nopic"]').disabled = !hasPic();
+    q("peImportMenu").querySelector('[data-act="nomodel"]').disabled = !ed.model;
+  }, (a) => ({ pic: () => q("peFile").click(), glb: () => q("peGlb").click(), sample: loadSample, nopic: removePicture, nomodel: removeModel })[a]());
+  q("peImport").onclick = () => q("peAny").click();
+  const closeFloor = menuOf("peFloorMore", q("peFloorMenu"), () => {
+    const m = q("peFloorMenu"), many = ed.floors.length > 0;
+    m.querySelector('[data-act="rename"]').disabled = !many;
+    m.querySelector('[data-act="delfloor"]').disabled = !many;
+    m.querySelector('[data-act="rename"]').textContent = many ? `Rename ${floorName(ed.floor)}` : "Rename the floor shown";
+    m.querySelector('[data-act="delfloor"]').firstChild.textContent = many ? `Remove ${floorName(ed.floor)}` : "Remove the floor shown";
+  }, (a) => {
+    if (a === "addfloor") addFloor();
+    else if (a === "delfloor") removeFloor();
+    else if (a === "rename") { const b = q("peFloors").querySelector(`[data-f="${ed.floor}"]`); if (b) renameFloor(ed.floor, b); }
+  });
+  q("peAddFloor").onclick = addFloor;
+  // Esc closes what is open here first (not the Settings window)
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape" || !on()) return;
+    const openOne = ["peImportMenu", "peFloorMenu", "peSrcMenu", "peRulerBox"].find((id) => !q(id).hidden);
+    if (!openOne && !placing) return;
+    e.preventDefault(); e.stopPropagation();
+    if (placing) { placing = null; cv.style.cursor = ""; say(""); return; }
+    if (openOne === "peImportMenu") closeImport(); else if (openOne === "peFloorMenu") closeFloor();
+    else if (openOne === "peSrcMenu") srcMenu(null); else rulerBox(false);
+  }, true);
+  document.addEventListener("pointerdown", (e) => {
+    if (!q("peSrcMenu").hidden && !e.target.closest("#peSrcMenu, [data-src]")) srcMenu(null);
+    if (!q("peRulerBox").hidden && !e.target.closest("#peRulerBox") && e.target !== cv) rulerBox(false);
+  });
 
   /* ---------- drawing ---------- */
   function draw() {
@@ -920,6 +1134,8 @@
       ctx.fillStyle = C.fg; ctx.fillText(p.label, s.x, ly + 11);
     }
     ctx.globalAlpha = 1;
+    rulerLabel = null;
+    if (show.ruler && ed.ruler) drawRuler(C);
   }
 
   new ResizeObserver(() => { if (on() && ed) resize(); }).observe(cv);

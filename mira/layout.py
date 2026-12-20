@@ -29,6 +29,10 @@ A layout is, in plan units (the plan is `size` = [width, height]):
   dev_floors  – {device mac or sensor name: floor index} (missing: its room's floor)
   by_hand – ["anchors:<mac>", "csi:<name>", "aps:<mac>"]: markers placed by hand in the
             editor; placing devices from the 3D model leaves them where they are
+  auto_ids – the same kind of ids: markers left where MIRA places them although the 3D
+            model has a position for them
+  heights – {"anchors:<mac>" | "csi:<name>" | "aps:<mac>": metres above its floor}, set by
+            hand: where the 3D view draws it (missing: a default height for its kind)
 """
 from __future__ import annotations
 
@@ -139,6 +143,17 @@ def validate(raw: dict) -> dict:
         raise ValueError("by_hand must be a list")
     if hand:
         out["by_hand"] = sorted({_name(h) for h in hand if str(h).split(":")[0] in ("anchors", "csi", "aps")})
+    auto = raw.get("auto_ids") or []
+    if not isinstance(auto, list) or len(auto) > 600:
+        raise ValueError("auto_ids must be a list")
+    if auto:
+        out["auto_ids"] = sorted({_name(h) for h in auto if str(h).split(":")[0] in ("anchors", "csi", "aps")})
+    heights = raw.get("heights") or {}
+    if not isinstance(heights, dict) or len(heights) > 600:
+        raise ValueError("heights must be an object")
+    hs = {_name(k): _num(v, 0, 50) for k, v in heights.items() if str(k).split(":")[0] in ("anchors", "csi", "aps")}
+    if hs:
+        out["heights"] = hs
     radars = raw.get("radars") or {}
     if not isinstance(radars, dict) or len(radars) > 50:
         raise ValueError("radars must be an object")

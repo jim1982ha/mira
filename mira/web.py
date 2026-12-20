@@ -444,7 +444,7 @@ def _diag(d: Deps, req: Request):
     if req.query.get("layout"):
         lay = d.layouts.current()
         keep = ("source", "size", "floors", "model_url", "model_frame", "udr", "anchors", "csi", "aps",
-                "dev_floors", "ap_floors", "room_floors", "by_hand")
+                "dev_floors", "ap_floors", "room_floors", "by_hand", "auto_ids", "heights")
         return ok({k: lay[k] for k in keep if k in lay} | {"rooms": sorted(lay.get("rooms") or {})})
     if req.query.get("aps"):
         try:

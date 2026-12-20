@@ -44,6 +44,10 @@ def test_validate_layout():
     assert lay["aps"]["aa:00:00:00:00:02"] == [50, 40]
     hand = validate({"by_hand": ["anchors:aa:bb:cc:00:00:01", "csi:Porch", "junk:x"]})["by_hand"]
     assert hand == ["anchors:aa:bb:cc:00:00:01", "csi:Porch"]
+    lay = validate({"auto_ids": ["aps:aa:00:00:00:00:02", "junk:x"], "heights": {"anchors:aa:bb:cc:00:00:01": 1.2, "junk:x": 3}})
+    assert lay["auto_ids"] == ["aps:aa:00:00:00:00:02"] and lay["heights"] == {"anchors:aa:bb:cc:00:00:01": 1.2}
+    with pytest.raises(ValueError):
+        validate({"heights": {"csi:Porch": 99}})
     for bad in ({"rooms": {"x": [0, 0, -1, 2]}}, {"image": "http://evil"}, {"model": "user"},
                 {"rooms": {"": [0, 0, 1, 1]}}, {"size": [float("nan"), 2]}):
         with pytest.raises((ValueError, TypeError)):

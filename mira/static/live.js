@@ -143,7 +143,7 @@
       const pulse = reduce ? 1 : 0.7 + 0.3 * Math.sin(time / 500);
       ctx.strokeStyle = hexA(accent, pulse); ctx.lineWidth = Math.max(1.5, s * 0.16);
       ctx.beginPath(); ctx.arc(p.x, p.y, s * 0.55, 0, Math.PI * 2); ctx.stroke();
-      chip(name, p.x, p.y + s + Math.max(14, s * 1.2), fg, hexA(css("--bg"), 0.8), `700 ${Math.max(10.5, Math.min(12.5, s * 0.9))}px system-ui,sans-serif`);
+      if (rooms) chip(name, p.x, p.y + s + Math.max(14, s * 1.2), fg, hexA(css("--bg"), 0.8), `700 ${Math.max(10.5, Math.min(12.5, s * 0.9))}px system-ui,sans-serif`);
       return;
     }
     // UniFi Dream Router: a white rounded tower with a blue status light
@@ -160,7 +160,7 @@
     ctx.fillStyle = "rgba(0,0,0,.08)"; rrect(x + w * 0.18, y + h * 0.1, w * 0.64, h * 0.12, h * 0.06); ctx.fill();  // top vent
     const pulse = reduce ? 1 : 0.75 + 0.25 * Math.sin(time / 500);
     ctx.fillStyle = hexA(accent, pulse); rrect(p.x - w * 0.22, y + h * 0.72, w * 0.44, Math.max(2, h * 0.06), 2); ctx.fill();  // status light
-    chip(name, p.x, y + h + Math.max(15, s * 1.3), fg, hexA(css("--bg"), 0.8), `700 ${Math.max(10.5, Math.min(13, s * 0.85))}px system-ui,sans-serif`);
+    if (rooms) chip(name, p.x, y + h + Math.max(15, s * 1.3), fg, hexA(css("--bg"), 0.8), `700 ${Math.max(10.5, Math.min(13, s * 0.85))}px system-ui,sans-serif`);
   }
 
   /* A walking figure. `gait` (0..1) is how much it is stepping right now and

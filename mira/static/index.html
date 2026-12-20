@@ -84,7 +84,7 @@ try{const t=localStorage.getItem('mira.theme');if(['auto','light','dark'].includ
       <div class="dispwrap">
         <button id="dispBtn" class="tool" aria-expanded="false" aria-controls="dispMenu" title="What the floor plan shows">Display ▾</button>
         <div id="dispMenu" class="dispmenu" hidden>
-          <label class="dm-row"><span><b>Rooms</b><small>each room's name and state</small></span><input id="roomsChk" type="checkbox" class="st-switch"></label>
+          <label class="dm-row"><span><b>Rooms and access points</b><small>the names of the rooms (with their state) and of the access points</small></span><input id="roomsChk" type="checkbox" class="st-switch"></label>
           <label class="dm-row"><span><b>Device names</b><small>the name next to each device</small></span><input id="namesChk" type="checkbox" class="st-switch"></label>
           <label class="dm-row"><span><b>Waves</b><small>the Wi-Fi signal paths</small></span><input id="wavesChk" type="checkbox" class="st-switch"></label>
         </div>
@@ -93,8 +93,8 @@ try{const t=localStorage.getItem('mira.theme');if(['auto','light','dark'].includ
       <div class="seg" role="group" aria-label="View">
         <button data-view="2d" aria-pressed="true">2D</button><button data-view="3d" aria-pressed="false">3D</button>
       </div>
-      <button id="wallBtn" class="tool icon" title="Wall view: full screen plan for a tablet">⤢</button>
       <button id="infoBtn" class="tool icon info" aria-expanded="false" aria-controls="legend" aria-label="What the drawing means" title="What the drawing means"></button>
+      <button id="wallBtn" class="tool icon" aria-label="Wall view" title="Wall view: the plan alone, full screen (for a wall tablet). Esc to leave."></button>
     </div>
     <div id="replayTag" class="replaytag" hidden></div>
     <canvas id="live" aria-label="Live floor plan. Tap a room for details."></canvas>
@@ -144,10 +144,11 @@ try{const t=localStorage.getItem('mira.theme');if(['auto','light','dark'].includ
       </section>
       <section id="p-devices" role="tabpanel" hidden>
         <div class="phead"><p class="mut small" id="devSummary"></p><span><button id="findDevs" class="btn small primary">Add devices</button> <button id="stEditDevs" class="btn small ghost">Edit</button></span></div>
+        <input id="devFind" class="pe-find" type="search" placeholder="Find a device or a room…" aria-label="Find a device" autocomplete="off">
         <div id="devList"></div>
       </section>
       <section id="p-events" role="tabpanel" hidden>
-        <div class="phead"><div class="chips" id="evFilter"></div><button id="notifBtn" class="btn small ghost">Enable notifications</button></div>
+        <div class="phead"><div class="hscroll"><button class="hs-btn" data-d="-1" aria-label="Scroll the rooms left" tabindex="-1">‹</button><div class="chips one" id="evFilter"></div><button class="hs-btn" data-d="1" aria-label="Scroll the rooms right" tabindex="-1">›</button></div><button id="notifBtn" class="btn small ghost">Enable notifications</button></div>
         <div id="events"><p class="mut pad">No events yet.</p></div>
         <p class="foot">Tap an event to replay that moment. Notifications only appear while the app is open; for phone alerts, use the Home Assistant automation in the README (events are published on MQTT).</p>
       </section>
@@ -223,11 +224,31 @@ try{const t=localStorage.getItem('mira.theme');if(['auto','light','dark'].includ
     <section data-stp="plan" class="pe-embed" hidden>
       <div class="pe-head">
         <div class="pe-tools">
-          <label class="btn small ghost" title="PNG, JPEG or WebP picture of your floor plan">Import picture<input id="peFile" type="file" accept="image/png,image/jpeg,image/webp" hidden></label>
-          <label class="btn small ghost" title="3D model of your home (.glb). Its rooms are imported too when it has them.">Import 3D model (.glb)<input id="peGlb" type="file" accept=".glb,model/gltf-binary" hidden></label>
+          <input id="peFile" type="file" accept="image/png,image/jpeg,image/webp" hidden>
+          <input id="peGlb" type="file" accept=".glb,model/gltf-binary" hidden>
+          <input id="peAny" type="file" accept="image/png,image/jpeg,image/webp,.glb,model/gltf-binary" hidden>
+          <div class="calwrap pe-split-btn">
+            <button id="peImport" class="btn small ghost" title="Import a picture of the plan (PNG, JPEG, WebP) or a 3D model of the home (.glb)">Import</button><button id="peImportMore" class="btn small ghost calmore" aria-expanded="false" aria-controls="peImportMenu" aria-label="More: picture, 3D model, sample plan, remove" title="Picture, 3D model, sample plan, remove">▾</button>
+            <div id="peImportMenu" class="dispmenu calmenu pe-menu" hidden>
+              <div class="cm-head" id="peAssets"></div>
+              <button type="button" class="cm-room" data-act="pic">Import a picture…<small>PNG, JPEG or WebP of the plan</small></button>
+              <button type="button" class="cm-room" data-act="glb">Import a 3D model…<small>.glb; its rooms and devices come with it</small></button>
+              <button type="button" class="cm-room" data-act="sample">Sample plan<small>plain rooms that ship with MIRA</small></button>
+              <hr>
+              <button type="button" class="cm-room danger" data-act="nopic">Remove the picture</button>
+              <button type="button" class="cm-room danger" data-act="nomodel">Remove the 3D model</button>
+            </div>
+          </div>
           <button id="peAddRoom" class="btn small ghost">Add room</button>
-          <button id="peDefault" class="btn small ghost" title="Load the sample plan that ships with MIRA (plain rooms, no picture)">Sample plan</button>
-          <button id="peAddFloor" class="btn small ghost" title="A home on several floors: each floor gets its own picture and rooms">Add floor</button>
+          <div class="calwrap pe-split-btn">
+            <button id="peAddFloor" class="btn small ghost" title="A home on several floors: each floor gets its own picture and rooms">Add floor</button><button id="peFloorMore" class="btn small ghost calmore" aria-expanded="false" aria-controls="peFloorMenu" aria-label="More: rename or remove a floor" title="Rename or remove the floor shown">▾</button>
+            <div id="peFloorMenu" class="dispmenu calmenu pe-menu" hidden>
+              <button type="button" class="cm-room" data-act="addfloor">Add a floor<small>its own picture and rooms</small></button>
+              <button type="button" class="cm-room" data-act="rename">Rename the floor shown</button>
+              <hr>
+              <button type="button" class="cm-room danger" data-act="delfloor">Remove the floor shown<small>with its rooms and picture</small></button>
+            </div>
+          </div>
           <button id="peReset" class="btn small ghost" title="Forget every device position and floor set here: devices go where the 3D model puts them, the others where MIRA places them">Reset positions</button>
         </div>
         <div class="pe-right"><div class="dispwrap">
@@ -248,6 +269,27 @@ try{const t=localStorage.getItem('mira.theme');if(['auto','light','dark'].includ
         <button id="peZoomIn" class="btn small ghost" title="Zoom in (or scroll / pinch on the plan)" aria-label="Zoom in">+</button>
         <button id="peZoomOut" class="btn small ghost" title="Zoom out" aria-label="Zoom out">−</button>
         <button id="peZoomFit" class="btn small ghost" title="Show the whole plan" disabled>Fit</button>
+        <button id="peRuler" class="btn small ghost" aria-pressed="false" title="Ruler: set the plan's scale from a known distance" aria-label="Ruler"></button>
+      </div>
+      <div id="peRulerBox" class="pe-pop pe-rulerbox" hidden>
+        <label>Length of this line <span class="pe-unit"><input id="peRulerLen" type="number" min="0.1" max="1000" step="0.01"><span>m</span></span></label>
+        <div class="pe-pop-row"><button id="peRulerModel" class="btn small ghost" hidden>Use the 3D model's size</button><button id="peRulerSet" class="btn small primary">Set</button></div>
+        <p id="peRulerNote" class="pe-note"></p>
+      </div>
+      <div id="peSrcMenu" class="pe-pop pe-srcmenu" hidden role="dialog" aria-label="Where this device's position comes from">
+        <h5 id="peSrcName"></h5>
+        <button type="button" class="pe-srcopt" data-src="auto"><span class="pe-src auto"></span><span><b>Placed by MIRA</b><small>in its room, automatically</small></span></button>
+        <button type="button" class="pe-srcopt" data-src="model"><span class="pe-src model"></span><span><b>From the 3D model</b><small id="peSrcModelNote">where the model puts it</small></span></button>
+        <button type="button" class="pe-srcopt" data-src="hand"><span class="pe-src hand"></span><span><b>Set by hand</b><small>type where it is, or click the plan</small></span></button>
+        <div id="peHandBox" class="pe-hand" hidden>
+          <div class="pe-xyz">
+            <label>X<span class="pe-unit"><input id="peX" type="number" step="0.1"><span class="u"></span></span></label>
+            <label>Y<span class="pe-unit"><input id="peY" type="number" step="0.1"><span class="u"></span></span></label>
+            <label>Z<span class="pe-unit"><input id="peZ" type="number" step="0.1" min="0" max="50"><span>m</span></span></label>
+          </div>
+          <p id="peXyzNote" class="pe-note"></p>
+          <button id="pePlaceClick" class="btn small ghost">Click on the plan to place it</button>
+        </div>
       </div>
       <p class="pe-zoomhint">Pinch or mouse wheel to zoom · slide or drag to move · Shift + drag to edit rooms</p>
     </div>
@@ -282,24 +324,14 @@ try{const t=localStorage.getItem('mira.theme');if(['auto','light','dark'].includ
       <ul class="pe-note pe-legend" aria-label="Where each position comes from">
         <li><span class="pe-src auto"></span>Placed by MIRA</li>
         <li><span class="pe-src model"></span>From the 3D model</li>
-        <li><span class="pe-src hand"></span>Moved by hand: click it to put the device back</li>
+        <li><span class="pe-src hand"></span>Set by hand</li>
+        <li class="pe-legnote">Click a device's icon to change where its position comes from.</li>
       </ul>
       <ul id="peDevs" class="pe-devs"></ul>
       <details class="pe-roomlist"><summary><h4>Rooms with devices</h4></summary>
         <ul id="peZones" class="pe-zones"></ul>
         <p id="peLabels" class="pe-note"></p>
       </details>
-      <h4>Plan</h4>
-      <p id="peAssets" class="pe-note"></p>
-      <label class="pe-field">Real width
-        <span class="pe-unit"><input id="peMeters" type="number" min="1" max="1000" step="0.1"><span>m</span></span>
-        <small id="peMetersNote" class="pe-note"></small></label>
-      <div class="pe-row">
-        <button id="peNoImg" class="btn small ghost">Remove picture</button>
-        <button id="peDelFloor" class="btn small ghost danger" hidden title="Remove the floor shown, with its rooms and picture">Remove floor</button>
-        <button id="pePlaceModel" class="btn small ghost" title="Put each device where the 3D model places one of its Home Assistant entities, on that floor">Place devices from 3D model</button>
-        <button id="peNoModel" class="btn small ghost">Remove 3D model</button>
-      </div>
     </aside>
   </div>
       <span hidden><button id="peCancel" type="button"></button><button id="peSave" type="button"></button></span>
