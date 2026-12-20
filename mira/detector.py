@@ -59,9 +59,11 @@ LEVEL_SETTLE_S = 300.0    # a new level held this long with no swings becomes th
 
 
 def _steady(vals: list[float]) -> list[float]:
-    """The window without its single most extreme reading (from 5 readings): one stray reading
-    is not someone moving, and someone moving puts several off."""
-    if len(vals) < 5:
+    """The window without its single most extreme reading (from 3 readings): one stray reading
+    is not someone moving, and someone moving puts several off. A slow device has only 3 or 4
+    readings in its window, where one stray reading alone is a large spread (LYS House, the
+    Onsen pump: -55, -55, -62)."""
+    if len(vals) < 3:
         return vals
     med = statistics.median(vals)
     i = max(range(len(vals)), key=lambda k: abs(vals[k] - med))
@@ -324,11 +326,12 @@ class Detector:
         zone_with_data: dict[str, int] = {z: 0 for z in self.zones}
 
         for st in self.anchors.values():
-            vals = _steady([v for _, v in st.samples])
+            raw = [v for _, v in st.samples]
             st.score = 0.0
-            if len(vals) < c.min_samples:
+            if len(raw) < c.min_samples:
                 st.std = st.mean = None
                 continue
+            vals = _steady(raw)
             st.std = statistics.pstdev(vals)
             st.mean = statistics.fmean(vals)
             zone = st.anchor.zone

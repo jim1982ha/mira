@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.32
+
+- Detection: one stray reading from a slow Wi-Fi device no longer flags its
+  room. A device heard about once a minute has only 3 or 4 readings in its
+  window, and one reading a few dB off was enough to go over the threshold.
+  The single most extreme reading is now left out from 3 readings up (before:
+  from 5), so movement needs at least two readings that are off.
+
 ## 0.1.31
 
 - Live plan: sensors are labelled by the type set in Settings:

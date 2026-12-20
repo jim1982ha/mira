@@ -311,6 +311,20 @@ def test_one_stray_reading_flags_nothing(tmp_path):
     assert _unifi(det, mac, "onsen", 5400, 300, -55, rng, n, odd=walk)
 
 
+def test_one_stray_reading_from_a_slow_device_flags_nothing(tmp_path):
+    """Seen at LYS House (Onsen pump, 18:26): a plug heard ~every minute, so 3 readings in the 3 min
+    window; one of them 7 dB low (-55, -55, -62) gave a score of ~5 on its own. A window of 3 or 4
+    must not score from one reading either."""
+    mac, rng, n = "aa:00:00:00:00:43", random.Random(3), [0]
+    det = Detector([Anchor(mac, "Pump", "onsen")], DetectorConfig(**API_PRESET), state_dir=str(tmp_path))
+    det.start_calibration(1800, now=0)
+    _unifi(det, mac, "onsen", 0, 1800, -55, rng, n, spread=0.2, step=60)
+    assert not _unifi(det, mac, "onsen", 1800, 3600, -55, rng, n, spread=0.2, step=60, odd={3000: -7, 4200: +6})
+    # someone walking by: the readings around them are off, not one
+    walk = {t: rng.choice((-6, -5, 5, 6)) for t in range(5400, 5640, 60)}
+    assert _unifi(det, mac, "onsen", 5400, 300, -55, rng, n, spread=0.2, step=60, odd=walk)
+
+
 def test_a_relay_switching_its_pump_on_settles(tmp_path):
     """A relay's own signal drops a few dB when its pump turns on (LYS House: -3 dB at 07:00, the
     pool pump's schedule) and stays there. A steady new level is taken as normal after 5 min (a
