@@ -1,7 +1,9 @@
 /* GLB helpers shared by the 3D view and the floor-plan editor.
  * - loadGLB: load a (Draco-compressed) GLB, hide helper objects and duplicate
  *   state variants (e.g. cover.x__open / __half / __closed: only one is shown)
- * - analyze: footprint, floors, rooms and router position (reads the `vk_rooms_json`
+ * - analyze: footprint, floors, rooms, router position and the Home Assistant entities the
+ *   model places (objects named after an entity id, or the exporter's entity list),
+ *   (reads the `vk_rooms_json`
  *   room data and `vk_level` tags some Home Assistant 3D exporters store in the model;
  *   other models: floors found from their large flat surfaces)
  * - topDown: render a top-down picture of the model, used as the 2D plan
@@ -55,7 +57,12 @@ function tidy(root) {
 /** Load from a URL or an ArrayBuffer. Resolves to a THREE.Group. */
 export function loadGLB(src) {
   return new Promise((ok, bad) => {
-    const done = (g) => { g.scene.updateMatrixWorld(true); ok(tidy(g.scene)); };
+    const done = (g) => {
+      // three.js drops dots from object names (light.desk -> lightdesk): keep the file's own name
+      const nodes = (g.parser && g.parser.json && g.parser.json.nodes) || [];
+      g.scene.traverse((o) => { const a = g.parser && g.parser.associations.get(o); if (a && a.nodes != null && nodes[a.nodes]) o.userData.glbName = nodes[a.nodes].name || ""; });
+      g.scene.updateMatrixWorld(true); ok(tidy(g.scene));
+    };
     if (src instanceof ArrayBuffer) loader().parse(src, "", done, bad);
     else loader().load(src, done, undefined, bad);
   });
@@ -91,6 +98,7 @@ export function analyze(root) {
       out.rooms.push({ name: String(r.name), pts: r.points.map((p) => W(+p.x, +p.y)), floor: f >= 0 && f < out.floors.length ? f : 0 });
     }
   }
+  out.entities = placedEntities(root, data, W);
   const ent = data && Array.isArray(data.entities) ? data.entities.find((e) => /udr|unifi|router|gateway/i.test(e.entityId || "")) : null;
   if (ent) out.udr = W(+ent.x, +ent.y);
   else {
@@ -99,6 +107,26 @@ export function analyze(root) {
       const b = new THREE.Box3().setFromObject(o), c = b.getCenter(new THREE.Vector3());
       out.udr = [c.x, c.z];
     });
+  }
+  return out;
+}
+
+/* Entities the model places: {entity_id: {x, z, y}} in model units, y the object's lowest
+ * point (null when only the exporter's list gives it). Objects are named after an entity
+ * (`light.desk`, `cover.blind__open`, `camera.porch.001`): the state suffix and Blender's
+ * copy number are dropped, the first object of an entity kept. */
+const ENTITY = /^([a-z_]+\.[a-z0-9_]+?)(?:__[a-z]+)?(?:\.\d+)?$/;
+function placedEntities(root, data, W) {
+  const out = {};
+  root.traverse((o) => {
+    const m = ENTITY.exec(o.userData.glbName || o.name || ""); if (!m || out[m[1]]) return;
+    const b = new THREE.Box3().setFromObject(o, true); if (b.isEmpty()) return;
+    const c = b.getCenter(new THREE.Vector3());
+    out[m[1]] = { x: c.x, z: c.z, y: b.min.y };
+  });
+  for (const e of (data && Array.isArray(data.entities) ? data.entities : [])) {
+    const m = ENTITY.exec(String(e.entityId || "")); if (!m || out[m[1]] || !isFinite(+e.x) || !isFinite(+e.y)) continue;
+    const [x, z] = W(+e.x, +e.y); out[m[1]] = { x, z, y: null };
   }
   return out;
 }

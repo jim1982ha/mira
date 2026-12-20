@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.1.18
+
+- Devices placed from the 3D model. A model can hold Home Assistant entities
+  (objects named after an entity id, or the exporter's entity list). A device
+  whose Home Assistant device has one of them goes where the model puts it,
+  on the floor at that height. A camera in the model places its motion sensor
+  too, because they belong to the same Home Assistant device.
+  - On import, and each time the editor opens with a saved model.
+  - "Place devices from 3D model" in the editor does it on demand.
+  - A device you drag or move to another floor is marked as placed by hand
+    and stays where you put it. "Auto-place" clears those marks.
+- New read-only route `GET /api/ha/groups`: each device's Home Assistant entities.
+
 ## 0.1.17
 
 - Floor plan editor, Devices list: each device has a floor menu (Floor 1,

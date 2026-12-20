@@ -68,6 +68,63 @@ DEVICES_TEMPLATE = r"""{%- set ns = namespace(out=[], seen=[]) -%}
 {{ ns.out | tojson }}"""
 
 
+# every device's entities, to find a MIRA device in a 3D model that places one of them
+GROUPS_TEMPLATE = r"""{%- set ns = namespace(out=[], seen=[]) -%}
+{%- for s in states -%}
+  {%- set d = device_id(s.entity_id) -%}
+  {%- if d and d not in ns.seen -%}
+    {%- set ns.seen = ns.seen + [d] -%}
+    {%- set macs = (device_attr(d, 'connections') or []) | selectattr(0, 'eq', 'mac') | map(attribute=1) | list -%}
+    {%- set ns.out = ns.out + [{'mac': (macs[0] | lower) if macs else '', 'e': device_entities(d) | list}] -%}
+  {%- endif -%}
+{%- endfor -%}
+{{ ns.out | tojson }}"""
+
+
+def sensor_entity_ids(sensor: dict | None) -> list[str]:
+    """The entity ids a sensor set-up reads (its *_entity fields and target pairs)."""
+    s = sensor or {}
+    out = [str(v) for k, v in s.items() if k.endswith("_entity") and v]
+    out += str(s.get("target_entities") or "").replace(",", " ").split()
+    return out
+
+
+def device_entities_for(devices: list[dict], sensors: list[dict], groups: list[dict], aps=()) -> dict:
+    """For each of MIRA's devices (by MAC) and stand-alone sensors (by name): every entity
+    of its Home Assistant device, its own sensor entities first. A Wi-Fi device is its HA
+    device by MAC; a sensor is the HA device holding one of the entities it reads."""
+    by_mac: dict[str, list[str]] = {}
+    by_ent: dict[str, list[str]] = {}
+    for g in groups:
+        ents = [str(e) for e in g.get("e") or []]
+        if g.get("mac"):
+            by_mac.setdefault(str(g["mac"]).lower(), []).extend(ents)
+        for e in ents:
+            by_ent.setdefault(e, ents)
+
+    def merged(own: list[str], more: list[str]) -> list[str]:
+        return list(dict.fromkeys([*own, *more]))
+
+    def of_sensor(own: list[str]) -> list[str]:
+        return [e for x in own for e in by_ent.get(x, [])]
+    out = {"anchors": {}, "sensors": {}, "aps": {}}
+    for mac in aps:                                   # access points HA knows (UniFi integration)
+        if by_mac.get(str(mac).lower()):
+            out["aps"][str(mac).lower()] = list(dict.fromkeys(by_mac[str(mac).lower()]))
+    for d in devices:
+        mac = str(d.get("mac") or "").lower()
+        own = sensor_entity_ids(d.get("sensor"))
+        ents = merged(own, by_mac.get(mac, []) + of_sensor(own))
+        if mac and ents:
+            out["anchors"][mac] = ents
+    for s in sensors:
+        own = sensor_entity_ids(s.get("sensor"))
+        ents = merged(own, of_sensor(own))
+        if s.get("name") and ents:
+            out["sensors"][s["name"]] = ents
+    return out
+
+
 def name_key(name: str) -> str:
     """Key of a Home Assistant device known only by its name (see merge_devices)."""
     return "name:" + " ".join(str(name).lower().split())
@@ -181,3 +238,12 @@ class HomeAssistant:
                 raise HaError(f"Home Assistant answered HTTP {r.status_code} to the device query")
             return merge_devices(r.json())
         return self._cached("devices", DEVICES_TTL_S, fetch, max_age)
+
+    def entity_groups(self, max_age: float | None = None) -> list[dict]:
+        """[{mac, e: [entity ids]}] for every Home Assistant device, cached like devices()."""
+        def fetch():
+            r = self._call("POST", "/api/template", LIST_TIMEOUT_S, json={"template": GROUPS_TEMPLATE})
+            if r.status_code >= 400:
+                raise HaError(f"Home Assistant answered HTTP {r.status_code} to the device query")
+            return r.json()
+        return self._cached("groups", DEVICES_TTL_S, fetch, max_age)

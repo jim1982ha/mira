@@ -27,6 +27,8 @@ A layout is, in plan units (the plan is `size` = [width, height]):
   room_floors – {room name: floor index} (missing: floor 0)
   ap_floors   – {radio mac or "udr": floor index} (missing: floor 0)
   dev_floors  – {device mac or sensor name: floor index} (missing: its room's floor)
+  by_hand – ["anchors:<mac>", "csi:<name>", "aps:<mac>"]: markers placed by hand in the
+            editor; placing devices from the 3D model leaves them where they are
 """
 from __future__ import annotations
 
@@ -132,6 +134,11 @@ def validate(raw: dict) -> dict:
         if not isinstance(d, dict) or len(d) > 200:
             raise ValueError(f"{key} must be an object")
         out[key] = {_name(k): _pt(v) for k, v in d.items()}
+    hand = raw.get("by_hand") or []
+    if not isinstance(hand, list) or len(hand) > 600:
+        raise ValueError("by_hand must be a list")
+    if hand:
+        out["by_hand"] = sorted({_name(h) for h in hand if str(h).split(":")[0] in ("anchors", "csi", "aps")})
     radars = raw.get("radars") or {}
     if not isinstance(radars, dict) or len(radars) > 50:
         raise ValueError("radars must be an object")

@@ -33,7 +33,7 @@
     const e = {
       size: [...size],
       // floors: [] for a single floor; pics[i]: floor i's picture {url, el (loaded), file (new, to upload)}
-      floors: FL.list.map((f) => ({ name: f.name, y: f.y })), floor: 0, apFloors: clone(lay.ap_floors || {}), devFloors: clone(lay.dev_floors || {}),
+      floors: FL.list.map((f) => ({ name: f.name, y: f.y })), floor: 0, apFloors: clone(lay.ap_floors || {}), devFloors: clone(lay.dev_floors || {}), byHand: new Set(lay.by_hand || []),
       pics: (FL.list.length ? FL.list.map((f) => f.image_url) : [lay.image_url]).map((url) => ({ url: url || null, el: null, file: null })),
       rooms: Object.entries(lay.rooms || {}).map(([name, r]) => ({ name, x: r[0], y: r[1], w: r[2], h: r[3], pts: Array.isArray(r[4]) ? clone(r[4]) : null, floor: FL.room(name) })),
       udr: lay.udr ? [...lay.udr] : null, anchors: clone(lay.anchors || {}), csi: clone(lay.csi || {}), aps: clone(lay.aps || {}),
@@ -76,6 +76,19 @@
       try { const d2 = await (await fetch("api/state", { cache: "no-store" })).json(); if (d2 && d2.state) { st = d2.state; draw(); } } catch (err) { /* offline */ }
     }, 2000);
     requestAnimationFrame(() => { resize(); updatePanel(); });
+    if (ed.model && ed.frame) syncFromModel(ed);
+  }
+  /* Opening the editor with a model: devices it places go where it puts them (the reference),
+   * those placed by hand stay. Only says something when a device actually moved. */
+  async function syncFromModel(mine) {
+    try {
+      const info = await loadedModelInfo();
+      if (ed !== mine) return;                                        // closed or reopened meanwhile
+      const got = await placeFromModel(info);
+      if (ed !== mine || !got.moved || !got.moved.length) return;
+      recalcAuto(); updatePanel();
+      say(`${got.moved.length} device${got.moved.length === 1 ? "" : "s"} moved to where the 3D model puts ${got.moved.length === 1 ? "it" : "them"} (${list4(got.moved)}). Save to keep.`);
+    } catch (err) { console.warn("3D model placement", err); }
   }
   function alertMsg(t) { const live = document.getElementById("live"); if (live) live.title = t; }
 
@@ -232,7 +245,7 @@
     const [pw, ph] = ed.size;
     if (drag.type === "point") {
       const c = clampPt(pt), p = drag.p;
-      ed[p.kind][p.key] = [c.x, c.y];
+      ed[p.kind][p.key] = [c.x, c.y]; ed.byHand.add(p.kind + ":" + p.key);
       if (p.kind === "aps" && ed.floors.length) { if (ed.floor) ed.apFloors[p.key] = ed.floor; else delete ed.apFloors[p.key]; p.away = false; }
       if (p.kind !== "aps" && ed.floors.length) { ed.devFloors[p.key] = ed.floor; p.away = false; }
       if (p.kind === "aps") recalcAuto();          // other radios may follow (e.g. the gateway's own Wi-Fi)
@@ -337,7 +350,7 @@
     q("peLabels").textContent = unknown.length ? `A room shows presence when it has devices. ${unknown.length} other room${unknown.length === 1 ? " is a label" : "s are labels"}.` : "";
     q("peLabels").title = unknown.join(", ");
     const hasPic = !!(pic().url || pic().file);
-    q("peNoModel").hidden = !ed.model; q("peNoImg").hidden = !hasPic;
+    q("peNoModel").hidden = !ed.model; q("pePlaceModel").hidden = !ed.model; q("peNoImg").hidden = !hasPic;
     q("peAssets").textContent = [(hasPic ? "Picture ✓" : "No picture") + (ed.floors.length ? ` (${floorName(ed.floor)})` : ""), ed.model ? "3D model ✓" : "no 3D model"].join(" · ");
     q("peDelFloor").hidden = !ed.floors.length;
     renderDevs();
@@ -381,7 +394,8 @@
     e.stopPropagation();
     const [kind, ...rest] = fl.dataset.fl.split(":"), key = rest.join(":"), p = allPoints().find((x) => x.kind === kind && x.key === key), f = +fl.value;
     if (!p) return;
-    if (!ed[kind][key]) { const c = clampPt(p); ed[kind][key] = [c.x, c.y]; }   // keep it where it stands (inside the plan): its room may not be on that floor
+    if (!ed[kind][key]) { const c = clampPt(p); ed[kind][key] = [c.x, c.y]; }
+    ed.byHand.add(kind + ":" + key);   // keep it where it stands (inside the plan): its room may not be on that floor
     if (kind === "aps") { if (f) ed.apFloors[key] = f; else delete ed.apFloors[key]; } else ed.devFloors[key] = f;
     recalcAuto(); renderDevs(); draw();
   });
@@ -448,7 +462,7 @@
     const [pw, ph] = ed.size, w = pw * 0.22, h = ph * 0.22;
     addRoom({ x: (pw - w) / 2, y: (ph - h) / 2, w, h });
   };
-  q("peUnpin").onclick = () => { ed.udr = null; ed.aps = {}; ed.anchors = {}; ed.csi = {}; recalcAuto(); draw(); say("Devices will be placed automatically."); };
+  q("peUnpin").onclick = () => { ed.udr = null; ed.aps = {}; ed.anchors = {}; ed.csi = {}; ed.byHand.clear(); recalcAuto(); draw(); say("Devices will be placed automatically."); };
 
   /* ---------- image ---------- */
   q("peFile").addEventListener("change", async (e) => {
@@ -521,7 +535,8 @@
       ed.model = "user"; ed.modelFile = new Blob([buf], { type: "model/gltf-binary" }); ed.frame = [b.minX, b.minZ, W, b.minY].map((v) => Math.round(v * 1000) / 1000);
       ed.floors = fl.map((f) => ({ name: f.name, y: f.y })); ed.floor = 0; ed.apFloors = {}; ed.devFloors = {};
       ed.pics = pics; pics.forEach((p) => loadImg(ed, p));
-      ed.anchors = {}; ed.csi = {}; ed.aps = {};
+      ed.anchors = {}; ed.csi = {}; ed.aps = {}; ed.byHand = new Set();   // a new model: its positions are the reference
+      modelInfo = { key: ed.frame.join(",") + "|new", info };
       ed.udr = info.udr ? P(info.udr[0], info.udr[1]) : null;
       if (info.rooms.length) {
         ed.rooms = info.rooms.map((r) => {
@@ -534,10 +549,67 @@
         const count = {}; ed.rooms.forEach((r) => { count[r.name] = (count[r.name] || 0) + 1; });
         ed.rooms.forEach((r) => { if (count[r.name] > 1) r.name = `${r.name} (${floorName(r.floor)})`; });
       }
+      const got = await placeFromModel(info);
       sel = null; recalcAuto(); renderFloors(); resize(); updatePanel();
-      say(`3D model loaded${info.rooms.length ? ` with ${info.rooms.length} rooms` : ""}${fl.length ? ` on ${fl.length} floors (pick one above to place its devices)` : ""}. Check the room names, then Save.`);
+      say(`3D model loaded${info.rooms.length ? ` with ${info.rooms.length} rooms` : ""}${fl.length ? ` on ${fl.length} floors` : ""}. ${placedNote(got)} Check the room names, then Save.`);
     } catch (err) { console.warn(err); say("Couldn't read that model: " + (err.message || err), true); }
   });
+  /* Devices the 3D model places: a model can hold Home Assistant entities by id (an object
+   * named `light.desk`, or the exporter's entity list). A device whose Home Assistant device
+   * has one of them is pinned there, on the floor at that height. */
+  async function placeFromModel(info) {
+    const ents = info.entities || {}, fr = ed.frame;
+    if (!fr || !Object.keys(ents).length) return { none: "no Home Assistant entities in the model" };
+    let g;
+    try { const r = await fetch("api/ha/groups", { cache: "no-store" }); g = await r.json(); if (!r.ok) throw new Error(g.error || r.status); }
+    catch (err) { return { none: "Home Assistant could not be asked (" + (err.message || err) + ")" }; }
+    const k = 100 / fr[2], tol = 0.3 * (fr[2] > 200 ? 100 : 1);
+    const floorAt = (e, p) => {
+      if (ed.floors.length < 2) return 0;
+      if (e.y != null) { let f = 0; ed.floors.forEach((x, i) => { if (e.y >= x.y - tol) f = i; }); return f; }
+      const r = ed.rooms.find((r) => p[0] >= r.x && p[0] <= r.x + r.w && p[1] >= r.y && p[1] <= r.y + r.h && (!r.pts || window.PresenceInPoly({ x: p[0], y: p[1] }, polyPts(r))));
+      return r ? r.floor || 0 : 0;
+    };
+    const placed = [], moved = [], kept = [];
+    const put = (kind, key, list, name, floors) => {
+      const id = (list || []).find((x) => ents[x]); if (!id) return;
+      if (ed.byHand.has(kind + ":" + key)) { kept.push(name); return; }          // placed by hand: the person's choice wins
+      const e = ents[id], c = clampPt({ x: (e.x - fr[0]) * k, y: (e.z - fr[1]) * k }), p = [c.x, c.y], f = floorAt(e, p);
+      const was = ed[kind][key], wasF = floors[key];
+      ed[kind][key] = p;
+      if (ed.floors.length >= 2) { if (f || kind !== "aps") floors[key] = f; else delete floors[key]; }
+      placed.push(name);
+      if (!was || Math.hypot(was[0] - p[0], was[1] - p[1]) > 0.05 || wasF !== floors[key]) moved.push(name);
+    };
+    for (const [mac, list] of Object.entries(g.anchors || {})) if (st.anchors[mac]) put("anchors", mac, list, st.anchors[mac].name || mac, ed.devFloors);
+    for (const [name, list] of Object.entries(g.sensors || {})) { const n = (st.csi || {})[name]; if (n && !(n.mac && st.anchors[n.mac])) put("csi", name, list, name, ed.devFloors); }
+    for (const [mac, list] of Object.entries(g.aps || {})) if ((st.radios || {})[mac]) put("aps", mac, list, st.radios[mac].name || mac, ed.apFloors);
+    return { placed, moved, kept };
+  }
+  /* The model already loaded, read once per editor session (it is cached by the browser). */
+  let modelInfo = null;
+  async function loadedModelInfo() {
+    const key = (ed.frame || []).join(",") + "|" + (ed.modelFile ? "new" : ed.modelUrl);
+    if (modelInfo && modelInfo.key === key) return modelInfo.info;
+    if (!ed.modelFile && !ed.modelUrl) throw new Error("no saved 3D model");
+    const G = await import("./glb.js");
+    const root = await G.loadGLB(ed.modelFile ? await ed.modelFile.arrayBuffer() : ed.modelUrl);   // the versioned URL: never a cached older model
+    modelInfo = { key, info: G.analyze(root) };
+    return modelInfo.info;
+  }
+  const list4 = (a) => a.slice(0, 4).join(", ") + (a.length > 4 ? "…" : "");
+  const placedNote = (got) => got.none ? `No device placed from the model: ${got.none}.`
+    : (got.placed.length ? `${got.placed.length} device${got.placed.length === 1 ? "" : "s"} placed where the model puts them (${list4(got.placed)}).`
+      : got.kept.length ? "" : "No device of MIRA's matched an entity in the model.")
+      + (got.kept.length ? ` ${got.kept.length} placed by hand kept where you put ${got.kept.length === 1 ? "it" : "them"} (${list4(got.kept)}).` : "");
+  q("pePlaceModel").onclick = async () => {
+    if (!ed.model || !ed.frame) { say("Import a 3D model first.", true); return; }
+    say("Looking for your devices in the 3D model…");
+    try {
+      const got = await placeFromModel(await loadedModelInfo());
+      recalcAuto(); updatePanel(); say(placedNote(got).trim() + (got.moved && got.moved.length ? " Save to keep them." : ""), !!got.none);
+    } catch (err) { console.warn(err); say("Couldn't read the 3D model: " + (err.message || err), true); }
+  };
   q("peNoModel").onclick = () => { ed.model = null; ed.modelFile = null; ed.frame = null; updatePanel(); say("3D model removed. The 3D view will use plain rooms."); };
 
   q("peNoImg").onclick = () => { Object.assign(pic(), { url: null, el: null, file: null }); updatePanel(); say("Picture removed. Rooms are kept."); };
@@ -558,6 +630,7 @@
       floors: ed.floors.length >= 2 ? ed.floors.map((f) => ({ name: f.name, y: r3(f.y) })) : undefined,
       room_floors: ed.floors.length >= 2 ? Object.fromEntries(ed.rooms.filter((r) => r.floor).map((r) => [r.name.trim(), r.floor])) : undefined,
       ap_floors: ed.floors.length >= 2 ? Object.fromEntries(Object.entries(ed.apFloors).filter(([, i]) => i > 0 && i < ed.floors.length)) : undefined,
+      by_hand: ed.byHand.size ? [...ed.byHand] : undefined,
       dev_floors: ed.floors.length >= 2 ? Object.fromEntries(Object.entries(ed.devFloors).filter(([, i]) => i >= 0 && i < ed.floors.length)) : undefined,
       model: ed.model, model_frame: ed.model ? ed.frame : undefined,
       rooms: Object.fromEntries(ed.rooms.map((r) => {

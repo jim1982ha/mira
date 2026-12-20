@@ -334,3 +334,15 @@ def test_ap_links_from_neighbour_scans_and_mesh():
     assert links == [{"kind": "scan", "by": "AP Living", "heard": "AP Pool", "bssid": "aa:00:00:00:02:01", "band": None,
                       "channel": 36, "rssi": -65, "signal": None, "seen": 90},
                      {"kind": "mesh", "by": "AP Pool", "heard": "AP Living", "rssi": -61, "seen": 100}]
+
+
+def test_a_devices_entities_found_by_mac_and_by_a_sensors_entity():
+    from mira.homeassistant import device_entities_for
+    groups = [{"mac": "aa:bb:cc:00:00:01", "e": ["light.desk_lamp", "sensor.desk_lamp_rssi"]},
+              {"mac": "", "e": ["camera.porch", "binary_sensor.porch_motion"]},
+              {"mac": "", "e": ["switch.unrelated"]}]
+    devices = [{"mac": "AA:BB:CC:00:00:01", "sensor": None}, {"mac": "aa:bb:cc:00:00:09", "sensor": None}]
+    sensors = [{"name": "Porch camera", "sensor": {"kind": "radar", "moving_entity": "binary_sensor.porch_motion"}}]
+    out = device_entities_for(devices, sensors, groups)
+    assert out["anchors"] == {"aa:bb:cc:00:00:01": ["light.desk_lamp", "sensor.desk_lamp_rssi"]}
+    assert out["sensors"]["Porch camera"] == ["binary_sensor.porch_motion", "camera.porch"]   # its own first

@@ -257,6 +257,23 @@ def _ha_entities(d: Deps, req: Request):
         return fail(502, str(e))
 
 
+@route("GET", "/api/ha/groups")
+def _ha_groups(d: Deps, req: Request):
+    """Read-only: every entity of each device's Home Assistant device, so the floor plan
+    editor can place a device where a 3D model puts one of them."""
+    from .homeassistant import device_entities_for
+    from .settings import read_settings
+    ha = d.shared.read("ha")
+    try:
+        if ha is None:
+            raise LookupError("MIRA is still starting")
+        s = read_settings(d.config_path, [], d.shared.read("synced").devices)
+        radios = ((d.shared.read("state") or {}).get("radios")) or {}
+        return ok(device_entities_for(s.get("devices") or [], s.get("sensors") or [], ha.entity_groups(), radios))
+    except Exception as e:  # noqa: BLE001 - not configured, HA down, bad token
+        return fail(502, str(e))
+
+
 @route("GET", "/api/layout/default")
 def _layout_default(d: Deps, req: Request):
     lay = LayoutStore.default()
