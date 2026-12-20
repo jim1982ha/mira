@@ -388,6 +388,8 @@
   }
   function show(tab) {
     dlg.querySelectorAll("[data-st]").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.st === tab)));
+    const cur = dlg.querySelector(`[data-st="${tab}"]`), bar = cur && cur.parentElement;    // a phone: the tab row scrolls to show it
+    if (bar && bar.scrollWidth > bar.clientWidth) bar.scrollTo({ left: cur.offsetLeft - (bar.clientWidth - cur.offsetWidth) / 2, behavior: "smooth" });
     dlg.querySelectorAll("[data-stp]").forEach((p) => { p.hidden = p.dataset.stp !== tab; });
     dlg.classList.toggle("st-wide", tab === "plan");
     if (tab === "plan" && plan()) { plan().show(); $("stSave").disabled = false; }   // the plan saves even when config.yaml is read-only

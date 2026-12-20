@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.1.29
+
+- Phones and tablets:
+  - Floor plan editor on a phone: the plan takes about half the screen, and
+    the device list follows below; the whole tab scrolls. The toolbar
+    buttons are smaller, the zoom buttons larger.
+  - Floor plan editor on a tablet: the side panel keeps its own column and
+    its resize bar. Before, it could be squeezed to a sliver.
+  - The Settings tabs stay on one line and scroll sideways; the open tab is
+    scrolled into view.
+  - The timeline's hour labels no longer run into each other on a narrow
+    screen.
+  - The editor's navigation hint is hidden below 1000 px, where it ran into
+    the zoom buttons.
+
 ## 0.1.28
 
 - Floor plan editor, Devices list:

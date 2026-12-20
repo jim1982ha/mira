@@ -522,7 +522,9 @@ button.pe-src.hand:hover { background: var(--accent); color: #fff; }
 .pe-msg { order: 10; flex-basis: 100%; margin-right: 0; }
 .pe-msg:empty { display: none; }
 .pe-body { grid-template-columns: minmax(0, 1fr) 12px var(--pe-side, 290px); }
-.pe-split { grid-area: auto; border-left: 0; }
+.pe-split { grid-area: auto; grid-column: 2; border-left: 0; }
+.pe-body > .pe-stage { grid-column: 1; }
+.pe-body > .pe-side { grid-column: 3; }        /* its own column, also where the bar is hidden */
 .pe-body.no-side { grid-template-columns: minmax(0, 1fr) 12px 0; }
 .pe-body.no-side .pe-side { display: none; }
 @media (max-width: 760px) {
@@ -530,3 +532,26 @@ button.pe-src.hand:hover { background: var(--accent); color: #fff; }
   .pe-body, .pe-body.no-side { grid-template-columns: 1fr; }
   .pe-body.no-side .pe-side { display: block; }
 }
+
+/* ---------- small screens (phones) ---------- */
+@media (max-width: 760px) {
+  /* settings tabs: one line that scrolls sideways, never wrapped labels */
+  .st-tabs { display: flex; max-width: 100%; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+  .st-tabs::-webkit-scrollbar { display: none; }
+  .st-tabs button { white-space: nowrap; flex: none; padding: 7px 11px; }
+  /* floor plan editor: the whole tab scrolls; the plan gets most of the screen, the side panel follows below */
+  .st-body:has(> .pe-embed:not([hidden])) { overflow-y: auto; display: block; }
+  .pe-embed:not([hidden]) { display: block; }
+  .pe-embed .pe-head { padding: 8px 10px; gap: 6px; }
+  .pe-embed .pe-tools { gap: 4px; }
+  .pe-embed .pe-tools .btn.small, .pe-right .btn.small { min-height: 30px; padding: 4px 9px; font-size: 12.5px; }
+  .pe-right { margin-left: 0; width: 100%; justify-content: space-between; }
+  .pe-embed .pe-body, .pe-embed .pe-body.no-side { display: block; }
+  .pe-embed .pe-stage { height: max(300px, 52vh); height: max(300px, 52dvh); border-bottom: 1px solid var(--line); }
+  .pe-embed .pe-side { max-height: none; overflow: visible; border-top: 0; padding: 12px 12px 20px; }
+  .pe-zoomhint { display: none; }
+  .pe-zoom .btn { min-width: 40px; min-height: 40px; }
+  .pe-devs li { padding: 5px 2px; }
+}
+@media (min-width: 761px) { body:not(.wall) .pe-split { display: block; } }   /* the main page's bars go below 1000 px; the editor's stays */
+@media (max-width: 999px) { .pe-zoomhint { display: none; } }   /* it would run into the zoom buttons */

@@ -780,9 +780,11 @@ function drawLanes() {
   // hour labels
   c.fillStyle = mut; c.font = "11px system-ui,sans-serif"; c.textAlign = "center";
   const step = tlHours <= 6 ? 3600 : 3 * 3600;
+  let lastEnd = -Infinity;                                   // a narrow screen: skip labels that would touch
   for (let t = Math.ceil(start / step) * step; t < end; t += step) {
     const x = X(t); c.globalAlpha = 0.35; c.fillRect(x, top, 1, laneY(lanes.length - 1) + lane - top); c.globalAlpha = 1;
-    if (x < w - 24 && x > left + 18) c.fillText(fmtTime(t), x, h - 8);
+    const label = fmtTime(t), half = c.measureText(label).width / 2;
+    if (x + half < w - 4 && x - half > left && x - half > lastEnd + 8) { c.fillText(label, x, h - 8); lastEnd = x + half; }
   }
   // playhead
   const px = replay == null ? X(end) : X(replay);
