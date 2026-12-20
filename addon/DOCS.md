@@ -9,11 +9,24 @@ already measures, with a live 2D / 3D floor plan, a timeline and replay.
 2. Enter your console's address and that login below (`unifi_host`,
    `unifi_username`, `unifi_password`) and start the add-on.
 3. Open **MIRA** from the sidebar, then Settings (gear):
-   - **Find devices** lists your Wi-Fi clients with a recommendation. Add the
-     always-on ones that never move.
+   - **Devices → Find on your network** lists your Wi-Fi clients with a
+     recommendation. Add the always-on ones that never move. Motion and
+     presence sensors (cameras, radars, Wi-Fi sensing boards) are added on
+     the same tab.
    - **Floor plan** opens the editor: import a picture or a 3D model of your
-     home and draw the rooms.
-4. Leave the rooms empty and press **Calibrate**.
+     home, draw the rooms and place the devices (from the model, by MIRA,
+     or by hand with X, Y and height).
+4. Leave the rooms empty and press **Calibrate** (5 minutes to 1 hour; the
+   longer, the steadier).
+
+A camera or motion sensor that false alarms on its own (outdoors: plants,
+rain, headlights) can be set to **Needs a second sign** under its card: a
+blip then counts only if, within 2 minutes, it fires again, another sensor
+of the room fires, or the room's Wi-Fi goes over its threshold.
+
+The Live view has a 2D / 3D plan, a timeline with replay, and side tabs
+(Rooms, Devices, Events, Week). The button right of ⓘ opens the **wall
+view**, the plan alone in full screen for a wall tablet (Esc leaves it).
 
 ## Options
 

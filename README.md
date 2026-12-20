@@ -94,8 +94,9 @@ Settings screen saves `config.yaml` there. Secrets come from `.env`, never from
    picture or a 3D model (.glb) of your home, draw and name the rooms, and
    place the router and devices. Until then each room is drawn as a plain
    box; *Sample plan* in the editor gives a starting point.
-4. **Calibrate:** leave the rooms empty and press **Calibrate** (about 10
-   minutes). Use the **▾** next to it to calibrate one room while you are in
+4. **Calibrate:** leave the rooms empty and press **Calibrate** (5 minutes
+   to 1 hour, 10 by default; longer learns a steadier baseline, so choose
+   1 hour when the home can stay empty that long). Use the **▾** next to it to calibrate one room while you are in
    another. Without a calibration MIRA learns a baseline on its own, but a
    deliberate one is better. Calibrate again after moving furniture or devices.
 
@@ -183,17 +184,28 @@ directly with its read-only account.
 One screen: the floor plan (2D or 3D) in the middle, a timeline of every room
 under it, and a side panel with four tabs: **Rooms** (each room's state and
 why, in plain words), **Devices** (each Wi-Fi device and sensor with a verdict:
-Working, Learning, Too few readings, Signal never changes...), **Events** and
-**Week** (busy hours). Room states, explanations and device verdicts are
+Working, Learning, Too few readings, Signal never changes..., grouped by room,
+with a search box; opening one zooms the plan onto it), **Events** (the room
+filter chips scroll sideways; clicking an event replays that moment on the
+timeline) and **Week** (busy hours). Room states, explanations and device verdicts are
 decided by the server (`roomstate.py`, `devicestate.py`); the page only draws
 them, so live view, replay and Home Assistant always agree.
 
-The plan is animated. WiFi waves radiate from the UDR,
-and each device is linked to it by a signal path. Calm paths are thin and
-blue. When someone crosses a path, it swells, bends and turns orange, with
-the bend following the motion score. Each room shows a figure: **walking**
-when there's movement, **standing** when the room is still occupied, nothing
-when it's empty.
+The plan is animated. WiFi waves radiate from the UDR and the access points,
+and each device is linked to its access point by a signal path, with dots
+flowing along it. Calm paths are thin and blue. When someone crosses a path,
+it swells, bends and turns orange, with the bend following the motion score.
+In 3D, the part of a path hidden behind a wall or furniture shows as a faint
+dashed line, and a small ring marks each spot where it goes through a wall.
+Motion, presence and Wi-Fi sensing sensors are violet hexagons with violet
+ripples; in 3D the ripples start from the sensor's height (hanging down from
+a wall or ceiling camera). Each room shows a figure (1.80 m tall in a 3D
+model): **walking** when there's movement, **standing** when the room is
+still occupied, nothing when it's empty. The ⓘ button explains the colours.
+
+**Wall view** (the button right of ⓘ): the plan alone, filling the screen,
+for a wall tablet. Esc or the same button leaves it. Opening MIRA at
+`…/#wall` starts in it.
 
 Be clear about what this shows: signal strength can't locate a person inside
 a room or read their pose. The figure is a status indicator drawn on the most
@@ -244,7 +256,9 @@ Settings → **Floor plan**:
   really are. Each device's icon in the side panel says where its position
   comes from (placed by MIRA in its room, from the 3D model, or set by hand);
   click it to choose another, or to type X, Y and Z (height, for the 3D view)
-  or click the plan. **Reset positions** puts every device back where the 3D
+  or click the plan. A device placed from the 3D model also takes its height
+  from it (the middle of the object, above its floor); its menu shows the
+  model's X, Y and Z, and Set by hand starts from them. **Reset positions** puts every device back where the 3D
   model or MIRA places it.
 - **Scale**: the ruler (bottom right of the plan) is a line 5 m long by the
   scale MIRA has. Drag its ends onto something you know, click its length and
@@ -272,8 +286,9 @@ can be up to 80 MB.
   to replay a minute (the plan, rooms and their explanations show what was
   recorded then), or press play: busy stretches play at 6 minutes a second,
   quiet ones at 90. **● Live** jumps back to now.
-* **Display** menu: show or hide the room chips, the device names and the
-  Wi-Fi waves. During replay the waves are dimmed so people stay visible.
+* **Display** menu: show or hide the room and access point names (rooms with
+  their state; in 3D, names that would overlap take turns), the device names
+  and the Wi-Fi waves. During replay the waves are dimmed so people stay visible.
 * **Week tab:** a heatmap of the busy hours, averaged over 7 days.
 * **Events tab:** activity started, room empty, movement, phone arrived or
   left, calibration. You can filter by room. "Enable notifications" shows
@@ -342,6 +357,9 @@ plants, rain or headlights) can be set to **Needs a second sign** in
 Settings (`confirm: true` in the sensor): a blip then counts only if, within
 2 minutes, the same sensor fires again, another sensor of the room fires, or
 the room's Wi-Fi score goes over the threshold.
+
+Each sensor's card in Settings → Devices shows all its fields, with a
+one-line summary above that follows what you type.
 
 If an entity id is wrong, or the token is refused, Mira logs it once at
 start-up (the add-on's Log tab, or `docker logs mira`).
@@ -430,6 +448,14 @@ The traffic is negligible.
 * Phones, laptops and anything that moves are bad anchors.
 * Devices that sleep (battery IoT) give sparse readings. Mains-powered ones
   that stream (TV, Chromecast, cameras) are best.
+* A camera or motion sensor that false alarms on its own (outdoors: plants,
+  rain, headlights) → tick **Needs a second sign** on it (see CSI and radar
+  sensors).
+* Troubleshooting, read-only: `api/explain?zone=<room>&t=<unix time>` says
+  why a room was flagged; `api/diag` gives each device's calibration and
+  recent signal windows; `api/diag?aps=1` shows how the access points hear
+  each other in UniFi's neighbour scans, with a summary of what those scans
+  hold.
 
 ## Try it without a UniFi router
 
