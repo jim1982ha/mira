@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.45
+
+- 3D view: a motion or presence sensor's violet waves start from the sensor
+  itself. Mounted high (a wall or ceiling camera, a radar), they hang down
+  from it, over the space it watches. Before, they always rose from the
+  floor, whatever the sensor's height.
+
 ## 0.1.44
 
 - Devices placed from the 3D model now also take their height from it (the

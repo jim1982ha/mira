@@ -243,7 +243,11 @@ function build() {
     const waves = [];
     for (let i = 0; i < 3; i++) {
       const m = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 16, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshBasicMaterial({ color: theme.spark, transparent: true, opacity: 0.2, depthWrite: false, wireframe: true }));
-      m.position.set(c.x, 0.1, c.z); g.add(m); waves.push(m);
+      // from the sensor itself: on the floor a dome rising from it; mounted higher (a wall or
+      // ceiling camera, a radar), a dome hanging below it, over the space it watches
+      const up = py > (M ? 0.5 * wpm : 0.4);
+      if (up) m.rotation.x = Math.PI;
+      m.position.set(c.x, up ? py : 0.1, c.z); g.add(m); waves.push(m);
     }
     csi[name] = { puck, waves, pos: c, zone: data.state.csi[name].zone };
   }
