@@ -1,5 +1,5 @@
 name: MIRA
-version: "0.1.45"
+version: "0.1.46"
 slug: mira
 description: Motion and presence per room from your UniFi Wi-Fi signals, with a live floor plan.
 url: https://github.com/jim1982ha/mira

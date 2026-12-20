@@ -353,6 +353,17 @@ def test_ap_links_from_neighbour_scans_and_mesh():
                      {"kind": "mesh", "by": "AP Pool", "heard": "AP Living", "rssi": -61, "seen": 100}]
 
 
+def test_ap_links_find_a_network_the_device_list_does_not_name():
+    from mira.sources import ap_scan_summary, parse_ap_links
+    devices = {"data": [{"mac": "aa:00:00:00:01:00", "name": "AP Living", "vap_table": [{"bssid": "aa:00:00:00:01:01", "essid": "Home"}]},
+                        {"mac": "aa:00:00:00:02:00", "name": "AP Pool", "vap_table": [{"bssid": "aa:00:00:00:02:01", "essid": "Home"}]}]}
+    rogue = {"data": [{"ap_mac": "aa:00:00:00:01:00", "bssid": "ae:00:00:00:02:07", "essid": "Home", "rssi": 25},    # its 5 GHz guest
+                      {"ap_mac": "aa:00:00:00:01:00", "bssid": "ff:11:22:33:44:55", "essid": "Next door", "rssi": 10}]}
+    assert [(x["by"], x["heard"], x["rssi"]) for x in parse_ap_links(rogue, devices)] == [("AP Living", "AP Pool", -70)]
+    assert ap_scan_summary(rogue, devices) == {"access_points": 2, "scan_entries": 2, "scanning_aps": 1,
+                                               "on_our_network_names": 1, "wireless_uplinks": 0}
+
+
 def test_a_devices_entities_found_by_mac_and_by_a_sensors_entity():
     from mira.homeassistant import device_entities_for
     groups = [{"mac": "aa:bb:cc:00:00:01", "e": ["light.desk_lamp", "sensor.desk_lamp_rssi"], "name": "Desk lamp"},

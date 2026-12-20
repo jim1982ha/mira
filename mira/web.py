@@ -448,7 +448,8 @@ def _diag(d: Deps, req: Request):
         return ok({k: lay[k] for k in keep if k in lay} | {"rooms": sorted(lay.get("rooms") or {})})
     if req.query.get("aps"):
         try:
-            return ok({"t": time.time(), "links": d.discovery.ap_links()})
+            links, summary = d.discovery.ap_links()
+            return ok({"t": time.time(), "links": links, "summary": summary})
         except Exception as e:  # noqa: BLE001 - UniFi down or not the API source
             return fail(502, f"UniFi: {e}")
     cal, hist = load("calibration.json"), load("baseline.json")

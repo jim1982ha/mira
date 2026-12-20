@@ -161,15 +161,22 @@ def parse_ap_links(rogue: dict, devices: dict) -> list[dict]:
     each wireless (mesh) uplink from /stat/device. rssi in dBm; seen = when UniFi last updated it."""
     devs = [d for d in (devices or {}).get("data", []) if d.get("mac")]
     name = {d["mac"].lower(): d.get("name") or d.get("model") or d["mac"] for d in devs}
-    owner = {}                                            # BSSID -> the AP that sends it
+    owner, mid = {}, {}                                   # BSSID -> the AP that sends it; its middle 4 bytes -> the AP
     for d in devs:
+        m = d["mac"].lower()
+        mid[m[3:14]] = m
         for v in d.get("vap_table") or []:
             if v.get("bssid"):
-                owner[v["bssid"].lower()] = d["mac"].lower()
+                owner[v["bssid"].lower()] = m
+                mid[v["bssid"].lower()[3:14]] = m
     out = []
     for e in (rogue or {}).get("data", []):
         b, by = (e.get("bssid") or "").lower(), (e.get("ap_mac") or "").lower()
-        if b in owner and by in name and owner[b] != by:
+        # UniFi derives each network's BSSID from the AP's MAC (first and last byte changed):
+        # one of ours that the device list doesn't name exactly still has the AP's middle bytes
+        src = owner.get(b) or mid.get(b[3:14])
+        if src and by in name and src != by:
+            owner[b] = src
             rssi = e.get("rssi")
             rssi = (rssi - 95) if isinstance(rssi, (int, float)) and rssi > 0 else rssi   # UniFi gives dB above -95
             out.append({"kind": "scan", "by": name[by], "heard": name[owner[b]], "bssid": b,
@@ -182,6 +189,20 @@ def parse_ap_links(rogue: dict, devices: dict) -> list[dict]:
             out.append({"kind": "mesh", "by": name[d["mac"].lower()], "heard": name.get(to, to),
                         "rssi": up.get("signal") if up.get("signal") is not None else up.get("rssi"), "seen": d.get("last_seen")})
     return out
+
+
+def ap_scan_summary(rogue: dict, devices: dict) -> dict:
+    """What UniFi's neighbour scans hold at all, to tell 'our access points are not in them'
+    from 'MIRA did not recognise them': entries, those on one of our network names, wireless uplinks."""
+    devs = [d for d in (devices or {}).get("data", []) if d.get("mac")]
+    ours = {v.get("essid") for d in devs for v in d.get("vap_table") or [] if v.get("essid")}
+    scans = (rogue or {}).get("data", [])
+    by_ap: dict[str, int] = {}
+    for e in scans:
+        by_ap[e.get("ap_mac") or "?"] = by_ap.get(e.get("ap_mac") or "?", 0) + 1
+    return {"access_points": len(devs), "scan_entries": len(scans), "scanning_aps": len(by_ap),
+            "on_our_network_names": sum(1 for e in scans if e.get("essid") in ours),
+            "wireless_uplinks": sum(1 for d in devs if (d.get("uplink") or {}).get("type") == "wireless")}
 
 
 class UnifiApiSource:
@@ -239,8 +260,9 @@ class UnifiApiSource:
         self._refresh_radios()
         return readings
 
-    def ap_links(self) -> list[dict]:
-        return parse_ap_links(self._get("stat/rogueap"), self._get("stat/device"))
+    def ap_links(self) -> tuple[list[dict], dict]:
+        rogue, devices = self._get("stat/rogueap"), self._get("stat/device")
+        return parse_ap_links(rogue, devices), ap_scan_summary(rogue, devices)
 
     def clients_and_radios(self) -> tuple[list[dict], dict[str, Radio]]:
         """Wi-Fi client records (parse_wifi_clients) and the access points, for device discovery."""

@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.46
+
+- Troubleshooting (`api/diag?aps=1`): access points now recognise each
+  other's networks in UniFi's neighbour scans even when the network's BSSID
+  differs from the one UniFi lists for it, and the answer says what the
+  scans hold at all (entries, those on your own network names, wireless
+  uplinks). This is to judge whether the signal between access points can
+  help detection. Detection itself is unchanged.
+
 ## 0.1.45
 
 - 3D view: a motion or presence sensor's violet waves start from the sensor

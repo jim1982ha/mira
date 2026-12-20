@@ -232,7 +232,7 @@ class Discovery:
     def _clients(self):
         return self._client().clients_and_radios()
 
-    def ap_links(self) -> list[dict]:
+    def ap_links(self) -> tuple[list[dict], dict]:
         """How the access points hear each other (read-only, for api/diag)."""
         with self._lock:
             if self.cfg is None:
