@@ -112,6 +112,7 @@
     }
     if (zoom.z === 1) { zoom.x = 0; zoom.y = 0; }
     const fit = q("peZoomFit"); if (fit) fit.disabled = zoom.z === 1;
+    if (zoom.z !== 1) { const h = document.querySelector(".pe-zoomhint"); if (h) h.hidden = true; }   // learned: out of the way
   }
   const zoomAt = (px, py, f) => { const z = Math.min(8, Math.max(1, zoom.z * f)), k = z / zoom.z; setZoom(z, px - (px - zoom.x) * k, py - (py - zoom.y) * k); draw(); };
   const clampPt = (p) => ({ x: Math.min(ed.size[0], Math.max(0, p.x)), y: Math.min(ed.size[1], Math.max(0, p.y)) });
@@ -343,6 +344,8 @@
     draw();
   }
   /* The device list: show or hide each marker, put it on the floor shown, pick it to find it on the plan. */
+  const EYE = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
+  const EYE_OFF = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><path d="M4 4l16 16"/></svg>';
   const KIND_LABEL = { aps: "Access point", anchors: "Wi-Fi device", csi: "Sensor" };
   const ptFloor = (p) => (p.kind === "aps" ? apFloor(p.key) : devFloor(p.key, p.zone));
   function renderDevs() {
@@ -351,29 +354,18 @@
       ? (a.zone || "").localeCompare(b.zone || "") || a.key.localeCompare(b.key) : a.kind === "aps" ? -1 : 1);
     q("peDevCount").textContent = all.length ? `${all.length - all.filter((p) => ed.hidden.has(p.kind + ":" + p.key)).length} of ${all.length} shown` : "";
     q("peDevs").innerHTML = sorted.map((p) => {
-      const id = p.kind + ":" + p.key, shown = !ed.hidden.has(id), here = ptFloor(p) === ed.floor;
+      const id = p.kind + ":" + p.key, shown = !ed.hidden.has(id);
       const name = p.label.split(" · ")[0];
-      const fl = many ? `<button class="pe-fl${here ? " on" : ""}" data-fl="${esc(id)}" title="${here ? `On ${esc(floorName(ed.floor))}` : `On ${esc(floorName(ptFloor(p)))}: click to put it on ${esc(floorName(ed.floor))}`}" aria-pressed="${here}">${here ? "✓" : ""}</button>` : "";
+      const fl = many ? `<select class="pe-fl" data-fl="${esc(id)}" title="Floor this device is on" aria-label="Floor of ${esc(name)}">${ed.floors.map((_, i) => `<option value="${i}"${i === ptFloor(p) ? " selected" : ""}>${esc(floorName(i))}</option>`).join("")}</select>` : "";
       return `<li class="${shown ? "" : "off"}${picked === p.key ? " picked" : ""}">
-        <button class="pe-eye" data-eye="${esc(id)}" title="${shown ? "Hide on the plan" : "Show on the plan"}" aria-pressed="${shown}">${shown ? "●" : "○"}</button>${fl}
-        <button class="pe-dev" data-pick="${esc(p.key)}" title="Find it on the plan"><b>${esc(name)}</b><small>${esc(KIND_LABEL[p.kind])}${p.zone ? " · " + esc(p.zone) : ""}${many && !here ? " · " + esc(floorName(ptFloor(p))) : ""}</small></button></li>`;
+        <button class="pe-eye" data-eye="${esc(id)}" title="${shown ? "Hide on the plan" : "Show on the plan"}" aria-pressed="${shown}">${shown ? EYE : EYE_OFF}</button>
+        <button class="pe-dev" data-pick="${esc(p.key)}" title="Find it on the plan"><b>${esc(name)}</b><small>${esc(KIND_LABEL[p.kind])}${p.zone ? " · " + esc(p.zone) : ""}</small></button>${fl}</li>`;
     }).join("") || '<li class="none">No devices yet</li>';
   }
   q("peDevs").addEventListener("click", (e) => {
-    const eye = e.target.closest("[data-eye]"), fl = e.target.closest("[data-fl]"), pick = e.target.closest("[data-pick]");
+    const eye = e.target.closest("[data-eye]"), pick = e.target.closest("[data-pick]");
     if (eye) { const id = eye.dataset.eye; if (ed.hidden.has(id)) ed.hidden.delete(id); else ed.hidden.add(id); }
-    else if (fl) {
-      const [kind, ...rest] = fl.dataset.fl.split(":"), key = rest.join(":"), p = allPoints().find((x) => x.kind === kind && x.key === key);
-      if (!p) return;
-      if (ptFloor(p) === ed.floor) {                                 // already here: back to its usual floor
-        if (kind === "aps") delete ed.apFloors[key]; else delete ed.devFloors[key];
-      } else {
-        if (!ed[kind][key]) ed[kind][key] = [p.x, p.y];             // keep it where it stands: its room may not be on this floor
-        if (kind === "aps") { if (ed.floor) ed.apFloors[key] = ed.floor; else delete ed.apFloors[key]; }
-        else ed.devFloors[key] = ed.floor;
-      }
-      recalcAuto();
-    } else if (pick) {
+    else if (pick) {
       picked = picked === pick.dataset.pick ? null : pick.dataset.pick;
       const p = allPoints().find((x) => x.key === picked);
       if (p) {
@@ -383,6 +375,15 @@
       }
     } else return;
     renderDevs(); draw();
+  });
+  q("peDevs").addEventListener("change", (e) => {                   // floor menu: put the device on that floor
+    const fl = e.target.closest("[data-fl]"); if (!fl) return;
+    e.stopPropagation();
+    const [kind, ...rest] = fl.dataset.fl.split(":"), key = rest.join(":"), p = allPoints().find((x) => x.kind === kind && x.key === key), f = +fl.value;
+    if (!p) return;
+    if (!ed[kind][key]) { const c = clampPt(p); ed[kind][key] = [c.x, c.y]; }   // keep it where it stands (inside the plan): its room may not be on that floor
+    if (kind === "aps") { if (f) ed.apFloors[key] = f; else delete ed.apFloors[key]; } else ed.devFloors[key] = f;
+    recalcAuto(); renderDevs(); draw();
   });
   q("peDevsAll").addEventListener("click", () => { ed.hidden.clear(); renderDevs(); draw(); });
   q("peDevsNone").addEventListener("click", () => { for (const p of allPoints()) if (p.key !== picked) ed.hidden.add(p.kind + ":" + p.key); renderDevs(); draw(); });

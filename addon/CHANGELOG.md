@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.17
+
+- Floor plan editor, Devices list: each device has a floor menu (Floor 1,
+  Floor 2…) saying which floor it is on; pick another to move it there. The
+  show / hide button is an eye.
+- A device moved to a floor where its room isn't drawn stays on the plan
+  (it could land below it, out of sight).
+- The zoom hint goes away once zoom has been used.
+
 ## 0.1.16
 
 - Settings > Devices: every sensor, with or without a Wi-Fi device, has the
