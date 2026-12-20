@@ -278,7 +278,11 @@ try{const t=localStorage.getItem('mira.theme');if(['auto','light','dark'].includ
       <div class="pe-devtools"><button id="peDevsAll" class="btn small ghost">Show all</button><button id="peDevsNone" class="btn small ghost">Hide all</button></div>
       <p class="pe-note pe-devhelp">The eye shows or hides a device on the plan. Click a name to find it. With several floors, the menu on the right says which floor it is on.</p>
       <input id="peDevFind" class="pe-find" type="search" placeholder="Find a device…" aria-label="Find a device" autocomplete="off">
-      <p class="pe-note pe-legend"><span class="pe-src auto">AUTO</span> placed by MIRA <span class="pe-src model">CUBE</span> from the 3D model <span class="pe-src hand">HAND</span> moved by hand: click it to put the device back</p>
+      <ul class="pe-note pe-legend" aria-label="Where each position comes from">
+        <li><span class="pe-src auto"></span>Placed by MIRA</li>
+        <li><span class="pe-src model"></span>From the 3D model</li>
+        <li><span class="pe-src hand"></span>Moved by hand: click it to put the device back</li>
+      </ul>
       <ul id="peDevs" class="pe-devs"></ul>
       <details class="pe-roomlist"><summary><h4>Rooms with devices</h4></summary>
         <ul id="peZones" class="pe-zones"></ul>

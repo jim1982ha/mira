@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.33
+
+- Floor plan editor: the position legend above the device list shows one
+  icon and its label per line, instead of one wrapped sentence where an icon
+  could start a line apart from its text.
+
 ## 0.1.32
 
 - Detection: one stray reading from a slow Wi-Fi device no longer flags its
