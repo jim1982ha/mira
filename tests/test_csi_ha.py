@@ -75,3 +75,12 @@ def test_missing_entity_is_offline_not_clear():
         assert snap["Half"]["missing"] == ["binary_sensor.renamed_moving"]
     finally:
         r.close(); srv.shutdown()
+
+
+def test_a_sensor_says_what_type_it_is():
+    from mira.csi import CsiNode, sensor_type
+    assert sensor_type(CsiNode(name="a", zone="Hall", kind="radar", moving_entity="binary_sensor.hall_motion")) == "motion"
+    assert sensor_type(CsiNode(name="b", zone="Hall", kind="radar", motion_entity="binary_sensor.hall_presence")) == "presence"
+    assert sensor_type(CsiNode(name="c", zone="Hall", kind="radar", motion_entity="binary_sensor.x",
+                               moving_entity="binary_sensor.y")) == "presence"
+    assert sensor_type(CsiNode(name="d", zone="Hall", kind="csi", motion_entity="binary_sensor.z")) == "wifi"

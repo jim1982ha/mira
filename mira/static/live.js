@@ -373,7 +373,9 @@
       ctx.beginPath();
       for (let i = 0; i < 6; i++) { const a = Math.PI / 6 + i * Math.PI / 3; ctx.lineTo(p.x + hs * Math.cos(a), p.y + hs * Math.sin(a)); }
       ctx.closePath(); ctx.fillStyle = C.bg; ctx.fill(); ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.stroke();
-      label(n.kind === "radar" ? "RAD" : "CSI", p.x, p.y + 3.5, col, C.bg, `700 ${Math.max(8, hs * 0.55)}px system-ui,sans-serif`);
+      // what kind of sensor: motion (PIR, camera), presence (e.g. mmWave), Wi-Fi sensing board
+      const tag = { motion: "MOT", presence: "PRES", wifi: "WiFi" }[n.type] || (n.kind === "csi" ? "WiFi" : "PRES");
+      label(tag, p.x, p.y + 3.5, col, C.bg, `700 ${Math.max(7, hs * (tag.length > 3 ? 0.46 : 0.55))}px system-ui,sans-serif`);
       if ((!p.onDevice && names) || n.online === false) label(name + (n.online === false ? " (offline)" : ""), p.x, p.y + hs + 14, C.mut, C.card, `500 ${Math.max(10, Math.min(12, plan.sc * 2.2))}px system-ui,sans-serif`);
     }
 

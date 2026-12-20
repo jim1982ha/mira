@@ -51,6 +51,16 @@ class CsiNode:
     target_entities: str = ""     # optional, radar: "x1 y1 x2 y2 ..." entity ids of each target's X/Y in mm
 
 
+def sensor_type(n: "CsiNode") -> str:
+    """What the sensor is, as Settings shows it: 'motion' (a PIR or a camera's motion: a moving
+    entity only), 'presence' (a presence sensor, e.g. mmWave) or 'wifi' (a Wi-Fi sensing board)."""
+    if n.kind == "csi":
+        return "wifi"
+    only_moving = n.moving_entity and not (n.motion_entity or n.motion_topic or n.score_entity
+                                             or n.target_entities or n.wifi_motion_entity)
+    return "motion" if only_moving else "presence"
+
+
 def target_pairs(spec: str) -> list[tuple[str, str]]:
     """The (x, y) entity pairs of a `target_entities` string."""
     ids = str(spec or "").replace(",", " ").split()
@@ -139,7 +149,7 @@ class CsiHub:
                 norm = None if v["score"] is None else v["score"] / max(n.score_threshold, 1e-9)
                 wifi = v["motion"] if n.kind == "csi" else v["wifi"]
                 senses = n.kind == "csi" or bool(n.wifi_motion_entity)
-                out[name] = {"zone": n.zone, "kind": n.kind, "mac": n.mac, "online": fresh and v["t"] > 0,
+                out[name] = {"zone": n.zone, "kind": n.kind, "type": sensor_type(n), "mac": n.mac, "online": fresh and v["t"] > 0,
                              "motion": v["motion"] if fresh else None,
                              "moving": v["moving"] if fresh else None,
                              "score": v["score"] if fresh else None,

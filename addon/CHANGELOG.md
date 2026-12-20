@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.1.31
+
+- Live plan: sensors are labelled by the type set in Settings:
+  - MOT: motion sensor (PIR, camera);
+  - PRES: presence sensor;
+  - WiFi: Wi-Fi sensing board.
+  Before, every sensor that wasn't a Wi-Fi board showed "RAD", motion sensors
+  included.
+- The replay pill ("Replay · …", "No data recorded at …") sits below the
+  plan's toolbar instead of over it, and is shortened on a narrow screen.
+
 ## 0.1.30
 
 - Floor plan editor: each device on the plan is coloured by where its
