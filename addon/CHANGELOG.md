@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.16
+
+- Settings > Devices: every sensor, with or without a Wi-Fi device, has the
+  same summary bar with Edit / Hide. It is folded once its entity is set and
+  open while new or incomplete, and it names the entity it reads.
+
 ## 0.1.15
 
 - Floor plan editor:

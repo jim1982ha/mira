@@ -21,14 +21,19 @@
   const typeOptions = (t, none) => (none ? `<option value="">No sensor</option>` : "") +
     TYPES.map(([v, l]) => `<option value="${v}"${v === t ? " selected" : ""}>${l}</option>`).join("");
   /* One line saying what a sensor reads, shown while its settings are folded away. */
-  const senSummary = (sn) => { const t = uiType(sn);
-    return t === "motion" ? `Motion sensor · ${sn.moving_entity}` : [t === "csi" ? "Wi-Fi sensing" : "Presence radar", sn.moving_entity && "moving",
-      sn.score_entity && "score", sn.target_entities && "positions", t === "radar" && sn.wifi_motion_entity && "Wi-Fi sensing"].filter(Boolean).join(" · "); };
+  const senSummary = (sn) => { sn = sn || {}; const t = uiType(sn) || "motion";
+    if (t === "motion") return `Motion sensor · ${sn.moving_entity || sn.motion_entity || "no entity yet"}`;
+    return [t === "csi" ? "Wi-Fi sensing board" : "Presence sensor", sn.motion_entity || sn.motion_topic || (t === "csi" && sn.score_entity) || "no entity yet",
+      t === "radar" && sn.moving_entity && "+ moving", sn.target_entities && "+ positions", t === "radar" && sn.wifi_motion_entity && "+ Wi-Fi sensing"].filter(Boolean).join(" · "); };
+  /* Set up enough to fold away: its main entity is filled in. */
+  const senReady = (sn) => { sn = sn || {}; const t = uiType(sn);
+    return t === "motion" ? !!(sn.moving_entity || sn.motion_entity) : t === "csi" ? !!(sn.motion_entity || sn.motion_topic || sn.score_entity) : !!(sn.motion_entity || sn.motion_topic); };
   const entField = (k, label, v, ph, list = "stEntBin", wide = false, hint = "") =>
     `<label${wide ? ' class="st-wide"' : ""}>${label}<input data-k="${k}" value="${esc(v)}" placeholder="${ph}" pattern="${ENT}" spellcheck="false" list="${list}"><small class="ent-chk"></small>${hint ? `<small class="st-hint">${hint}</small>` : ""}</label>`;
   /* A sensor's settings: only the fields of its type, the rarely needed ones under "More". */
-  function sensorBox(sn, standalone, open = true, type = null) {
+  function sensorBox(sn, standalone, open = null, type = null) {
     sn = sn || {};
+    if (open === null) open = !senReady(sn);
     const t = type || uiType(sn) || "motion";
     let main = "", more = "";
     if (t === "motion") {
@@ -51,7 +56,7 @@
         entField("wifi_rate_entity", "Reading rate entity", sn.wifi_rate_entity, "sensor.…_csi_rate", "stEntNum", false, "Ignored below 10 readings a second.") +
         entField("wifi_status_entity", "Status entity", sn.wifi_status_entity, "sensor.…_wifi_status", "stEntNum", false, "Ignored while calibrating, no signal or off.");
     }
-    return `${standalone ? "" : `<button type="button" class="st-sum" data-sum aria-expanded="${open}">${esc(senSummary(sn))}<span>${open ? "Hide" : "Edit"}</span></button>`}
+    return `<button type="button" class="st-sum" data-sum aria-expanded="${open}"><b>${esc(senSummary(sn))}</b><span>${open ? "Hide" : "Edit"}</span></button>
     <div class="st-sensor" data-type="${t}"${open ? "" : " hidden"}>
       ${standalone ? `<label class="st-wide">Type<select data-t="type">${typeOptions(t, false)}</select></label>` : ""}
       ${main}
@@ -76,7 +81,7 @@
         <div>${zone}</div>
         <select data-f="kind" aria-label="Sensor">${typeOptions(type, true)}</select>
         <button class="st-x" title="Remove" aria-label="Remove ${esc(d.name)}">×</button>
-      </div>${d.sensor ? sensorBox(d.sensor, false, !d.sensor.motion_entity && !d.sensor.motion_topic) : ""}</div>`;
+      </div>${d.sensor ? sensorBox(d.sensor, false) : ""}</div>`;
   }
   /* Devices, grouped under their room. Rows are `.st-dev`; the room headings are only labels. */
   function addDevRow(d) {                 // new rows go under one "Added" heading at the end, until Save
@@ -97,7 +102,7 @@
         <input data-f="zone" value="${esc(s.zone)}" list="stZoneList" maxlength="60" required aria-label="Room" placeholder="Room">
         <span></span>
         <button class="st-x" title="Remove" aria-label="Remove">×</button></div>
-      ${sensorBox(s.sensor, true, true, uiType(s.sensor) || "motion")}</div>`;
+      ${sensorBox(s.sensor, true, s.sensor ? null : true, uiType(s.sensor) || "motion")}</div>`;
   }
   const phoneRow = (p) => `<div class="st-row st-phone" data-phone="1">
       <input data-f="name" value="${esc(p.name)}" maxlength="60" required aria-label="Phone name" placeholder="Name">
@@ -410,6 +415,7 @@
     if (sum) {
       const box = sum.nextElementSibling, open = box.hidden;
       box.hidden = !open; sum.setAttribute("aria-expanded", String(open)); sum.querySelector("span").textContent = open ? "Hide" : "Edit";
+      if (!open) sum.querySelector("b").textContent = senSummary(readSensor(box));   // folded: say what it now reads
       return;
     }
     const x = e.target.closest(".st-x"); if (!x) return;

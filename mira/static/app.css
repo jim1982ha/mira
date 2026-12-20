@@ -476,3 +476,4 @@ select.open { outline: 2px solid var(--accent); outline-offset: 1px; }
 .st-sec-head h4 .hint { text-transform: none; letter-spacing: 0; font-weight: 400; margin-left: 6px; }
 .st-sec-head .btn { flex: none; }
 #stSensors:empty::before, #stPhones:empty::before { content: attr(data-empty); display: block; color: var(--mut); font-size: 13px; padding: 4px 0 8px; }
+.st-sum b { font-weight: 400; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
