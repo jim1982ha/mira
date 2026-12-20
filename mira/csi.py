@@ -49,6 +49,7 @@ class CsiNode:
     wifi_rate_entity: str = ""    # optional: CSI packets a second, to tell when Wi-Fi sensing is unusable
     wifi_status_entity: str = ""  # optional: Wi-Fi sensing status text (calibrating / no signal...)
     target_entities: str = ""     # optional, radar: "x1 y1 x2 y2 ..." entity ids of each target's X/Y in mm
+    confirm: bool = False         # "needs a second sign": a lone blip counts only once something confirms it
 
 
 def sensor_type(n: "CsiNode") -> str:
@@ -150,6 +151,7 @@ class CsiHub:
                 wifi = v["motion"] if n.kind == "csi" else v["wifi"]
                 senses = n.kind == "csi" or bool(n.wifi_motion_entity)
                 out[name] = {"zone": n.zone, "kind": n.kind, "type": sensor_type(n), "mac": n.mac, "online": fresh and v["t"] > 0,
+                             "confirm": bool(n.confirm),
                              "motion": v["motion"] if fresh else None,
                              "moving": v["moving"] if fresh else None,
                              "score": v["score"] if fresh else None,

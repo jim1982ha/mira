@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.1.42
+
+- Motion sensors: a new **Needs a second sign** option (Settings → Devices,
+  under each motion sensor). A blip then counts only if, within 2 minutes,
+  the same sensor fires again, another sensor of the room fires, or the
+  room's Wi-Fi score goes over the threshold. Until then the sensor shows
+  "a blip, waiting for a second sign". Meant for outdoor cameras that
+  plants, rain or headlights set off.
+- 3D view: the marks where a Wi-Fi path goes through a wall are much smaller
+  (about 14 cm across), and the sensors' violet waves stay within about a
+  metre of the sensor. In 2D, sensor ripples are smaller too.
+
 ## 0.1.41
 
 - 3D view with a 3D model: a Wi-Fi path that goes through a wall or a piece

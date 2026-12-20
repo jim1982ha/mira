@@ -22,7 +22,7 @@
     TYPES.map(([v, l]) => `<option value="${v}"${v === t ? " selected" : ""}>${l}</option>`).join("");
   /* One line saying what a sensor reads, shown while its settings are folded away. */
   const senSummary = (sn) => { sn = sn || {}; const t = uiType(sn) || "motion";
-    if (t === "motion") return `Motion sensor · ${sn.moving_entity || sn.motion_entity || "no entity yet"}`;
+    if (t === "motion") return `Motion sensor · ${sn.moving_entity || sn.motion_entity || "no entity yet"}${sn.confirm ? " · needs a second sign" : ""}`;
     return [t === "csi" ? "Wi-Fi sensing board" : "Presence sensor", sn.motion_entity || sn.motion_topic || (t === "csi" && sn.score_entity) || "no entity yet",
       t === "radar" && sn.moving_entity && "+ moving", sn.target_entities && "+ positions", t === "radar" && sn.wifi_motion_entity && "+ Wi-Fi sensing"].filter(Boolean).join(" · "); };
   /* Set up enough to fold away: its main entity is filled in. */
@@ -36,7 +36,9 @@
     let main = "", more = "";
     if (t === "motion") {
       main = entField("moving_entity", "Motion entity", sn.moving_entity || sn.motion_entity, "binary_sensor.…_motion", "stEntBin", true,
-        "On when someone moves. The room then stays occupied for the hold time (Detection settings).");
+        "On when someone moves. The room then stays occupied for the hold time (Detection settings).") +
+        `<label class="st-wide st-check"><input type="checkbox" data-c="confirm"${sn.confirm ? " checked" : ""}> Needs a second sign
+          <small class="st-hint">A blip counts only if, within 2 minutes, this sensor fires again, another sensor of the room fires, or the room's Wi-Fi goes over its threshold. For cameras that plants, rain or headlights set off.</small></label>`;
     } else if (t === "radar") {
       main = entField("motion_entity", "Presence entity", sn.motion_entity, "binary_sensor.…_presence", "stEntBin", false, "On while someone is there, even still.") +
         entField("moving_entity", "Moving entity · optional", sn.moving_entity, "binary_sensor.…_moving", "stEntBin", false, "On while they move.");
@@ -111,6 +113,7 @@
     if (!box) return null;
     const o = { kind: KIND[box.dataset.type] || "radar" };
     box.querySelectorAll("[data-k]").forEach((i) => { const v = i.value.trim(); if (v !== "") o[i.dataset.k] = i.dataset.k === "score_threshold" ? Number(v) : v; });
+    box.querySelectorAll("[data-c]").forEach((i) => { if (i.checked) o[i.dataset.c] = true; });
     return o;
   }
   function collect() {

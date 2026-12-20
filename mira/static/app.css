@@ -633,3 +633,6 @@ button.pe-src:hover { filter: brightness(1.25); }
 #peRuler[aria-pressed="true"] { background: #fbbf24; color: #111; border-color: #fbbf24; }
 #peRuler svg { display: block; margin: auto; }
 .pe-legnote { color: var(--mut); }
+.st-sensor label.st-check { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; color: var(--fg); font-weight: 600; font-size: 13px; }
+.st-sensor label.st-check input { width: auto; flex: none; margin: 0; }
+.st-sensor label.st-check small { flex-basis: 100%; font-weight: 400; }

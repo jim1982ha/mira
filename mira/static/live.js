@@ -369,7 +369,7 @@
       if (n.online && !reduce) for (let i = 0; i < 3; i++) {
         const ph = ((time / (3200 - 1800 * k)) + i / 3) % 1;    // half the old pace
         ctx.strokeStyle = hexA(k > 0.5 ? C.hot : C.sense, (0.25 + 0.35 * k) * (1 - ph) * MIRA.waveAlpha(waves)); ctx.lineWidth = 1.5;
-        ctx.beginPath(); ctx.arc(p.x, p.y, hs + ph * hs * 4, 0, Math.PI * 2); ctx.stroke();
+        ctx.beginPath(); ctx.arc(p.x, p.y, hs + ph * hs * 2, 0, Math.PI * 2); ctx.stroke();
       }
       ctx.beginPath();
       for (let i = 0; i < 6; i++) { const a = Math.PI / 6 + i * Math.PI / 3; ctx.lineTo(p.x + hs * Math.cos(a), p.y + hs * Math.sin(a)); }

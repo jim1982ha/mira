@@ -132,6 +132,8 @@ def _sensor(s: Any, who: str) -> dict | None:
         out["score_threshold"] = _num(s["score_threshold"], f"{who}: score threshold", 0.001, 1e6)
     if len(out) == 1:
         raise ValueError(f"{who}: the sensor needs at least one entity or topic")
+    if s.get("confirm"):
+        out["confirm"] = True
     return out
 
 

@@ -120,7 +120,7 @@ API_PRESET = {"window_s": 180.0, "min_samples": 3, "motion_threshold": 1.5, "std
 
 SENSOR_KEYS = ("kind", "motion_entity", "moving_entity", "score_entity", "score_threshold",
                "motion_topic", "moving_topic", "score_topic",
-               "wifi_motion_entity", "wifi_rate_entity", "wifi_status_entity", "target_entities")
+               "wifi_motion_entity", "wifi_rate_entity", "wifi_status_entity", "target_entities", "confirm")
 
 
 def _mac_tag(mac: str) -> str:

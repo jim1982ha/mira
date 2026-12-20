@@ -265,7 +265,7 @@ function build() {
   }
   controls.setBounds(span * 0.75);
   world = { devAt, sz, group: g, rooms, links, csi, figures, rings, halos, theme, span, nR, people, radar, upm: L.upm, P,
-    metre: M ? M.perMeter * M.k : 1 };                           // scene units per metre (1 without a 3D model)
+    metre: M ? M.perMeter * M.k : 1, hasModel: !!M };                           // scene units per metre (1 without a 3D model)
 }
 
 function makeFigure(g, theme) {
@@ -356,11 +356,11 @@ function findCrossings() {
       }
     }
     Lk.cross = found.sort((x, y) => x.t - y.t).slice(0, 6).map((f) => {
-      const r = 0.55 * Math.max(0.35, world.sz);
+      const r = world.hasModel ? 0.07 * world.metre : 0.12 * Math.max(0.35, world.sz);   // ~14 cm across in a model
       const ring = new THREE.Mesh(new THREE.RingGeometry(0.72, 1, 40), new THREE.MeshBasicMaterial({ color: world.theme.spark, transparent: true, opacity: 0.5, depthTest: false, depthWrite: false, side: THREE.DoubleSide }));
       ring.position.copy(f.p); ring.lookAt(f.p.clone().add(f.n)); ring.scale.setScalar(r); ring.renderOrder = 5;
       const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: DOT, color: world.theme.spark, transparent: true, opacity: 0.3, depthTest: false, depthWrite: false }));
-      glow.position.copy(f.p); glow.scale.setScalar(r * 2.2); glow.renderOrder = 5;
+      glow.position.copy(f.p); glow.scale.setScalar(r * 1.6); glow.renderOrder = 5;
       world.group.add(ring, glow);
       return { t: f.t, ring, glow, r };
     });
@@ -440,9 +440,9 @@ function frame(now) {
       const flash = Math.max(0, 1 - near * n * 1.2), on = waves === "on";
       X.ring.visible = X.glow.visible = waves !== "off";
       X.ring.material.color.copy(c); X.glow.material.color.copy(c);
-      X.ring.material.opacity = (on ? 0.45 + 0.5 * flash : 0.2);
-      X.ring.scale.setScalar(X.r * (1 + 0.35 * flash));
-      X.glow.material.opacity = on ? 0.25 + 0.6 * flash : 0.1;
+      X.ring.material.opacity = (on ? 0.35 + 0.45 * flash : 0.15);
+      X.ring.scale.setScalar(X.r * (1 + 0.25 * flash));
+      X.glow.material.opacity = on ? 0.15 + 0.45 * flash : 0.06;
     }
   }
 
@@ -452,7 +452,7 @@ function frame(now) {
     const c = n.online ? T.sense.clone().lerp(T.hot, k) : new THREE.Color(0x777777);
     C.puck.material.emissive.copy(c);
     C.waves.forEach((w, i) => {
-      const ph = ((time / (4000 - 2200 * k)) + i / 3) % 1, r = 0.4 + ph * 3.2;
+      const ph = ((time / (4000 - 2200 * k)) + i / 3) % 1, r = world.hasModel ? (0.1 + ph * 1.1) * world.metre : 0.3 + ph * 1.3;
       w.scale.set(r, r * 0.6, r); w.material.color.copy(c);
       w.material.opacity = n.online && !reduce ? (0.12 + 0.3 * k) * (1 - ph) * window.MIRA.waveAlpha(waves) : 0;
     });

@@ -337,6 +337,12 @@ its own `name` and `zone`. Older configs that list a device's sensor under
 entity id (`..._abcdef_occupancy` → `10:20:30:ab:cd:ef`) or that `mac:`
 names, and uses that device's room.
 
+A motion sensor that false alarms on its own (an outdoor camera set off by
+plants, rain or headlights) can be set to **Needs a second sign** in
+Settings (`confirm: true` in the sensor): a blip then counts only if, within
+2 minutes, the same sensor fires again, another sensor of the room fires, or
+the room's Wi-Fi score goes over the threshold.
+
 If an entity id is wrong, or the token is refused, Mira logs it once at
 start-up (the add-on's Log tab, or `docker logs mira`).
 

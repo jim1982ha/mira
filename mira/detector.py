@@ -68,6 +68,7 @@ def _steady(vals: list[float]) -> list[float]:
     med = statistics.median(vals)
     i = max(range(len(vals)), key=lambda k: abs(vals[k] - med))
     return vals[:i] + vals[i + 1:]
+CONFIRM_S = 120.0         # "needs a second sign": how close in time the confirming sign must be
 LINK_HOLD_MAX_S = 600.0   # Wi-Fi sensing alone keeps a room occupied at most this long after another source last agreed
 
 
@@ -96,6 +97,57 @@ def _percentile(values: list[float], q: float) -> float:
     k = (len(s) - 1) * q
     lo, hi = int(k), min(int(k) + 1, len(s) - 1)
     return s[lo] + (s[hi] - s[lo]) * (k - lo)
+
+
+class SecondSign:
+    """Sensors set to "needs a second sign" (e.g. an outdoor camera's motion, which plants,
+    rain or headlights set off): a blip counts only when, within CONFIRM_S, the same sensor
+    fires again, another sensor of the room fires, or the room's Wi-Fi score crosses the
+    threshold. Unconfirmed, it is passed on as off, with `waiting` set."""
+
+    def __init__(self):
+        self.edges: dict[str, list[float]] = {}      # sensor -> times it turned on
+        self.was_on: dict[str, bool] = {}
+        self.ok: dict[str, bool] = {}                 # confirmed for its current blip
+        self.evidence: dict[str, float] = {}          # zone -> last time something else saw movement
+
+    @staticmethod
+    def _on(node: dict) -> bool:
+        return bool(node.get("moving")) or bool(node.get("motion")) or (node.get("norm") or 0) >= 1.0
+
+    def apply(self, t: float, csi: dict | None, wifi_over: dict[str, bool]) -> dict:
+        if not csi:
+            return csi or {}
+        for z, over in wifi_over.items():
+            if over:
+                self.evidence[z] = t
+        for n in csi.values():
+            if n.get("online") and not n.get("confirm") and self._on(n):
+                self.evidence[n["zone"]] = t
+        out = {}
+        for name, n in csi.items():
+            on = bool(n.get("online")) and self._on(n)
+            if not n.get("confirm"):
+                out[name] = n
+                continue
+            if on and not self.was_on.get(name):
+                self.edges.setdefault(name, []).append(t)
+            self.was_on[name] = on
+            self.edges[name] = [e for e in self.edges.get(name, []) if t - e <= CONFIRM_S]
+            if not on:
+                self.ok[name] = False
+                out[name] = n
+                continue
+            z = n["zone"]
+            others = any(m is not n and m.get("zone") == z and m.get("confirm")
+                         and any(t - e <= CONFIRM_S for e in self.edges.get(k, [])) for k, m in csi.items())
+            if (self.ok.get(name) or len(self.edges[name]) >= 2 or others
+                    or t - self.evidence.get(z, -1e18) <= CONFIRM_S):
+                self.ok[name] = True
+                out[name] = n
+            else:
+                out[name] = {**n, "moving": False, "motion": False, "norm": None, "waiting": True}
+        return out
 
 
 def fuse_sensors(csi: dict | None, zones, threshold: float) -> dict[str, dict]:
@@ -132,6 +184,7 @@ class Detector:
                  state_dir: str | None = None, learn_min_s: float = 600.0, phone_away_s: float = 180.0,
                  extra_zones: list[str] | None = None, now: float | None = None):
         self.cfg = cfg
+        self._second = SecondSign()
         self.anchors = {a.mac: AnchorState(a) for a in anchors}
         self.phones = {p.mac: p for p in (phones or [])}
         self.phone_seen: dict[str, float] = {}
@@ -381,6 +434,7 @@ class Detector:
             self._finish_calibration()
 
         wifi_score = dict(zone_score)                 # before the sensors are fused in
+        csi = self._second.apply(t, csi, {z: s >= c.motion_threshold for z, s in wifi_score.items()})
         sensors = fuse_sensors(csi, self.zones, c.motion_threshold)
         for z, f in sensors.items():
             zone_ready[z] = True
