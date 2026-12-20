@@ -228,6 +228,14 @@ try{const t=localStorage.getItem('mira.theme');if(['auto','light','dark'].includ
           <button id="peDefault" class="btn small ghost" title="Load the sample plan that ships with MIRA (plain rooms, no picture)">Sample plan</button>
           <button id="peAddFloor" class="btn small ghost" title="A home on several floors: each floor gets its own picture and rooms">Add floor</button>
         </div>
+        <div class="dispwrap">
+          <button id="peDispBtn" class="btn small ghost" aria-expanded="false" aria-controls="peDispMenu" title="What the plan shows">Display ▾</button>
+          <div id="peDispMenu" class="dispmenu" hidden>
+            <label class="dm-row"><span><b>Room names</b><small>each room's label</small></span><input id="peRoomsChk" type="checkbox" class="st-switch"></label>
+            <label class="dm-row"><span><b>Device names</b><small>the label next to each device; a device you point at or pick keeps its label</small></span><input id="peNamesChk" type="checkbox" class="st-switch"></label>
+            <label class="dm-row"><span><b>Other floors</b><small>devices of the other floors, faded</small></span><input id="peAwayChk" type="checkbox" class="st-switch"></label>
+          </div>
+        </div>
         <div id="peFloors" class="seg pe-floors" role="group" aria-label="Floor" hidden></div>
         <span id="peMsg" class="pe-msg" role="status"></span>
       </div>

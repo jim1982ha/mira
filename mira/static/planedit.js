@@ -18,6 +18,9 @@
   let view = null;         // plan -> screen transform
   let drag = null, sel = null, hover = null;
   let picked = null;        // device picked in the list: ringed on the plan
+  // what the plan shows (Display menu), kept on this device
+  const pref = (k, d) => { try { const v = localStorage.getItem("mira.pe." + k); return v == null ? d : v === "1"; } catch (e) { return d; } };
+  const show = { rooms: pref("rooms", true), names: pref("names", true), away: pref("away", true) };
   let selRadar = null;      // positioning radar picked on the plan: {name, key}
   let poll = null;          // live state refresh while the editor is open (radar dots)
   let base = null;          // the layout as loaded, to tell unsaved changes
@@ -131,7 +134,7 @@
   const clampPt = (p) => ({ x: Math.min(ed.size[0], Math.max(0, p.x)), y: Math.min(ed.size[1], Math.max(0, p.y)) });
 
   // every marker the plan can show (the device list too); points(): those shown, not hidden
-  const points = () => allPoints().filter((p) => !ed.hidden.has(p.kind + ":" + p.key));
+  const points = () => allPoints().filter((p) => !ed.hidden.has(p.kind + ":" + p.key) && (show.away || !p.away || p.key === picked));
   function allPoints() {
     const out = [];
     // radios where the live view puts them (PresenceLayout applies the pins: same rule, one place)
@@ -399,6 +402,15 @@
     if (kind === "aps") { if (f) ed.apFloors[key] = f; else delete ed.apFloors[key]; } else ed.devFloors[key] = f;
     recalcAuto(); renderDevs(); draw();
   });
+  /* Display menu */
+  for (const [k, id] of [["rooms", "peRoomsChk"], ["names", "peNamesChk"], ["away", "peAwayChk"]]) {
+    q(id).checked = show[k];
+    q(id).addEventListener("change", (e) => { e.stopPropagation(); show[k] = e.target.checked; try { localStorage.setItem("mira.pe." + k, show[k] ? "1" : "0"); } catch (err) { /* private mode */ } draw(); });
+  }
+  const dispMenu = (open) => { q("peDispMenu").hidden = !open; q("peDispBtn").setAttribute("aria-expanded", String(open)); };
+  q("peDispBtn").addEventListener("click", () => dispMenu(q("peDispMenu").hidden));
+  document.addEventListener("pointerdown", (e) => { if (!q("peDispMenu").hidden && !e.target.closest("#peDispMenu, #peDispBtn")) dispMenu(false); });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !q("peDispMenu").hidden) { e.stopPropagation(); dispMenu(false); q("peDispBtn").focus(); } }, true);
   q("peDevsAll").addEventListener("click", () => { ed.hidden.clear(); renderDevs(); draw(); });
   q("peDevsNone").addEventListener("click", () => { for (const p of allPoints()) if (p.key !== picked) ed.hidden.add(p.kind + ":" + p.key); renderDevs(); draw(); });
   q("peZoomIn").addEventListener("click", () => zoomAt(view.W / 2, view.H / 2, 1.5));
@@ -764,9 +776,11 @@
       ctx.strokeStyle = col; ctx.lineWidth = on ? 2.5 : 1.5; ctx.setLineDash(zone ? [] : [5, 4]); ctx.stroke(); ctx.setLineDash([]);
       if (on && r.pts) { ctx.strokeStyle = hexA(col, 0.5); ctx.lineWidth = 1; ctx.setLineDash([2, 3]); ctx.strokeRect(a.x, a.y, w, h); ctx.setLineDash([]); }
       ctx.font = "600 12.5px system-ui,sans-serif"; ctx.textAlign = "left";
-      const tw = ctx.measureText(r.name || "(no name)").width;
-      ctx.fillStyle = hexA(C.bg, 0.85); ctx.fillRect(lx + 4, ly + 4, tw + 10, 19);
-      ctx.fillStyle = zone ? C.fg : C.mut; ctx.fillText(r.name || "(no name)", lx + 9, ly + 18);
+      if (show.rooms || on) {
+        const tw = ctx.measureText(r.name || "(no name)").width;
+        ctx.fillStyle = hexA(C.bg, 0.85); ctx.fillRect(lx + 4, ly + 4, tw + 10, 19);
+        ctx.fillStyle = zone ? C.fg : C.mut; ctx.fillText(r.name || "(no name)", lx + 9, ly + 18);
+      }
       if (on) for (const [cx, cy] of [[a.x, a.y], [b.x, a.y], [a.x, b.y], [b.x, b.y]]) {
         ctx.fillStyle = C.bg; ctx.strokeStyle = col; ctx.lineWidth = 2;
         ctx.fillRect(cx - 5, cy - 5, 10, 10); ctx.strokeRect(cx - 5, cy - 5, 10, 10);
@@ -817,7 +831,7 @@
       ctx.fillStyle = big ? C.accent : C.bg; ctx.fill();
       ctx.strokeStyle = big ? "#fff" : C.accent; ctx.lineWidth = 2; ctx.setLineDash(p.pinned || big ? [] : [3, 2]); ctx.stroke(); ctx.setLineDash([]);
       ctx.font = `${hv ? 600 : 500} 11px system-ui,sans-serif`; ctx.textAlign = "center";
-      if ((compact && !hv && !big) || (p.away && !hv)) continue;   // other floors: no label, unless picked
+      if (!hv && ((compact && !big) || p.away || !show.names)) continue;   // labels: off, other floors or phones, unless pointed at / picked
       const lw = ctx.measureText(p.label).width, ly = freeY(s.x, lw, s.y + 12, s.y - 28);
       ctx.fillStyle = hexA(C.bg, 0.85); ctx.fillRect(s.x - lw / 2 - 4, ly, lw + 8, 15);
       ctx.fillStyle = C.fg; ctx.fillText(p.label, s.x, ly + 11);

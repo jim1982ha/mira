@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.22
+
+- Floor plan editor: a **Display** menu, as on the main page, to show or hide
+  room names, device names and the faded devices of other floors. A device
+  you point at or pick keeps its label. Remembered on each device.
+
 ## 0.1.21
 
 - Main page: drag the bar between the plan and the side panel, or the
