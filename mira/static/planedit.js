@@ -514,8 +514,8 @@
     const inModel = ed.modelIds.has(id), mb = box.querySelector('[data-src="model"]');
     mb.disabled = !inModel;
     q("peSrcModelNote").textContent = !ed.model ? "no 3D model imported" : inModel ? "where the model puts it" : "the 3D model has no position for it";
-    q("peHandBox").hidden = cur !== "hand";
-    if (cur === "hand") fillHand(id);
+    q("peHandBox").hidden = cur === "auto";                 // from the model: its X, Y, Z shown, read-only
+    if (cur !== "auto") fillHand(id);
     box.hidden = false; srcAnchor = btn;
     const r = btn.getBoundingClientRect(), w = box.offsetWidth;
     box.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.right - w)) + "px";
@@ -539,8 +539,13 @@
     q("peHandBox").querySelectorAll(".u").forEach((u) => { u.textContent = upm ? "m" : ""; });
     const z = q("peZ"); z.placeholder = String(DEF_Z(id));
     if (document.activeElement !== z) z.value = ed.heights[id] != null ? ed.heights[id] : "";
-    q("peXyzNote").textContent = (upm ? "From the plan's top-left corner. " : "In plan units (the plan is " + Math.round(ed.size[0]) + " wide): set the scale with the ruler to use metres. ")
-      + "Z: height above its floor, for the 3D view" + (upm ? "" : " once the plan has a scale") + "; empty for the usual height.";
+    const fromModel = posSource(p.kind, p.key) === "model";
+    ["peX", "peY", "peZ"].forEach((k) => { q(k).readOnly = fromModel; });
+    q("pePlaceClick").hidden = fromModel;
+    q("peXyzNote").textContent = fromModel
+      ? "Where the 3D model puts it; Z is its height above its floor. Choose Set by hand to change it."
+      : (upm ? "From the plan's top-left corner. " : "In plan units (the plan is " + Math.round(ed.size[0]) + " wide): set the scale with the ruler to use metres. ")
+        + "Z: height above its floor, for the 3D view" + (upm ? "" : " once the plan has a scale") + "; empty for the usual height.";
   }
   function typedXY() {
     if (!srcFor) return;
@@ -786,11 +791,19 @@
       if (ed.autoIds.has(kind + ":" + key)) return;                              // left where MIRA places it, by choice
       if (ed.byHand.has(kind + ":" + key)) { kept.push(name); return; }          // placed by hand: the person's choice wins
       const e = ents[id], c = clampPt({ x: (e.x - fr[0]) * k, y: (e.z - fr[1]) * k }), p = [c.x, c.y], f = floorAt(e, p, zone);
-      const was = ed[kind][key], wasF = floors[key];
+      const was = ed[kind][key], wasF = floors[key], id2 = kind + ":" + key, wasH = ed.heights[id2];
       ed[kind][key] = p;
       if (ed.floors.length >= 2) { if (f || kind !== "aps") floors[key] = f; else delete floors[key]; }
+      // its height too, in metres above its floor: the middle of the object, where the 3D view
+      // centres the device (the router stands on its height: its bottom)
+      const gw = kind === "aps" && ((st.radios || {})[key] || {}).kind === "gateway", ey = gw ? e.y : e.cy;
+      if (ey != null) {
+        const base = ed.floors.length ? ed.floors[f].y : fr[3];
+        ed.heights[id2] = Math.round(Math.min(50, Math.max(0, (ey - base) / unit)) * 100) / 100;
+      }
       placed.push(name);
-      if (!was || Math.hypot(was[0] - p[0], was[1] - p[1]) > 0.05 || wasF !== floors[key]) moved.push(name);
+      if (!was || Math.hypot(was[0] - p[0], was[1] - p[1]) > 0.05 || wasF !== floors[key]
+          || Math.abs((wasH ?? -1) - (ed.heights[id2] ?? -1)) > 0.02) moved.push(name);
     };
     const nm = g.names || {};
     for (const [mac, a] of Object.entries(st.anchors)) put("anchors", mac, (g.anchors || {})[mac], a.name || mac, ed.devFloors, a.zone, (nm.anchors || {})[mac] || [a.name]);

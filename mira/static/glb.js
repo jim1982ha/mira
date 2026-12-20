@@ -122,7 +122,7 @@ function placedEntities(root, data, W) {
     const m = ENTITY.exec(o.userData.glbName || o.name || ""); if (!m || out[m[1]]) return;
     const b = new THREE.Box3().setFromObject(o, true); if (b.isEmpty()) return;
     const c = b.getCenter(new THREE.Vector3());
-    out[m[1]] = { x: c.x, z: c.z, y: b.min.y };
+    out[m[1]] = { x: c.x, z: c.z, y: b.min.y, cy: c.y };          // y: its lowest point; cy: its middle
   });
   for (const e of (data && Array.isArray(data.entities) ? data.entities : [])) {
     const m = ENTITY.exec(String(e.entityId || "")); if (!m || out[m[1]] || !isFinite(+e.x) || !isFinite(+e.y)) continue;

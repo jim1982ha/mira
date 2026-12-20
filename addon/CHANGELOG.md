@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.44
+
+- Devices placed from the 3D model now also take their height from it (the
+  middle of the object, above its own floor; the router: its base). Until
+  now only their floor was taken from it, and the 3D view drew every device
+  at a fixed height (access points on the ceiling, devices at 0.8 m, sensors
+  at 0.2 m). Opening the editor once updates and saves them.
+- The position menu of a device placed from the 3D model shows its X, Y and
+  Z, read-only; choose Set by hand to change them.
+
 ## 0.1.43
 
 - Pop-up menus always fit on screen. The device position menu (Placed by
