@@ -200,7 +200,7 @@ function build() {
   const firstTop = Object.values(tops)[0];
 
   // signal beams: particle streams along an arc
-  const links = {};
+  const links = {}, devAt = {};                                // devAt: where each device is (focus from the side panel)
   for (const [mac, p] of Object.entries(L.anchors)) {
     const a = data.state.anchors[mac]; if (!a) continue;
     const start = tops[L.link[mac]] || firstTop;
@@ -217,12 +217,14 @@ function build() {
     g.add(line);
     if (!start) { line.visible = false; pts.visible = false; continue; }   // no radio on this floor
     links[mac] = { start, end, geo, mat, lineGeo, line, pts, dev, dl, zone: a.zone, lift: M ? 0.25 * wpm : null };
+    devAt["anchors:" + mac] = end.clone();
   }
 
   // CSI nodes
   const csi = {};
   for (const [name, p] of Object.entries(L.csi || {})) {
     const c = P(p, 0);
+    devAt["csi:" + name] = c.clone();
     const puck = new THREE.Mesh(new THREE.CylinderGeometry(0.32 * sz, 0.32 * sz, 0.22 * sz, 6), new THREE.MeshStandardMaterial({ color: theme.card, emissive: theme.spark, emissiveIntensity: 0.9 }));
     puck.position.set(c.x, 0.2, c.z); g.add(puck);
     if (!p.onDevice) { const lab = label(name + (data.state.csi[name].kind === "radar" ? " · radar" : " · CSI"), "l3-dev l3-sen"); lab.position.set(c.x, 0.7, c.z); g.add(lab); }
@@ -250,7 +252,7 @@ function build() {
     framed = true;
   }
   controls.setBounds(span * 0.75);
-  world = { sz, group: g, rooms, links, csi, figures, rings, halos, theme, span, nR, people, radar, upm: L.upm, P,
+  world = { devAt, sz, group: g, rooms, links, csi, figures, rings, halos, theme, span, nR, people, radar, upm: L.upm, P,
     metre: M ? M.perMeter * M.k : 1 };                           // scene units per metre (1 without a 3D model)
 }
 
@@ -489,6 +491,10 @@ window.live3dRetheme = () => { if (data) build(); };
 /* Tap / click on a room's floor opens it; a drag (orbit) doesn't. */
 let selected = null, waves = "on";
 window.live3dSelect = (z) => { selected = z || null; };
+window.live3dFocus = (kind, key) => {                             // a device picked in the side panel: glide to it
+  const p = world && world.devAt[(kind === "csi" ? "csi:" : "anchors:") + key];
+  if (p) controls.glide(p, Math.max(6, world.span * 0.35));
+};
 window.live3dCamera = () => ({ target: controls.target.toArray(), position: camera.position.toArray() });   // read-only: tests, support
 window.live3dWaves = (m) => { waves = m; };
 window.live3dNames = (on) => { labels.domElement.classList.toggle("no-names", !on); };

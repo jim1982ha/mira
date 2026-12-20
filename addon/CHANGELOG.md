@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.1.36
+
+- Settings:
+  - The window keeps one size on every tab (the Floor plan tab's), so it no
+    longer resizes when you switch tabs.
+  - "Find devices" is part of the Devices tab: "Find on the network" opens
+    the list of Wi-Fi devices UniFi sees, under your devices, and "Add" puts
+    one in the list above. It opens by itself when MIRA has no devices yet.
+    The main page's button is now "Add devices".
+  - Calibration can last 1 hour.
+- Floor plan editor: Display and the floor tabs are on the left, as on the
+  main page; the tools are on the right.
+- Main page:
+  - Opening a device in the Devices panel shows its floor and zooms the plan
+    on it (2D and 3D), with a short ring around it.
+  - Clicking an event brings back the timeline if it was hidden, to replay
+    it.
+  - Rooms panel during a replay: the cards stay in place and are updated at
+    most 4 times a second, instead of being rebuilt for every minute played.
+    Each shows a strip of the room's state over the hour around the replay
+    time, with a line at that minute.
+
 ## 0.1.35
 
 - 3D view: navigation works like the VESTA map.

@@ -213,25 +213,50 @@ function renderRooms(d) {
   const s = d.state, thr = s.threshold;
   if (selRoom && s.zones[selRoom]) return renderRoomDetail(d);
   $("roomDetail").hidden = true; $("roomList").hidden = false;
-  const note = replay != null ? `<p class="note">Replay of ${esc(dayLabel(replay).toLowerCase())} ${fmtTime(replay)}: rooms as recorded that minute.</p>` : "";
-  const empty = Object.keys(s.zones).length ? "" : `<p class="note">No devices yet. Open Settings (gear) → <b>Find devices</b> and add a few Wi-Fi devices that never move: each one watches its room.</p>`;
-  $("roomList").innerHTML = note + empty + Object.entries(s.zones).map(([z, zs]) => {
-    const st = roomState(zs);
-    const sens = sensorsIn(s, z);
+  const list = $("roomList"), zones = Object.keys(s.zones), mode = replay == null ? "live" : "replay";
+  // the cards are built once (same rooms, same mode) and then only updated: a replay changes the
+  // minute many times a second, and rebuilding them made the list jump
+  const key = mode + "|" + zones.join("\u0001");
+  if (list.dataset.key !== key) {
+    list.dataset.key = key;
+    const empty = zones.length ? "" : `<p class="note">No devices yet. Open Settings (gear) → <b>Devices</b> and add a few Wi-Fi devices that never move: each one watches its room.</p>`;
+    const note = mode === "replay" ? `<p class="note">Replay: each room as recorded. The strip shows the hour around the replay time; the line is that minute.</p>` : "";
+    list.innerHTML = note + empty + zones.map((z) => `<button class="room" data-z="${esc(z)}">
+      <span class="rname">${esc(z)}</span><span class="state"></span><span class="rsub"></span>
+      <canvas data-z="${esc(z)}"></canvas><span class="chev">›</span></button>`).join("");
+    list.querySelectorAll(".room").forEach((b) => (b.onclick = () => openRoom(b.dataset.z)));
+  }
+  for (const b of list.querySelectorAll(".room")) {
+    const z = b.dataset.z, zs = s.zones[z], st = roomState(zs);
     const bits = [];
     if (zs.wifi_score != null) bits.push(`Wi-Fi ${n1(zs.wifi_score)} / ${n1(thr)}`);
-    for (const [name, n] of sens) bits.push(`${esc(name)}: ${sensorText(n)}`);
+    for (const [name, n] of sensorsIn(s, z)) bits.push(`${name}: ${sensorText(n)}`);
     if (!zs.replay && zs.last_motion) bits.push(`moved ${ago(zs.last_motion)}`);
-    return `<button class="room ${st.cls}" data-z="${esc(z)}">
-      <span class="rname">${esc(z)}</span><span class="state ${st.cls}">${st.label}</span>
-      <span class="rsub">${bits.join(" · ")}</span>
-      ${replay == null ? `<canvas data-z="${esc(z)}"></canvas>` : ""}<span class="chev">›</span></button>`;
-  }).join("");
-  if (replay == null) $("roomList").querySelectorAll("canvas").forEach((cv) => {
-    const pts = (d.scores[cv.dataset.z] || []).map((p) => [p[0], p[2] ?? p[1]]);
-    spark(cv, pts, css("--score"), thr);
-  });
-  $("roomList").querySelectorAll(".room").forEach((b) => (b.onclick = () => openRoom(b.dataset.z)));
+    b.className = `room ${st.cls}`;
+    const badge = b.querySelector(".state"); badge.className = `state ${st.cls}`; badge.textContent = st.label;
+    const sub = b.querySelector(".rsub"), text = bits.join(" · ") || (mode === "replay" ? "Nothing recorded" : "");
+    if (sub.textContent !== text) { sub.textContent = text; sub.title = text; }
+    const cv = b.querySelector("canvas");
+    if (mode === "live") spark(cv, (d.scores[z] || []).map((p) => [p[0], p[2] ?? p[1]]), css("--score"), thr);
+    else roomStrip(cv, z, replay);
+  }
+}
+
+/* A room's states around a replay minute: 45 min before, 15 after; the line is that minute. */
+function roomStrip(cv, z, t) {
+  const r = devicePixelRatio || 1, w = cv.clientWidth, h = cv.clientHeight;
+  if (!w || !h) return;
+  if (cv.width !== Math.round(w * r)) { cv.width = Math.round(w * r); cv.height = Math.round(h * r); }
+  const c = cv.getContext("2d"); c.setTransform(r, 0, 0, r, 0, 0); c.clearRect(0, 0, w, h);
+  const from = Math.floor(t / 60) * 60 - 45 * 60, to = from + 60 * 60, X = (u) => ((u - from) / (to - from)) * w;
+  c.fillStyle = css("--chip"); c.fillRect(0, 6, w, h - 12);
+  const idx = tl && tl.index[z], hot = css("--score"), ok = css("--ok");
+  if (idx) for (let u = from; u < to; u += 60) {
+    const row = idx.get(u); if (!row || row.state === "empty" || row.state === "nodata") continue;
+    c.fillStyle = row.state === "movement" ? hot : ok; c.globalAlpha = row.state === "movement" ? 0.85 : 0.45;
+    c.fillRect(X(u), 6, Math.max(1, X(u + 60) - X(u)), h - 12);
+  }
+  c.globalAlpha = 1; c.fillStyle = css("--accent"); c.fillRect(X(Math.floor(t / 60) * 60) - 1, 2, 2, h - 4);
 }
 
 function openRoom(z) {
@@ -321,7 +346,7 @@ function renderDevices(d) {
   if (ptab !== "devices") return;
   const open = new Set([...$("devList").querySelectorAll("details[open]")].map((e) => e.dataset.k));
   $("devList").innerHTML = items.map(({ mac, a, v }) => `
-    <details class="dev ${v.level}" data-k="${esc(mac)}" ${open.has(mac) ? "open" : ""}>
+    <details class="dev ${v.level}" data-k="${esc(mac)}" ${open.has(mac) ? 'open data-was="1"' : ""}>
       <summary><span class="dname">${esc(a.name)}<small>${esc(a.zone)}</small></span><span class="tag ${v.level}">${esc(v.label)}</span></summary>
       <p class="small">${esc(v.text)}</p>
       <dl class="nums">
@@ -339,13 +364,32 @@ function renderDevices(d) {
       <canvas class="chart sm" data-mac="${esc(mac)}"></canvas>
     </details>`).join("")
     + (sens.length ? `<h4>Presence sensors <span class="mut">· from Home Assistant</span></h4>` + sens.map(({ name, n, v }) => `
-    <details class="dev ${v.level}" data-k="s:${esc(name)}" ${open.has("s:" + name) ? "open" : ""}>
+    <details class="dev ${v.level}" data-k="s:${esc(name)}" ${open.has("s:" + name) ? 'open data-was="1"' : ""}>
       <summary><span class="dname">${esc(name)}<small>${esc(n.zone)} · ${kindName(n)}</small></span><span class="tag ${v.level}">${esc(v.label)}</span></summary>
       <p class="small">${esc(v.text)}</p>
       ${n.score != null ? `<dl class="nums"><dt>Score</dt><dd>${esc(n.score)}</dd></dl>` : ""}
     </details>`).join("") : "");
-  $("devList").querySelectorAll("details").forEach((el) => el.addEventListener("toggle", () => { if (el.open) drawDevCharts(); }));
+  $("devList").querySelectorAll("details").forEach((el) => el.addEventListener("toggle", () => {
+    if (!el.open) return;
+    drawDevCharts();
+    if (el.dataset.was) { delete el.dataset.was; return; }   // re-drawn open (the list refreshes): not a new pick
+    const sensor = el.dataset.k.startsWith("s:"), key = sensor ? el.dataset.k.slice(2) : el.dataset.k;
+    focusDevice(sensor ? "csi" : "anchors", key);
+  }));
   drawDevCharts();
+}
+/* A device opened in the side panel: show its floor, then zoom the plan (2D or 3D) on it. */
+function focusDevice(kind, key) {
+  if (!last) return;
+  const s = last.state, it = kind === "csi" ? (s.csi || {})[key] : s.anchors[key];
+  if (!it) return;
+  const FL = window.PlanFloors(last.layout || {});
+  const onDev = kind === "csi" && it.mac && s.anchors[it.mac];         // a sensor on a Wi-Fi device sits where that device is
+  setFloor(FL.dev(onDev ? it.mac : key, it.zone));
+  requestAnimationFrame(() => {
+    if (window.liveFocus) window.liveFocus(onDev ? "anchors" : kind, onDev ? it.mac : key);
+    if (window.live3dFocus) window.live3dFocus(onDev ? "anchors" : kind, onDev ? it.mac : key);
+  });
 }
 function drawDevCharts() {
   if (!last) return;
@@ -596,6 +640,8 @@ function applyWall() {
     p.bar.setAttribute("aria-valuetext", px === 0 ? "hidden" : px ? Math.round(px) + " px" : "automatic");
     redraw();
   }
+  // an event picked for replay: the timeline it plays on comes back if it was hidden
+  window.showTimeline = () => { if (app.classList.contains("no-tl")) set("tl", parts.tl.last || null); };
   for (const [name, p] of Object.entries(parts)) {
     const saved = store.get(p.key, "");
     if (saved !== "") set(name, Math.min(+saved, p.max()) || 0, false);
@@ -707,10 +753,18 @@ function setReplay(t, ff = false) {
   const d = replayState(t);
   const any = d && Object.values(d.state.zones).some((z) => z.state !== "nodata");
   $("replayTag").textContent = any ? "Replay · " + dayLabel(t) + " " + fmtTime(t) : "No data recorded at " + fmtTime(t);
-  if (minute !== setReplay.lastMinute) { setReplay.lastMinute = minute; emit(d); renderAll(); }
+  if (minute !== setReplay.lastMinute) {
+    setReplay.lastMinute = minute; emit(d);
+    // the side panel at most 4 times a second while playing (the plan follows every minute)
+    clearTimeout(setReplay.panelTimer);
+    const since = performance.now() - (setReplay.panelAt || 0);
+    if (!playing || since > 250) { setReplay.panelAt = performance.now(); renderAll(); }
+    else setReplay.panelTimer = setTimeout(() => { setReplay.panelAt = performance.now(); renderAll(); }, 250 - since);
+  }
   drawLanes();
 }
 function jumpTo(t) {
+  if (window.showTimeline) window.showTimeline();
   if (!tl || t < tl.start) { tlHours = 24; document.querySelectorAll("#tlRange button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.h === "24"))); }
   if (now() - t > 24 * 3600) { $("tlTime").textContent = "Replay only covers the last 24 hours"; return; }
   stopPlay();

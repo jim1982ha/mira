@@ -369,7 +369,7 @@
       : "How wide the plan is in real life. Only needed for radars that show where people are.";
     if (r) nameIn.value = r.name;
     const placed = new Set(ed.rooms.map((x) => x.name));
-    q("peZones").innerHTML = Object.keys(st.zones).length ? "" : '<li class="todo"><span>○</span>No devices yet<small>add them in Find devices</small></li>';
+    q("peZones").innerHTML = Object.keys(st.zones).length ? "" : '<li class="todo"><span>○</span>No devices yet<small>add them in Settings → Devices</small></li>';
     q("peZones").innerHTML += Object.keys(st.zones).map((z) => {
       const n = Object.values(st.anchors).filter((a) => a.zone === z).length;
       return `<li class="${placed.has(z) ? "ok" : "todo"}"><span>${placed.has(z) ? "✓" : "○"}</span>${esc(z)}<small>${n} device${n === 1 ? "" : "s"}${placed.has(z) ? "" : " · not on plan"}</small></li>`;

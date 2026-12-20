@@ -183,7 +183,7 @@
     document.querySelectorAll(".secrets-at").forEach((e) => { e.textContent = secretsAt; });
     $("stRo").hidden = cfg.writable; $("stRo").textContent = cfg.writable ? "" : `Read only: ${cfg.reason}`;
     $("stSave").disabled = !cfg.writable;
-    dlg.querySelectorAll(".st-body input, .st-body select").forEach((i) => { i.disabled = !cfg.writable && !i.closest('[data-stp="find"], [data-stp="plan"]') && i.id !== "bkHistory"; });
+    dlg.querySelectorAll(".st-body input, .st-body select").forEach((i) => { i.disabled = !cfg.writable && !i.closest('#fdWrap, [data-stp="plan"]') && i.id !== "bkHistory"; });
     dirty = false; say("");
   }
 
@@ -381,20 +381,27 @@
       const err = $("error"); if (err) { err.hidden = false; err.textContent = "Could not load the settings: " + e.message; }
       return;
     }
-    render(); show(tab || "devices");
+    render(); show(tab && tab !== "find" ? tab : "devices");
     if (!dlg.open) dlg.showModal();
     loadEntities();
-    if ((tab || "devices") === "find") loadDiscover();
+    if (tab === "find" || !(cfg.devices || []).length) openFind();   // no devices yet: start by finding some
   }
+  /* Find on your network: a section of the Devices tab, loaded the first time it opens */
+  function openFind() {
+    show("devices");
+    const w = $("fdWrap"); w.open = true;
+    requestAnimationFrame(() => w.scrollIntoView({ behavior: "smooth", block: "start" }));
+  }
+  $("fdWrap").addEventListener("toggle", () => { if ($("fdWrap").open && !disc) loadDiscover(); });
+  $("stFindDev").onclick = openFind;
   function show(tab) {
     dlg.querySelectorAll("[data-st]").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.st === tab)));
     const cur = dlg.querySelector(`[data-st="${tab}"]`), bar = cur && cur.parentElement;    // a phone: the tab row scrolls to show it
     if (bar && bar.scrollWidth > bar.clientWidth) bar.scrollTo({ left: cur.offsetLeft - (bar.clientWidth - cur.offsetWidth) / 2, behavior: "smooth" });
     dlg.querySelectorAll("[data-stp]").forEach((p) => { p.hidden = p.dataset.stp !== tab; });
-    dlg.classList.toggle("st-wide", tab === "plan");
     if (tab === "plan" && plan()) { plan().show(); $("stSave").disabled = false; }   // the plan saves even when config.yaml is read-only
   }
-  dlg.querySelectorAll("[data-st]").forEach((b) => { b.onclick = () => { show(b.dataset.st); if (b.dataset.st === "find" && !disc) loadDiscover(); }; });
+  dlg.querySelectorAll("[data-st]").forEach((b) => { b.onclick = () => show(b.dataset.st); });
 
   dlg.addEventListener("input", (e) => { if (e.target.closest('[data-stp="backup"], [data-stp="plan"]')) return;   // not a setting (the plan tracks its own)
     dirty = true; if (e.target.dataset.f === "zone") zonesList(); if (disc && (e.target.dataset.f === "zone" || e.target.id === "stOpt-rooms_from_ha")) renderSync(); });

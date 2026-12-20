@@ -381,6 +381,18 @@
 
     const nR = Object.keys(plan.radios).length;
     for (const r of Object.values(plan.radios)) router(r, time, C.fg, C.accent, r.kind, r.name, nR);
+
+    const fp = focusPoint();                                    // the device picked in the side panel
+    if (fp) {
+      if (!focus.done) { focus.done = true; const z = Math.max(view.z, 2.5); setView(z, W / 2 - fp.x * z, H / 2 - fp.y * z); }
+      const age = (performance.now() - focus.at) / 1000;
+      if (age > 2.4) focus = null;
+      else for (let i = 0; i < 2; i++) {
+        const ph = (age * 0.9 + i / 2) % 1;
+        ctx.strokeStyle = hexA(C.accent, 0.9 * (1 - ph)); ctx.lineWidth = 3 / view.z;
+        ctx.beginPath(); ctx.arc(fp.x, fp.y, (10 + ph * 34) / view.z, 0, Math.PI * 2); ctx.stroke();
+      }
+    } else if (focus && performance.now() - focus.at > 3000) focus = null;   // not on this plan
     for (const f of roomLabels) f();
 
     // figures where a positioning radar sees people; their rooms skip the status figure
@@ -465,6 +477,11 @@
     return null;
   };
   window.liveSelect = (z) => { selected = z || null; };
+  /* A device picked in the side panel: the plan zooms on it and rings it for a moment. The plan
+   * may still be rebuilding (its floor just changed), so the frame applies it once it is there. */
+  let focus = null;
+  window.liveFocus = (kind, key) => { focus = { kind, key, at: performance.now(), done: false }; };
+  const focusPoint = () => focus && plan && (focus.kind === "csi" ? (plan.csi || {})[focus.key] : plan.anchors[focus.key]);
   window.liveWaves = (m) => { waves = m; };
   window.liveNames = (on) => { names = on; };
   window.liveRooms = (on) => { rooms = on; };

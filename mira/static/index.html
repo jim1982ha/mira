@@ -143,7 +143,7 @@ try{const t=localStorage.getItem('mira.theme');if(['auto','light','dark'].includ
         <div id="roomDetail" hidden></div>
       </section>
       <section id="p-devices" role="tabpanel" hidden>
-        <div class="phead"><p class="mut small" id="devSummary"></p><span><button id="findDevs" class="btn small primary">Find devices</button> <button id="stEditDevs" class="btn small ghost">Edit</button></span></div>
+        <div class="phead"><p class="mut small" id="devSummary"></p><span><button id="findDevs" class="btn small primary">Add devices</button> <button id="stEditDevs" class="btn small ghost">Edit</button></span></div>
         <div id="devList"></div>
       </section>
       <section id="p-events" role="tabpanel" hidden>
@@ -167,7 +167,7 @@ try{const t=localStorage.getItem('mira.theme');if(['auto','light','dark'].includ
     <h3 id="calibTitle">Calibrate the whole home</h3>
     <p id="calibText">Leave every room empty while it records the baseline. Recalibrate after moving furniture or devices.</p>
     <label>Duration
-      <select id="calibDur"><option value="300">5 minutes</option><option value="600" selected>10 minutes</option><option value="1800">30 minutes</option></select>
+      <select id="calibDur"><option value="300">5 minutes</option><option value="600" selected>10 minutes</option><option value="1800">30 minutes</option><option value="3600">1 hour</option></select>
     </label>
     <div class="row"><button value="cancel" class="btn ghost">Cancel</button><button value="ok" class="btn primary" id="calibGo">Start</button></div>
   </form>
@@ -177,7 +177,6 @@ try{const t=localStorage.getItem('mira.theme');if(['auto','light','dark'].includ
   <div class="pe-head">
     <h3><span class="st-acro" title="MIRA"><b>M</b>otion &amp; <b>I</b>ndoor <b>R</b>adio <b>A</b>nalytics</span> Settings</h3>
     <nav class="tabs st-tabs" role="tablist">
-      <button role="tab" data-st="find" aria-selected="false">Find devices</button>
       <button role="tab" data-st="devices" aria-selected="true">Devices</button>
       <button role="tab" data-st="detection" aria-selected="false">Detection</button>
       <button role="tab" data-st="plan" aria-selected="false">Floor plan</button>
@@ -187,22 +186,12 @@ try{const t=localStorage.getItem('mira.theme');if(['auto','light','dark'].includ
   </div>
   <div id="stRo" class="banner warn" hidden></div>
   <div class="st-body">
-    <section data-stp="find" hidden>
-      <p class="pe-hint">Wi-Fi devices UniFi sees that could help, best first. Good ones are always on, report often,
-        and sit so people walk between them and their access point. <b>Add</b> puts one on the Devices tab; press Save to apply.</p>
-      <div class="fd-bar"><input id="fdSearch" type="search" placeholder="Search name, MAC, room, access point…" aria-label="Search devices">
-        <button id="fdRefresh" class="btn small ghost">Refresh</button></div>
-      <div id="fdStatus" class="pe-note" role="status"></div>
-      <div id="fdSync" class="fd-sync" hidden></div>
-      <div id="fdAps" class="fd-aps"></div>
-      <div id="fdList"></div>
-      <datalist id="fdRooms"></datalist>
-    </section>
     <section data-stp="devices">
       <p class="pe-hint">Each device once, under its room. <span class="st-ha">HA</span> marks names and rooms that come from Home Assistant:
         change them there and MIRA follows within 10 minutes. A device that is also a radar or a Wi-Fi sensing board gets its sensor here.</p>
       <div class="st-sec-head"><h4>Wi-Fi devices <span class="hint">sense movement through their signal</span></h4>
-        <button id="stAddDev" class="btn small ghost">+ Add Wi-Fi device</button></div>
+        <span class="st-sec-btns"><button id="stFindDev" class="btn small primary">Find on the network</button>
+        <button id="stAddDev" class="btn small ghost">+ Add by hand</button></span></div>
       <div id="stDevices"></div>
       <div id="stSenWrap" class="st-sec">
         <div class="st-sec-head"><h4>Other sensors <span class="hint">Zigbee, Matter or camera motion, radars: no Wi-Fi device of MIRA's</span></h4>
@@ -214,6 +203,18 @@ try{const t=localStorage.getItem('mira.theme');if(['auto','light','dark'].includ
           <button id="stAddPhone" class="btn small ghost">+ Add phone</button></div>
         <div id="stPhones" data-empty="None yet."></div>
       </div>
+      <details id="fdWrap" class="st-sec fd-wrap">
+        <summary><h4>Find on your network <span class="hint">Wi-Fi devices UniFi sees, best first</span></h4></summary>
+      <p class="pe-hint">Wi-Fi devices UniFi sees that could help, best first. Good ones are always on, report often,
+        and sit so people walk between them and their access point. <b>Add</b> puts one in the list above; press Save to apply.</p>
+      <div class="fd-bar"><input id="fdSearch" type="search" placeholder="Search name, MAC, room, access point…" aria-label="Search devices">
+        <button id="fdRefresh" class="btn small ghost">Refresh</button></div>
+      <div id="fdStatus" class="pe-note" role="status"></div>
+      <div id="fdSync" class="fd-sync" hidden></div>
+      <div id="fdAps" class="fd-aps"></div>
+      <div id="fdList"></div>
+      <datalist id="fdRooms"></datalist>
+      </details>
       <datalist id="stZoneList"></datalist>
     </section>
     <section data-stp="detection" hidden>

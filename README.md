@@ -86,7 +86,7 @@ Settings screen saves `config.yaml` there. Secrets come from `.env`, never from
    access and no 2FA (cloud / SSO accounts can't log in to the local API).
    MIRA needs your console's address (UDR, UDM, UCG, Cloud Key...): the
    add-on option `unifi_host`, or `unifi.host` in `config.yaml` with Docker.
-2. **Find devices:** Settings (gear) → **Find devices** lists every Wi-Fi
+2. **Find devices:** Settings (gear) → **Devices** → **Find on your network** lists every Wi-Fi
    client UniFi sees, joined with Home Assistant (name, area, model), with a
    recommendation: good anchor, possible, not suitable, or phone. **Add** the
    good ones; their room comes from Home Assistant.
@@ -170,7 +170,7 @@ device**. Change a room in HA and MIRA follows within 10 minutes: it reloads, re
 the floor plan and moves that room's history. In Settings those fields are greyed ("from Home Assistant").
 Only devices HA doesn't know, or that have no area, keep the room written in `config.yaml`.
 
-Settings → **Find devices** lists every Wi-Fi client UniFi sees, joined with Home Assistant (name, area,
+Settings → **Devices** → **Find on your network** lists every Wi-Fi client UniFi sees, joined with Home Assistant (name, area,
 floor, model, presence/moving entities), with a recommendation: good anchor, possible, not suitable, or phone.
 **Add** fills in the room and the radar entities from HA. HA's own UniFi integration is not used for
 signal data: it does not expose signal strength or readings for wireless clients, so MIRA reads UniFi
@@ -307,7 +307,7 @@ the device is defined once: the sensor takes its name, its room and its spot
 on the plan. Example: an ESP32-C6 with an LD2450 radar and ESPectre (Wi-Fi
 motion fused into "Presence Detected"), named "ESPHome Web 445566" in ESPHome and placed in
 the Office area (Home Assistant then puts `office_` in front of its entity ids).
-In practice Settings → Find devices fills this in for you:
+In practice Settings → Devices → Find on your network fills this in for you:
 
 ```yaml
 homeassistant:
