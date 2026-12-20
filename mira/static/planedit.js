@@ -163,12 +163,12 @@
     return out;
   }
 
-  function hit(px, py) {
+  function hit(px, py, rooms = true) {      // rooms: also the selected room's corners (Shift held)
     for (const p of points()) {
       const s = T(p.x, p.y);
       if (Math.hypot(s.x - px, s.y - py) < 13) return { type: "point", p };
     }
-    if (sel != null && ed.rooms[sel]) {
+    if (rooms && sel != null && ed.rooms[sel]) {
       const r = ed.rooms[sel], a = T(r.x, r.y), b = T(r.x + r.w, r.y + r.h);
       const corners = { nw: [a.x, a.y], ne: [b.x, a.y], sw: [a.x, b.y], se: [b.x, b.y] };
       for (const [k, [cx, cy]] of Object.entries(corners)) if (Math.abs(cx - px) < 11 && Math.abs(cy - py) < 11) return { type: "resize", i: sel, corner: k };
@@ -194,7 +194,11 @@
   window.addEventListener("keydown", (e) => { if (e.code === "Space" && on() && document.activeElement === document.body) { space = true; cv.style.cursor = "grab"; e.preventDefault(); } });
   window.addEventListener("keyup", (e) => { if (e.code === "Space") space = false; });
   cv.addEventListener("contextmenu", (e) => e.preventDefault());
-  cv.addEventListener("wheel", (e) => { if (!ed) return; e.preventDefault(); const m = local(e); zoomAt(m.x, m.y, Math.exp(-e.deltaY * (e.deltaMode ? 0.05 : 0.0018))); }, { passive: false });
+  cv.addEventListener("wheel", (e) => {
+    if (!ed) return; e.preventDefault(); const m = local(e);
+    if (window.WheelIsZoom(e)) zoomAt(m.x, m.y, Math.exp(-e.deltaY * (e.deltaMode ? 0.05 : e.ctrlKey ? 0.01 : 0.0018)));
+    else { setZoom(zoom.z, zoom.x - e.deltaX, zoom.y - e.deltaY); draw(); }                 // trackpad slide: move the view
+  }, { passive: false });
   cv.addEventListener("pointerdown", (e) => {
     if (!ed) return;
     const m = local(e);
@@ -209,8 +213,12 @@
     if (e.button === 1 || e.button === 2 || space) {
       drag = { type: "pan", x0: m.x, y0: m.y, zx: zoom.x, zy: zoom.y }; cv.setPointerCapture(e.pointerId); cv.style.cursor = "grabbing"; return;
     }
-    const h = hit(m.x, m.y), pt = inv(m.x, m.y);
+    const h = hit(m.x, m.y, e.shiftKey), pt = inv(m.x, m.y);
     cv.setPointerCapture(e.pointerId);
+    if (!e.shiftKey && !(h && h.type === "point")) {                // plain drag moves the view; a plain click selects a room
+      drag = { type: "pan", x0: m.x, y0: m.y, zx: zoom.x, zy: zoom.y, click: h && h.type === "room" ? h.i : -1 };
+      return;
+    }
     if (h && h.type === "point") {
       drag = { type: "point", p: h.p };
       const r = radarAt(h.p);
@@ -231,7 +239,10 @@
     if (!ed) return;
     const m = local(e), pt = inv(m.x, m.y);
     if (touches.has(e.pointerId)) touches.set(e.pointerId, m);
-    if (drag && drag.type === "pan") { setZoom(zoom.z, drag.zx + m.x - drag.x0, drag.zy + m.y - drag.y0); draw(); return; }
+    if (drag && drag.type === "pan") {
+      if (Math.hypot(m.x - drag.x0, m.y - drag.y0) > 4) { drag.moved = true; cv.style.cursor = "grabbing"; }
+      setZoom(zoom.z, drag.zx + m.x - drag.x0, drag.zy + m.y - drag.y0); draw(); return;
+    }
     if (drag && drag.type === "pinch") {
       if (touches.size < 2) return;
       const [a, b] = [...touches.values()], d = Math.hypot(a.x - b.x, a.y - b.y), c = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
@@ -239,8 +250,9 @@
       setZoom(z, c.x - (drag.c.x - drag.zx) * k, c.y - (drag.c.y - drag.zy) * k); draw(); return;
     }
     if (!drag) {
-      const h = hit(m.x, m.y);
-      cv.style.cursor = !h ? "crosshair" : h.type === "point" ? "grab" : h.type === "resize" ? (h.corner === "nw" || h.corner === "se" ? "nwse-resize" : "nesw-resize") : "move";
+      const h = hit(m.x, m.y, e.shiftKey);
+      cv.style.cursor = h && h.type === "point" ? "grab" : !e.shiftKey ? (zoom.z > 1 ? "grab" : "default")
+        : !h ? "crosshair" : h.type === "resize" ? (h.corner === "nw" || h.corner === "se" ? "nwse-resize" : "nesw-resize") : "move";
       const hv = h && h.type === "point" ? h.p.key : null;
       if (hv !== hover) { hover = hv; draw(); }
       return;
@@ -269,7 +281,13 @@
   });
   function endDrag(e) {
     if (e && e.pointerId != null) touches.delete(e.pointerId);
-    if (drag && (drag.type === "pan" || drag.type === "pinch")) { if (drag.type === "pinch" && touches.size) return; drag = null; cv.style.cursor = space ? "grab" : ""; return; }
+    if (drag && (drag.type === "pan" || drag.type === "pinch")) {
+      if (drag.type === "pinch" && touches.size) return;
+      if (drag.type === "pan" && !drag.moved && drag.click !== undefined) {       // a click, not a drag: select the room under it, or none
+        sel = drag.click >= 0 ? drag.click : null; selRadar = null; updatePanel();
+      }
+      drag = null; cv.style.cursor = space ? "grab" : ""; draw(); return;
+    }
     if (drag && drag.type === "new") {
       const a = drag.start, b = drag.cur, w = Math.abs(b.x - a.x), h = Math.abs(b.y - a.y);
       if (w > 2 && h > 2) addRoom({ x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), w, h });

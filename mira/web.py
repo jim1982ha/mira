@@ -433,13 +433,19 @@ def _diag(d: Deps, req: Request):
     (baseline.json: [t, std, mean] every 10 s, the last 12 h), to see why an empty room
     flagged. No mac: the devices and their calibration. ?mac=&from=&to=&every=: one device's
     windows, every `every` s (default 30), small enough for a proxy with a size cap.
-    ?aps=1: how the access points hear each other now (UniFi neighbour scans, mesh uplinks)."""
+    ?aps=1: how the access points hear each other now (UniFi neighbour scans, mesh uplinks).
+    ?layout=1: the saved floor plan's device positions and floors, without the room shapes."""
     def load(name):
         try:
             with open(os.path.join(d.layouts.dir, name), encoding="utf-8") as f:
                 return json.load(f)
         except (OSError, ValueError):
             return {}
+    if req.query.get("layout"):
+        lay = d.layouts.current()
+        keep = ("source", "size", "floors", "model_url", "model_frame", "udr", "anchors", "csi", "aps",
+                "dev_floors", "ap_floors", "room_floors", "by_hand")
+        return ok({k: lay[k] for k in keep if k in lay} | {"rooms": sorted(lay.get("rooms") or {})})
     if req.query.get("aps"):
         try:
             return ok({"t": time.time(), "links": d.discovery.ap_links()})

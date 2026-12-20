@@ -280,6 +280,9 @@ def test_diag_route_gives_a_devices_windows(tmp_path):
     assert devs[mac]["zone"] == "Patio" and devs[mac]["calibration"]["ap1"]["std"] == 0.4 and devs[mac]["windows"] == {"ap1": 100}
     one = json.loads(handle(d, Request("GET", "/api/diag", {"mac": mac.upper(), "from": "1200", "to": "1500", "every": "60"})).body)
     assert one["windows"]["ap1"][0] == [1200, 0.41, -60.0] and len(one["windows"]["ap1"]) == 6
+    d.layouts.save({"size": [100, 50], "rooms": {"Patio": [0, 0, 10, 10]}, "anchors": {mac: [5, 5]}, "by_hand": [f"anchors:{mac}"]})
+    lay = json.loads(handle(d, Request("GET", "/api/diag", {"layout": "1"})).body)
+    assert lay["anchors"] == {mac: [5, 5]} and lay["by_hand"] == [f"anchors:{mac}"] and lay["rooms"] == ["Patio"]
 
 
 def _unifi(det, mac, zone, t0, seconds, level, rng, counter, odd=None, spread=0.4, step=30):

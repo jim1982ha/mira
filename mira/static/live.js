@@ -484,7 +484,9 @@
   const local = (e) => { const b = cv.getBoundingClientRect(); return { x: e.clientX - b.left, y: e.clientY - b.top }; };
   cv.style.touchAction = "pan-y";
   cv.addEventListener("wheel", (e) => {
-    e.preventDefault(); const p = local(e); zoomAt(p.x, p.y, Math.exp(-e.deltaY * (e.deltaMode ? 0.05 : 0.0018)));
+    const p = local(e);
+    if (window.WheelIsZoom(e)) { e.preventDefault(); zoomAt(p.x, p.y, Math.exp(-e.deltaY * (e.deltaMode ? 0.05 : e.ctrlKey ? 0.01 : 0.0018))); }
+    else if (view.z > 1) { e.preventDefault(); setView(view.z, view.x - e.deltaX, view.y - e.deltaY); }   // trackpad slide: move; not zoomed: the page scrolls
   }, { passive: false });
   const ptrs = new Map(); let drag = null;
   cv.addEventListener("pointerdown", (e) => {

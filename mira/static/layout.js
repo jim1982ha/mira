@@ -22,6 +22,10 @@ const _inPoly = (p, pts) => {
   return c;
 };
 window.PresenceInPoly = _inPoly;
+/* A wheel event that should zoom: a trackpad pinch (sent with ctrlKey) or a mouse wheel
+ * (whole lines, or big vertical-only steps). A two-finger trackpad slide moves the view. */
+window.WheelIsZoom = (e) => e.ctrlKey || e.metaKey || e.deltaMode === 1 ||
+  (e.deltaX === 0 && Math.abs(e.deltaY) >= 40 && Number.isInteger(e.deltaY));
 /* A point well inside a polygon (where a label fits best): the grid sample
  * farthest from every edge. */
 const _labelPoint = (pts, bb) => {

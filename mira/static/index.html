@@ -241,17 +241,18 @@ try{const t=localStorage.getItem('mira.theme');if(['auto','light','dark'].includ
       </div>
       <div class="pe-body">
     <div class="pe-stage">
-      <canvas id="peCanvas" aria-label="Floor plan: drag on empty space to draw a room"></canvas>
+      <canvas id="peCanvas" aria-label="Floor plan: drag devices to place them, Shift + drag to draw or change a room"></canvas>
       <div class="pe-zoom" role="group" aria-label="Zoom">
         <button id="peZoomIn" class="btn small ghost" title="Zoom in (or scroll / pinch on the plan)" aria-label="Zoom in">+</button>
         <button id="peZoomOut" class="btn small ghost" title="Zoom out" aria-label="Zoom out">−</button>
         <button id="peZoomFit" class="btn small ghost" title="Show the whole plan" disabled>Fit</button>
       </div>
-      <p class="pe-zoomhint">Scroll to zoom · right-drag or Space + drag to move</p>
+      <p class="pe-zoomhint">Pinch or mouse wheel to zoom · slide or drag to move · Shift + drag to edit rooms</p>
     </div>
     <aside class="pe-side">
       <div id="peHint" class="pe-hint">
-        <b>Drag</b> on the plan to draw a room, click one to edit it. Drag devices to where they are.
+        <b>Drag a device</b> to where it is. Click a room to rename it.
+        <b>Shift + drag</b> to draw a room, or to move or resize the one selected. Drag the plan to move around.
       </div>
       <div id="peRoomBox" hidden>
         <label class="pe-field">Room name

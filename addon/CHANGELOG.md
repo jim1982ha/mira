@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.1.23
+
+- Floor plan editor:
+  - A two-finger trackpad slide moves the view; a pinch or a mouse wheel
+    zooms. Dragging the plan moves the view too.
+  - Rooms change only with **Shift** held (draw, move, resize). A plain click
+    still selects a room to rename it, and devices still drag directly.
+- Main page 2D view: when zoomed in, a trackpad slide moves the view.
+- `GET /api/diag?layout=1` (read-only): the saved device positions, floors and
+  "placed by hand" marks, without the room shapes.
+
 ## 0.1.22
 
 - Floor plan editor: a **Display** menu, as on the main page, to show or hide
