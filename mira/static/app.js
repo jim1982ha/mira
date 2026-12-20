@@ -568,18 +568,58 @@ function applyWall() {
   $("wallExit").hidden = !on;
   setTimeout(() => { drawLanes(); if (last) emit(shown()); }, 50);
 }
-/* Hide the side panel or the timeline: the plan takes the room. Remembered on this device. */
-function applyFolds() {
-  const app = document.querySelector(".app"), noPanel = store.get("noPanel", "0") === "1", noTl = store.get("noTl", "0") === "1";
-  app.classList.toggle("no-panel", noPanel); app.classList.toggle("no-tl", noTl);
-  for (const [id, shown, what] of [["panelToggle", !noPanel, "side panel"], ["tlToggle", !noTl, "timeline"]]) {
-    $(id).setAttribute("aria-pressed", String(shown)); $(id).title = `${shown ? "Hide" : "Show"} the ${what}`;
+/* Resize the side panel and the timeline by dragging the bars between them and the plan.
+ * Dragged nearly shut, or double-clicked, a part hides; the bar stays to bring it back.
+ * Sizes are kept on this device. */
+(function splits() {
+  const app = document.querySelector(".app");
+  const parts = {
+    panel: { bar: $("splitPanel"), v: "--pw", min: 260, max: () => app.clientWidth * 0.6, def: 420, key: "pw",
+      at: (e, r) => r.right - e.clientX },
+    tl: { bar: $("splitTl"), v: "--th", min: 90, max: () => app.clientHeight * 0.7, def: null, key: "th",
+      at: (e, r) => r.bottom - e.clientY },
+  };
+  let raf = 0;
+  const redraw = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => dispatchEvent(new Event("resize"))); };
+  function set(name, px, keep = true) {          // px: a size, 0 hidden, null automatic (the timeline's own height)
+    const p = parts[name];
+    app.classList.toggle(name === "panel" ? "no-panel" : "no-tl", px === 0);
+    if (px) app.style.setProperty(p.v, Math.round(px) + "px"); else app.style.removeProperty(p.v);
+    if (keep) store.set(p.key, px == null ? "" : String(Math.round(px)));
+    if (px) p.last = px;
+    p.bar.setAttribute("aria-valuetext", px === 0 ? "hidden" : px ? Math.round(px) + " px" : "automatic");
+    redraw();
   }
-  requestAnimationFrame(() => dispatchEvent(new Event("resize")));   // the timeline and plan redraw at their new size
-}
-$("panelToggle").onclick = () => { store.set("noPanel", store.get("noPanel", "0") === "1" ? "0" : "1"); applyFolds(); };
-$("tlToggle").onclick = () => { store.set("noTl", store.get("noTl", "0") === "1" ? "0" : "1"); applyFolds(); };
-applyFolds();
+  for (const [name, p] of Object.entries(parts)) {
+    const saved = store.get(p.key, "");
+    if (saved !== "") set(name, Math.min(+saved, p.max()) || 0, false);
+    p.bar.addEventListener("pointerdown", (e) => {
+      if (e.button) return;
+      e.preventDefault(); p.bar.setPointerCapture(e.pointerId); p.bar.classList.add("drag"); document.body.classList.add("splitting");
+      const r = app.getBoundingClientRect(), pad = name === "panel" ? parseFloat(getComputedStyle(app).paddingRight) : parseFloat(getComputedStyle(app).paddingBottom);
+      const move = (ev) => {
+        const want = p.at(ev, r) - pad;
+        set(name, want < p.min * 0.6 ? 0 : Math.min(p.max(), Math.max(p.min, want)));
+      };
+      const up = () => { p.bar.removeEventListener("pointermove", move); p.bar.classList.remove("drag"); document.body.classList.remove("splitting"); };
+      p.bar.addEventListener("pointermove", move);
+      p.bar.addEventListener("pointerup", up, { once: true }); p.bar.addEventListener("pointercancel", up, { once: true });
+    });
+    p.bar.addEventListener("dblclick", () => {
+      const hidden = app.classList.contains(name === "panel" ? "no-panel" : "no-tl");
+      set(name, hidden ? (p.last || p.def) : 0);
+    });
+    p.bar.addEventListener("keydown", (e) => {
+      const grow = { panel: ["ArrowLeft", "ArrowRight"], tl: ["ArrowUp", "ArrowDown"] }[name];
+      if (!grow.includes(e.key)) return;
+      e.preventDefault();
+      const el = name === "panel" ? document.querySelector(".panel") : document.querySelector(".timeline");
+      const cur = app.classList.contains(name === "panel" ? "no-panel" : "no-tl") ? 0 : (name === "panel" ? el.offsetWidth : el.offsetHeight);
+      const next = cur + (e.key === grow[0] ? 30 : -30);
+      set(name, next < p.min ? (e.key === grow[0] ? p.min : 0) : Math.min(p.max(), next));
+    });
+  }
+})();
 $("wallBtn").onclick = () => { location.hash = "wall"; document.documentElement.requestFullscreen?.().catch(() => {}); };
 $("wallExit").onclick = () => { history.replaceState(null, "", location.pathname + location.search); applyWall(); if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); };
 addEventListener("hashchange", applyWall);

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.21
+
+- Main page: drag the bar between the plan and the side panel, or the
+  timeline, to resize them. Drag one nearly shut, or double-click it, to hide
+  that part; double-click again to bring it back. Arrow keys work on a
+  focused bar. Sizes are remembered on each device. This replaces the two
+  hide buttons of 0.1.20.
+
 ## 0.1.20
 
 - Main page: two buttons in the plan's toolbar hide or show the side panel

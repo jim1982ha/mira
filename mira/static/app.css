@@ -74,9 +74,9 @@ body {
 .seg button[aria-pressed="true"] { background: var(--card); color: var(--fg); box-shadow: var(--shadow); }
 
 /* ---------- layout: plan + timeline on the left, panel on the right ---------- */
-.app { display: grid; gap: 12px; padding: 12px clamp(12px, 2.5vw, 24px) 20px; max-width: 1680px; margin: 0 auto;
-  grid-template-columns: minmax(0, 1fr) minmax(340px, 420px); grid-template-rows: minmax(0, 1fr) auto;
-  grid-template-areas: "stage panel" "tl panel"; height: calc(100vh - 62px); height: calc(100dvh - 62px); min-height: 560px; }
+.app { display: grid; gap: 0; padding: 12px clamp(12px, 2.5vw, 24px) 20px; max-width: 1680px; margin: 0 auto;
+  grid-template-columns: minmax(0, 1fr) 12px var(--pw, minmax(340px, 420px)); grid-template-rows: minmax(0, 1fr) 12px var(--th, auto);
+  grid-template-areas: "stage sv panel" "sh sv panel" "tl sv panel"; height: calc(100vh - 62px); height: calc(100dvh - 62px); min-height: 560px; }
 .stage { grid-area: stage; position: relative; overflow: hidden; min-height: 0; padding: 0; }
 .timeline { grid-area: tl; padding: 10px 12px 8px; }
 .panel { grid-area: panel; display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
@@ -479,12 +479,24 @@ select.open { outline: 2px solid var(--accent); outline-offset: 1px; }
 #stSensors:empty::before, #stPhones:empty::before { content: attr(data-empty); display: block; color: var(--mut); font-size: 13px; padding: 4px 0 8px; }
 .st-sum b { font-weight: 400; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-/* the side panel and the timeline can be hidden: the plan takes their room */
+/* the bars between the plan and the side panel / timeline: drag to resize */
+.split { position: relative; touch-action: none; z-index: 2; }
+.split-v { grid-area: sv; cursor: col-resize; }
+.split-h { grid-area: sh; cursor: row-resize; }
+.split::after { content: ""; position: absolute; border-radius: 3px; background: var(--mut); opacity: .45; transition: background .15s, opacity .15s; }
+.split-v::after { left: 4px; width: 4px; top: 50%; height: 44px; transform: translateY(-50%); }
+.split-h::after { top: 4px; height: 4px; left: 50%; width: 44px; transform: translateX(-50%); }
+.split:hover::after, .split:focus-visible::after, .split.drag::after { background: var(--accent); opacity: 1; }
+.split:focus-visible { outline: none; }
+body.splitting { user-select: none; cursor: grabbing; }
+.timeline { overflow: auto; min-height: 0; }
 .app.no-panel .panel, .app.no-tl .timeline { display: none; }
-.app.no-panel { grid-template-columns: minmax(0, 1fr); grid-template-areas: "stage" "tl"; }
-.app.no-tl { grid-template-rows: minmax(0, 1fr); grid-template-areas: "stage panel"; }
-.app.no-panel.no-tl { grid-template-areas: "stage"; }
-.tool.fold[aria-pressed="false"] { color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, transparent); }
+.app.no-panel { grid-template-columns: minmax(0, 1fr) 12px 0; }
+.app.no-tl { grid-template-rows: minmax(0, 1fr) 12px 0; }
 @media (max-width: 999px) {
-  .app.no-panel, .app.no-tl, .app.no-panel.no-tl { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; grid-template-areas: "stage" "tl" "panel"; }
+  .split { display: none; }
+  .app, .app.no-panel, .app.no-tl { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto auto; grid-template-areas: "stage" "tl" "panel"; gap: 12px; }
+  .app.no-panel .panel { display: flex; }
+  .app.no-tl .timeline { display: block; }
 }
+body.wall .split { display: none; }
