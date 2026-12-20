@@ -178,11 +178,22 @@ function roomWhy(z, zs) {
   if (!zs.replay) return zs.why || [];
   const minute = Math.floor(replay / 60) * 60, key = z + "@" + minute;
   if (whyCache.has(key)) return whyCache.get(key);
-  whyCache.set(key, ["…"]);
-  fetch(`api/explain?zone=${encodeURIComponent(z)}&t=${minute}`, { cache: "no-store" }).then((r) => r.json())
-    .then((j) => { whyCache.set(key, j.why || []); if (whyCache.size > 500) whyCache.delete(whyCache.keys().next().value); renderAll(); })
-    .catch(() => whyCache.delete(key));
-  return ["…"];
+  // while playing: worked out here from the recorded minute (no request per minute played);
+  // paused on a minute: the server's full explanation, asked once it has settled
+  clearTimeout(roomWhy.timer);
+  if (!playing) roomWhy.timer = setTimeout(() => {
+    fetch(`api/explain?zone=${encodeURIComponent(z)}&t=${minute}`, { cache: "no-store" }).then((r) => r.json())
+      .then((j) => { whyCache.set(key, j.why || []); if (whyCache.size > 500) whyCache.delete(whyCache.keys().next().value); renderAll(); })
+      .catch(() => {});
+  }, 300);
+  return localWhy(zs);
+}
+function localWhy(zs) {
+  const thr = (last && last.state.threshold) || 3, hold = Math.round((((last && last.state.detector) || {}).hold_s || 300) / 60);
+  if (zs.state === "nodata") return ["Nothing recorded for this minute."];
+  if (zs.state === "movement") return [zs.wifi_score != null && zs.wifi_score >= thr ? `Wi-Fi: score ${n1(zs.wifi_score)} was over the threshold ${n1(thr)}.` : "The room's sensor saw movement."];
+  if (zs.state === "occupied") return [zs.sensor_presence ? "The room's sensor saw someone." : `Recent movement: a room stays occupied for ${hold} min after the last movement.`];
+  return ["No movement recorded in this minute."];
 }
 
 /* Each device's and sensor's verdict {level, label, text} comes from the server (mira/devicestate.py). */
@@ -315,22 +326,52 @@ function renderRoomDetail(d) {
   const live = last.state;                                     // devices and sensors: always live
   const devs = devicesIn(live, z), sens = sensorsIn(live, z);
   const pts = (d.scores[z] || []).map((p) => [p[0], p[2] ?? p[1]]);
-  $("roomList").hidden = true; $("roomDetail").hidden = false;
-  $("roomDetail").innerHTML = `
-    <div class="dhead"><button class="btn small ghost" id="backRooms" aria-label="Back to all rooms">‹ Rooms</button>
-      <h3>${esc(z)}</h3><span class="state ${st.cls}">${st.label}</span></div>
-    <ul class="why">${roomWhy(z, zs).map((l) => `<li>${esc(l)}</li>`).join("")}</ul>
-    ${replay == null ? `<h4>Wi-Fi score <span class="mut">· ${spanLabel(pts)} · dashed line = threshold ${n1(thr)}</span></h4><canvas id="roomChart" class="chart"></canvas>` : ""}
-    <h4>Devices in this room${replay != null ? ' <span class="mut">· live now</span>' : ""}</h4>
+  const box = $("roomDetail"), mode = replay == null ? "live" : "replay";
+  $("roomList").hidden = true; box.hidden = false;
+  // built once per room and mode, then updated in place: a replay changes the minute many times
+  // a second, and rebuilding it all (lines of different length) made the panel jump
+  if (box.dataset.key !== z + "|" + mode) {
+    box.dataset.key = z + "|" + mode;
+    box.innerHTML = `
+      <div class="dhead"><button class="btn small ghost" id="backRooms" aria-label="Back to all rooms">‹ Rooms</button>
+        <h3>${esc(z)}</h3><span class="state" id="rdState"></span></div>
+      ${mode === "replay" ? `<div class="rd-replay">
+          <dl class="rd-rows"><dt>At</dt><dd id="rdAt"></dd><dt>Wi-Fi score</dt><dd id="rdWifi"></dd>
+            <dt>Sensor</dt><dd id="rdSensor"></dd><dt>Why</dt><dd id="rdWhy"></dd></dl>
+          <canvas id="rdStrip" class="rd-strip" aria-label="The room's state over the hour around the replay time"></canvas>
+          <p class="mut small">The strip: 45 min before and 15 min after; orange movement, green occupied; the line is the replay minute.</p>
+        </div>` : `<ul class="why" id="rdWhyList"></ul>
+        <h4>Wi-Fi score <span class="mut" id="rdSpan"></span></h4><canvas id="roomChart" class="chart"></canvas>`}
+      <div id="rdRest"></div>`;
+    $("backRooms").onclick = closeRoom;
+  }
+  const badge = $("rdState"); badge.className = `state ${st.cls}`; badge.textContent = st.label;
+  const why = roomWhy(z, zs).filter((l) => !l.startsWith("Replay:"));
+  if (mode === "replay") {
+    const set = (id, t) => { const el = $(id); if (el.textContent !== t) { el.textContent = t; el.title = t; } };
+    set("rdAt", `${dayLabel(replay)} ${fmtTime(replay)}`);
+    set("rdWifi", zs.wifi_score == null ? "not recorded" : `${n1(zs.wifi_score)} / ${n1(thr)}${zs.wifi_score >= thr ? " · over" : ""}`);
+    set("rdSensor", zs.sensor_online == null ? (sens.length ? "not recorded" : "no sensor") : !zs.sensor_online ? "offline" : zs.sensor_presence ? "saw someone" : "saw nobody");
+    set("rdWhy", why.join(" · ") || "Nothing recorded for this minute.");
+    roomStrip($("rdStrip"), z, replay);
+  } else {
+    $("rdWhyList").innerHTML = why.map((l) => `<li>${esc(l)}</li>`).join("");
+    $("rdSpan").textContent = `· ${spanLabel(pts)} · dashed line = threshold ${n1(thr)}`;
+    spark($("roomChart"), pts, css("--score"), thr);
+  }
+  const rest = `
+    <h4>Devices in this room${mode === "replay" ? ' <span class="mut">· live now</span>' : ""}</h4>
     ${devs.length ? devs.map(([mac, a]) => { const v = verdict(a); return `<div class="dv"><span>${esc(a.name)}</span><span class="tag ${v.level}">${esc(v.label)}</span><span class="num">${n1(a.score)}</span></div>`; }).join("") : `<p class="mut small">No Wi-Fi devices in this room.</p>`}
-    ${sens.length ? `<h4>Sensors${replay != null ? ' <span class="mut">· live now</span>' : ""}</h4>` + sens.map(([name, n]) => { const v = verdict(n); return `<div class="dv"><span>${esc(name)} <small class="mut">${kindName(n)}</small></span><span class="tag ${v.level}">${esc(sensorText(n))}</span><span></span></div>`; }).join("") : ""}
+    ${sens.length ? `<h4>Sensors${mode === "replay" ? ' <span class="mut">· live now</span>' : ""}</h4>` + sens.map(([name, n]) => { const v = verdict(n); return `<div class="dv"><span>${esc(name)} <small class="mut">${kindName(n)}</small></span><span class="tag ${v.level}">${esc(sensorText(n))}</span><span></span></div>`; }).join("") : ""}
     ${agreementHtml(z, live)}
     <h4>Recent events</h4>
     ${roomEvents.z === z && roomEvents.list.length ? roomEvents.list.map((e) => `<button class="evrow" data-t="${e.t}"><span>${esc(e.detail)}</span><span class="mut">${esc(dayLabel(e.t))} ${fmtTime(e.t)}</span></button>`).join("") : `<p class="mut small">None yet.</p>`}`;
-  $("backRooms").onclick = closeRoom;
-  if ($("goThr") && window.PresenceSettings) $("goThr").onclick = () => window.PresenceSettings.open("detection");
-  $("roomDetail").querySelectorAll(".evrow").forEach((b) => (b.onclick = () => jumpTo(+b.dataset.t)));
-  if ($("roomChart")) spark($("roomChart"), pts, css("--score"), thr);
+  const rd = $("rdRest");
+  if (rd.dataset.html !== rest) {                               // only when it really changed
+    rd.dataset.html = rest; rd.innerHTML = rest;
+    if ($("goThr") && window.PresenceSettings) $("goThr").onclick = () => window.PresenceSettings.open("detection");
+    rd.querySelectorAll(".evrow").forEach((b) => (b.onclick = () => jumpTo(+b.dataset.t)));
+  }
 }
 
 /* ---------------- devices panel ---------------- */

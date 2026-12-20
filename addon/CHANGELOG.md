@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.1.37
+
+- A room's detail during a replay no longer jumps:
+  - The top is a block of fixed size: the replay time, the Wi-Fi score, what
+    the sensor saw, the reason in one line (all of it on hover), and a strip
+    of the room's states over the hour around that minute.
+  - It is updated in place; devices, sensors, the radar comparison and
+    events are redrawn only when they change.
+  - While playing, the reason is worked out from the recorded minute instead
+    of asking the server for every minute played; once paused, the full
+    explanation is fetched once.
+
 ## 0.1.36
 
 - Settings:
