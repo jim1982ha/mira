@@ -101,7 +101,7 @@ $("calibMore").onclick = () => {
   $("calibMenu").innerHTML = `<div class="cm-head">Calibrate one room</div>` + (zones.length
     ? zones.map((z) => `<button type="button" class="cm-room" data-zone="${esc(z)}">${esc(z)}</button>`).join("")
     : `<div class="cm-head">No rooms yet</div>`);
-  $("calibMenu").hidden = false; $("calibMore").setAttribute("aria-expanded", "true");
+  $("calibMenu").hidden = false; $("calibMore").setAttribute("aria-expanded", "true"); fitPop($("calibMenu"));
 };
 $("calibMenu").onclick = (e) => { const b = e.target.closest("[data-zone]"); if (b) askCalibration(b.dataset.zone); };
 document.addEventListener("pointerdown", (e) => { if (!$("calibMenu").hidden && !e.target.closest(".calwrap")) closeCalibMenu(); });
@@ -682,7 +682,7 @@ function paintFloors(d) {
 /* Display menu: Names and Waves switches for the floor plan */
 function paintWaves() { $("wavesChk").checked = wavesOn; }
 $("wavesChk").onchange = (e) => { wavesOn = e.target.checked; store.set("waves2", wavesOn ? "on" : "off"); if (last) emit(shown()); };
-$("dispBtn").onclick = () => { const m = $("dispMenu"), open = m.hidden; m.hidden = !open; $("dispBtn").setAttribute("aria-expanded", String(open)); };
+$("dispBtn").onclick = () => { const m = $("dispMenu"), open = m.hidden; m.hidden = !open; $("dispBtn").setAttribute("aria-expanded", String(open)); fitPop(m); };
 document.addEventListener("pointerdown", (e) => { if (!$("dispMenu").hidden && !e.target.closest(".dispwrap")) { $("dispMenu").hidden = true; $("dispBtn").setAttribute("aria-expanded", "false"); } });
 document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("dispMenu").hidden) { $("dispMenu").hidden = true; $("dispBtn").setAttribute("aria-expanded", "false"); $("dispBtn").focus(); } });
 function paintNames() {
@@ -699,7 +699,7 @@ function paintRooms() {
 }
 $("roomsChk").onchange = (e) => { roomsOn = e.target.checked; store.set("rooms", roomsOn ? "on" : "off"); paintRooms(); };
 $("infoBtn").innerHTML = SVG('<circle cx="12" cy="12" r="9.5"/><path d="M12 11v6"/><circle cx="12" cy="7.6" r=".6" fill="currentColor"/>');
-$("infoBtn").onclick = () => { const open = $("legend").hidden; $("legend").hidden = !open; $("infoBtn").setAttribute("aria-expanded", String(open)); };
+$("infoBtn").onclick = () => { const open = $("legend").hidden; $("legend").hidden = !open; $("infoBtn").setAttribute("aria-expanded", String(open)); fitPop($("legend")); };
 
 /* wall view: the plan alone, full screen (#wall) */
 function applyWall() {

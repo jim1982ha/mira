@@ -147,3 +147,30 @@ function askMira(text, { ok = "OK", cancel = "Cancel", danger = false } = {}) {
   addEventListener("resize", close);
   document.addEventListener("scroll", (e) => { if (box && !box.contains(e.target)) close(); }, true);
 })();
+
+/* Keep a pop-up (menu, popover) whole on screen: it never runs past what clips it (the
+ * window, or a parent that hides or scrolls its overflow, such as the plan or a dialog);
+ * too tall, it scrolls. With `anchor` (a fixed pop-up placed by its opener), it goes below
+ * the anchor, or above when there is more room there. Call it again when its content grows. */
+window.fitPop = (el, anchor) => {
+  if (!el || el.hidden) return;
+  el.style.maxHeight = ""; el.style.overflowY = "auto";
+  const fixed = getComputedStyle(el).position === "fixed";
+  let top = 8, bottom = innerHeight - 8;
+  if (!fixed) for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) {
+    const cs = getComputedStyle(p);
+    if (/(hidden|auto|scroll|clip)/.test(cs.overflowY + cs.overflowX)) {
+      const r = p.getBoundingClientRect(); top = Math.max(top, r.top + 4); bottom = Math.min(bottom, r.bottom - 4);
+    }
+  }
+  const h = el.scrollHeight, MIN = 120;
+  if (anchor) {
+    const a = anchor.getBoundingClientRect ? anchor.getBoundingClientRect() : anchor;
+    const below = bottom - a.bottom - 6, above = a.top - 6 - top;
+    const down = h <= below || below >= above, room = Math.max(MIN, down ? below : above), shown = Math.min(h, room);
+    el.style.maxHeight = room + "px";
+    el.style.top = (down ? a.bottom + 6 : a.top - 6 - shown) + "px";
+  } else {
+    el.style.maxHeight = Math.max(MIN, bottom - el.getBoundingClientRect().top) + "px";
+  }
+};

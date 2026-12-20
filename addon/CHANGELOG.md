@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.43
+
+- Pop-up menus always fit on screen. The device position menu (Placed by
+  MIRA / From the 3D model / Set by hand) opens above its icon when there is
+  more room there, and scrolls when it is too tall, so X, Y, Z and "Click on
+  the plan" can always be reached. The same applies to Display, Import,
+  Add floor, Calibrate, the legend (ⓘ) and the ruler's length box.
+- The position menu's tick now moves to the choice you just made.
+
 ## 0.1.42
 
 - Motion sensors: a new **Needs a second sign** option (Settings → Devices,

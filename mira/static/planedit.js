@@ -462,7 +462,7 @@
     q(id).checked = show[k];
     q(id).addEventListener("change", (e) => { e.stopPropagation(); show[k] = e.target.checked; try { localStorage.setItem("mira.pe." + k, show[k] ? "1" : "0"); } catch (err) { /* private mode */ } draw(); });
   }
-  const dispMenu = (open) => { q("peDispMenu").hidden = !open; q("peDispBtn").setAttribute("aria-expanded", String(open)); };
+  const dispMenu = (open) => { q("peDispMenu").hidden = !open; q("peDispBtn").setAttribute("aria-expanded", String(open)); fitPop(q("peDispMenu")); };
   q("peDispBtn").addEventListener("click", () => dispMenu(q("peDispMenu").hidden));
   document.addEventListener("pointerdown", (e) => { if (!q("peDispMenu").hidden && !e.target.closest("#peDispMenu, #peDispBtn")) dispMenu(false); });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !q("peDispMenu").hidden) { e.stopPropagation(); dispMenu(false); q("peDispBtn").focus(); } }, true);
@@ -481,7 +481,7 @@
       if (p && !ed[kind][key]) { const c = clampPt(p); ed[kind][key] = [c.x, c.y]; }
       if (p && ed.floors.length) { const f = ptFloor(p); if (kind === "aps") { if (f) ed.apFloors[key] = f; else delete ed.apFloors[key]; } else ed.devFloors[key] = f; }
       ed.byHand.add(id); ed.autoIds.delete(id);
-      recalcAuto(); updatePanel(); fillHand(id);
+      recalcAuto(); updatePanel(); markSrc(id); fillHand(id);
       say(`${name}: set by hand. Type where it is, drag it, or click the plan. Save to keep.`);
       return;
     }
@@ -510,22 +510,30 @@
     const p = pointOf(id); if (!p) return;
     const cur = posSource(p.kind, p.key);
     q("peSrcName").textContent = p.label.split(" · ")[0];
-    box.querySelectorAll("[data-src]").forEach((b) => b.setAttribute("aria-checked", String(b.dataset.src === cur)));
+    markSrc(id);
     const inModel = ed.modelIds.has(id), mb = box.querySelector('[data-src="model"]');
     mb.disabled = !inModel;
     q("peSrcModelNote").textContent = !ed.model ? "no 3D model imported" : inModel ? "where the model puts it" : "the 3D model has no position for it";
     q("peHandBox").hidden = cur !== "hand";
     if (cur === "hand") fillHand(id);
-    box.hidden = false;
-    const r = btn.getBoundingClientRect(), w = box.offsetWidth, h = box.offsetHeight;
+    box.hidden = false; srcAnchor = btn;
+    const r = btn.getBoundingClientRect(), w = box.offsetWidth;
     box.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.right - w)) + "px";
-    box.style.top = (r.bottom + 6 + h > innerHeight - 8 ? Math.max(8, r.top - h - 6) : r.bottom + 6) + "px";
+    fitPop(box, btn);
+  }
+  let srcAnchor = null;
+  // the menu's tick follows the device's current source (also after a choice made in it)
+  function markSrc(id) {
+    const p = pointOf(id); if (!p || srcFor !== id) return;
+    const cur = posSource(p.kind, p.key);
+    q("peSrcMenu").querySelectorAll("[data-src]").forEach((b) => b.setAttribute("aria-checked", String(b.dataset.src === cur)));
   }
   // X and Y in metres from the plan's top-left corner when the plan has a scale, else in plan units
   function fillHand(id) {
     if (srcFor !== id) return;
     const p = pointOf(id); if (!p) return;
-    q("peHandBox").hidden = false;
+    const grew = q("peHandBox").hidden; q("peHandBox").hidden = false;
+    if (grew && srcAnchor && !q("peSrcMenu").hidden) fitPop(q("peSrcMenu"), srcAnchor);
     const upm = planUpm(), f = upm ? 1 / upm : 1, d = upm ? 2 : 1;
     for (const [inp, v] of [["peX", p.x], ["peY", p.y]]) if (document.activeElement !== q(inp)) q(inp).value = (v * f).toFixed(d);
     q("peHandBox").querySelectorAll(".u").forEach((u) => { u.textContent = upm ? "m" : ""; });
@@ -978,6 +986,7 @@
     const r = rulerLabel || { x: view.W - 260, y: view.H - 140, w: 0, h: 0 };
     box.style.left = Math.max(8, Math.min(view.W - box.offsetWidth - 8, r.x + r.w / 2 - box.offsetWidth / 2)) + "px";
     box.style.top = Math.max(8, r.y - box.offsetHeight - 8) + "px";
+    fitPop(box);
     q("peRulerLen").focus(); q("peRulerLen").select();
   }
   function rulerSet() {
@@ -998,7 +1007,7 @@
     const close = () => { box.hidden = true; q(btn).setAttribute("aria-expanded", "false"); };
     q(btn).addEventListener("click", () => {
       if (!box.hidden) { close(); return; }
-      fill(); box.hidden = false; q(btn).setAttribute("aria-expanded", "true");
+      fill(); box.hidden = false; q(btn).setAttribute("aria-expanded", "true"); fitPop(box);
     });
     box.addEventListener("click", (e) => { const b = e.target.closest("[data-act]"); if (b && !b.disabled) { close(); act(b.dataset.act); } });
     document.addEventListener("pointerdown", (e) => { if (!box.hidden && !box.parentElement.contains(e.target)) close(); });
