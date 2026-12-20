@@ -36,7 +36,7 @@
     const e = {
       size: [...size],
       // floors: [] for a single floor; pics[i]: floor i's picture {url, el (loaded), file (new, to upload)}
-      floors: FL.list.map((f) => ({ name: f.name, y: f.y })), floor: 0, apFloors: clone(lay.ap_floors || {}), devFloors: clone(lay.dev_floors || {}), byHand: new Set(lay.by_hand || []),
+      floors: FL.list.map((f) => ({ name: f.name, y: f.y })), floor: 0, apFloors: clone(lay.ap_floors || {}), devFloors: clone(lay.dev_floors || {}), byHand: new Set(lay.by_hand || []), modelIds: new Set(),
       pics: (FL.list.length ? FL.list.map((f) => f.image_url) : [lay.image_url]).map((url) => ({ url: url || null, el: null, file: null })),
       rooms: Object.entries(lay.rooms || {}).map(([name, r]) => ({ name, x: r[0], y: r[1], w: r[2], h: r[3], pts: Array.isArray(r[4]) ? clone(r[4]) : null, floor: FL.room(name) })),
       udr: lay.udr ? [...lay.udr] : null, anchors: clone(lay.anchors || {}), csi: clone(lay.csi || {}), aps: clone(lay.aps || {}),
@@ -89,6 +89,7 @@
       if (ed !== mine) return;                                        // closed or reopened meanwhile
       const untouched = JSON.stringify(layoutBody()) === base;          // nothing edited by hand since opening
       const got = await placeFromModel(info);
+      if (ed === mine) renderDevs();                                  // the rows' "from the 3D model" marks
       if (ed !== mine || !got.moved || !got.moved.length) return;
       recalcAuto(); updatePanel();
       const what = `${got.moved.length} device${got.moved.length === 1 ? "" : "s"} placed where the 3D model puts ${got.moved.length === 1 ? "it" : "them"} (${list4(got.moved)})`;
@@ -387,22 +388,41 @@
   const EYE = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
   const EYE_OFF = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><path d="M4 4l16 16"/></svg>';
   const HAND = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-6-5.3-6-10a6 6 0 0 1 12 0c0 4.7-6 10-6 10z"/><circle cx="12" cy="11" r="2"/><path d="M19 4l2 2M21 4l-2 2"/></svg>';
+  const CUBE = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 2l9 5v10l-9 5-9-5V7z"/><path d="M3 7l9 5 9-5M12 12v10"/></svg>';
+  const AUTO = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v3M12 18v3M3 12h3M18 12h3"/><circle cx="12" cy="12" r="4"/></svg>';
   const KIND_LABEL = { aps: "Access point", anchors: "Wi-Fi device", csi: "Sensor" };
   const ptFloor = (p) => (p.kind === "aps" ? apFloor(p.key) : devFloor(p.key, p.zone));
   function renderDevs() {
     const all = allPoints(), many = ed.floors.length > 1;
-    const sorted = all.slice().sort((a, b) => (a.kind === "aps") === (b.kind === "aps")
-      ? (a.zone || "").localeCompare(b.zone || "") || a.key.localeCompare(b.key) : a.kind === "aps" ? -1 : 1);
+    const nameOf = (p) => p.label.split(" · ")[0];
+    const find = (q("peDevFind").value || "").trim().toLowerCase();
+    const sorted = all.filter((p) => !find || [nameOf(p), p.zone || "", KIND_LABEL[p.kind]].join(" ").toLowerCase().includes(find))
+      .sort((a, b) => nameOf(a).localeCompare(nameOf(b), undefined, { sensitivity: "base", numeric: true }));
     q("peDevCount").textContent = all.length ? `${all.length - all.filter((p) => ed.hidden.has(p.kind + ":" + p.key)).length} of ${all.length} shown` : "";
     q("peDevs").innerHTML = sorted.map((p) => {
       const id = p.kind + ":" + p.key, shown = !ed.hidden.has(id);
       const name = p.label.split(" · ")[0];
       const fl = many ? `<select class="pe-fl" data-fl="${esc(id)}" title="Floor this device is on" aria-label="Floor of ${esc(name)}">${ed.floors.map((_, i) => `<option value="${i}"${i === ptFloor(p) ? " selected" : ""}>${esc(floorName(i))}</option>`).join("")}</select>` : "";
+      const src = posSource(p.kind, p.key);
+      const mark = src === "hand"
+        ? `<button class="pe-src hand" data-unhand="${esc(id)}" title="Moved by hand. Click to put it back ${ed.model ? "where the 3D model or MIRA places it" : "where MIRA places it"}" aria-label="Moved by hand: put ${esc(name)} back">${HAND}</button>`
+        : src === "model" ? `<span class="pe-src model" title="Placed where the 3D model puts it" role="img" aria-label="Placed from the 3D model">${CUBE}</span>`
+          : `<span class="pe-src auto" title="Placed by MIRA (in its room)" role="img" aria-label="Placed by MIRA">${AUTO}</span>`;
       return `<li class="${shown ? "" : "off"}${picked === p.key ? " picked" : ""}">
         <button class="pe-eye" data-eye="${esc(id)}" title="${shown ? "Hide on the plan" : "Show on the plan"}" aria-pressed="${shown}">${shown ? EYE : EYE_OFF}</button>
-        <button class="pe-dev" data-pick="${esc(p.key)}" title="Find it on the plan"><b>${esc(name)}</b><small>${esc(KIND_LABEL[p.kind])}${p.zone ? " · " + esc(p.zone) : ""}</small></button>${ed.byHand.has(id) ? `<button class="pe-hand" data-unhand="${esc(id)}" title="Moved by hand. Click to put it back ${ed.model ? "where the 3D model or MIRA places it" : "where MIRA places it"}" aria-label="Moved by hand: put ${esc(name)} back">${HAND}</button>` : ""}${fl}</li>`;
-    }).join("") || '<li class="none">No devices yet</li>';
+        <button class="pe-dev" data-pick="${esc(p.key)}" title="Find it on the plan"><b>${esc(name)}</b><small>${esc(KIND_LABEL[p.kind])}${p.zone ? " · " + esc(p.zone) : ""}</small></button>${mark}${fl}</li>`;
+    }).join("") || `<li class="none">${all.length ? "No device matches" : "No devices yet"}</li>`;
   }
+  /* Where a device's position comes from: moved by hand (or a pin kept from before, which the
+   * model doesn't have), the 3D model, or MIRA's own placement in its room. */
+  function posSource(kind, key) {
+    const id = kind + ":" + key;
+    if (ed.byHand.has(id)) return "hand";
+    if (ed.modelIds.has(id)) return "model";
+    return ed[kind] && ed[kind][key] ? "hand" : "auto";
+  }
+  q("peDevFind").addEventListener("input", () => renderDevs());
+  for (const [c, svg] of [["auto", AUTO], ["model", CUBE], ["hand", HAND]]) q("peDevs").parentElement.querySelector(`.pe-legend .pe-src.${c}`).innerHTML = svg;
   q("peDevs").addEventListener("click", (e) => {
     const eye = e.target.closest("[data-eye]"), pick = e.target.closest("[data-pick]"), unhand = e.target.closest("[data-unhand]");
     if (unhand) { resetOne(unhand.dataset.unhand); return; }
@@ -605,7 +625,7 @@
       ed.model = "user"; ed.modelFile = new Blob([buf], { type: "model/gltf-binary" }); ed.frame = [b.minX, b.minZ, W, b.minY].map((v) => Math.round(v * 1000) / 1000);
       ed.floors = fl.map((f) => ({ name: f.name, y: f.y })); ed.floor = 0; ed.apFloors = {}; ed.devFloors = {};
       ed.pics = pics; pics.forEach((p) => loadImg(ed, p));
-      ed.anchors = {}; ed.csi = {}; ed.aps = {}; ed.byHand = new Set();   // a new model: its positions are the reference
+      ed.anchors = {}; ed.csi = {}; ed.aps = {}; ed.byHand = new Set(); ed.modelIds = new Set();   // a new model: its positions are the reference
       modelInfo = { key: ed.frame.join(",") + "|new", info };
       ed.udr = info.udr ? P(info.udr[0], info.udr[1]) : null;
       if (info.rooms.length) {
@@ -660,6 +680,7 @@
     const put = (kind, key, list, name, floors, zone, names) => {
       const id = (list || []).find((x) => ents[x]) || byName(names); if (!id) return;
       if (only && only !== kind + ":" + key) return;
+      ed.modelIds.add(kind + ":" + key);                                         // the model has a position for it
       if (ed.byHand.has(kind + ":" + key)) { kept.push(name); return; }          // placed by hand: the person's choice wins
       const e = ents[id], c = clampPt({ x: (e.x - fr[0]) * k, y: (e.z - fr[1]) * k }), p = [c.x, c.y], f = floorAt(e, p, zone);
       const was = ed[kind][key], wasF = floors[key];

@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.1.28
+
+- Floor plan editor, Devices list:
+  - A search box finds a device by name, room or type.
+  - Devices are listed in alphabetical order.
+  - Each row has an icon showing where the device's position comes from:
+    placed by MIRA, from the 3D model, or moved by hand. Click the "moved by
+    hand" icon to put the device back. A short legend sits above the list.
+  - A position kept from an older version that the 3D model doesn't have
+    counts as moved by hand.
+
 ## 0.1.27
 
 - Floor plan editor:
