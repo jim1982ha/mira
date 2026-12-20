@@ -481,6 +481,8 @@ select.open { outline: 2px solid var(--accent); outline-offset: 1px; }
 
 /* the bars between the plan and the side panel / timeline: drag to resize */
 .split { position: relative; touch-action: none; z-index: 2; }
+.split::before { content: ""; position: absolute; inset: -6px; }          /* a wider grab area than the 12 px gap */
+.split.drag::after { opacity: 1; }
 .split-v { grid-area: sv; cursor: col-resize; }
 .split-h { grid-area: sh; cursor: row-resize; }
 .split::after { content: ""; position: absolute; border-radius: 3px; background: var(--mut); opacity: .45; transition: background .15s, opacity .15s; }
@@ -488,7 +490,11 @@ select.open { outline: 2px solid var(--accent); outline-offset: 1px; }
 .split-h::after { top: 4px; height: 4px; left: 50%; width: 44px; transform: translateX(-50%); }
 .split:hover::after, .split:focus-visible::after, .split.drag::after { background: var(--accent); opacity: 1; }
 .split:focus-visible { outline: none; }
-body.splitting { user-select: none; cursor: grabbing; }
+body.splitting { user-select: none; }
+body.splitting * { pointer-events: none !important; }                       /* the plan and the 3D view don't take the drag */
+body.splitting .split.drag { pointer-events: auto !important; }
+body.splitting:has(.split-v.drag), body.splitting:has(.split-v.drag) * { cursor: col-resize !important; }
+body.splitting:has(.split-h.drag), body.splitting:has(.split-h.drag) * { cursor: row-resize !important; }
 .timeline { overflow: auto; min-height: 0; }
 .app.no-panel .panel, .app.no-tl .timeline { display: none; }
 .app.no-panel { grid-template-columns: minmax(0, 1fr) 12px 0; }

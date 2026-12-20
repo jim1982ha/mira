@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.1.24
+
+- Floor plan editor: when opening it places devices where the 3D model puts
+  them, it saves them at once, unless you have other edits waiting for Save.
+  Before, the positions were only shown until Save.
+- Resizing the side panel and the timeline is steadier:
+  - the bar has a wider grab area;
+  - the size follows the pointer from where you grabbed it, with no jump;
+  - the drag is followed over the whole window, so a release anywhere
+    ends it;
+  - the plan and the 3D view no longer react during the drag;
+  - the new size is saved once, at the end.
+
 ## 0.1.23
 
 - Floor plan editor:

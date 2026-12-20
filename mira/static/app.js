@@ -579,8 +579,14 @@ function applyWall() {
     tl: { bar: $("splitTl"), v: "--th", min: 90, max: () => app.clientHeight * 0.7, def: null, key: "th",
       at: (e, r) => r.bottom - e.clientY },
   };
-  let raf = 0;
-  const redraw = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => dispatchEvent(new Event("resize"))); };
+  // the plan's canvases follow their own size (ResizeObserver); the timeline redraws on "resize",
+  // at most every 120 ms while dragging and once at the end
+  let redrawAt = 0, redrawTimer = 0;
+  const redraw = (now) => {
+    clearTimeout(redrawTimer);
+    if (now || Date.now() - redrawAt > 120) { redrawAt = Date.now(); dispatchEvent(new Event("resize")); }
+    else redrawTimer = setTimeout(() => redraw(true), 120);
+  };
   function set(name, px, keep = true) {          // px: a size, 0 hidden, null automatic (the timeline's own height)
     const p = parts[name];
     app.classList.toggle(name === "panel" ? "no-panel" : "no-tl", px === 0);
@@ -595,15 +601,31 @@ function applyWall() {
     if (saved !== "") set(name, Math.min(+saved, p.max()) || 0, false);
     p.bar.addEventListener("pointerdown", (e) => {
       if (e.button) return;
-      e.preventDefault(); p.bar.setPointerCapture(e.pointerId); p.bar.classList.add("drag"); document.body.classList.add("splitting");
+      e.preventDefault();
+      try { p.bar.setPointerCapture(e.pointerId); } catch (err) { /* the window listeners below still follow it */ }
+      p.bar.classList.add("drag"); document.body.classList.add("splitting");
       const r = app.getBoundingClientRect(), pad = name === "panel" ? parseFloat(getComputedStyle(app).paddingRight) : parseFloat(getComputedStyle(app).paddingBottom);
+      // the size follows the pointer from where it was grabbed (no jump on the first move)
+      const el = name === "panel" ? document.querySelector(".panel") : document.querySelector(".timeline");
+      const hidden = app.classList.contains(name === "panel" ? "no-panel" : "no-tl");
+      const start = hidden ? 0 : (name === "panel" ? el.offsetWidth : el.offsetHeight), grab = p.at(e, r);
+      let frame = 0, want = start, moved = false;
+      const apply = (keep) => set(name, want < p.min * 0.6 ? 0 : Math.min(p.max(), Math.max(p.min, want)), keep);
       const move = (ev) => {
-        const want = p.at(ev, r) - pad;
-        set(name, want < p.min * 0.6 ? 0 : Math.min(p.max(), Math.max(p.min, want)));
+        if (ev.pointerId !== e.pointerId) return;
+        want = start + p.at(ev, r) - grab; moved = moved || Math.abs(want - start) > 2;
+        if (moved && !frame) frame = requestAnimationFrame(() => { frame = 0; apply(false); });
       };
-      const up = () => { p.bar.removeEventListener("pointermove", move); p.bar.classList.remove("drag"); document.body.classList.remove("splitting"); };
-      p.bar.addEventListener("pointermove", move);
-      p.bar.addEventListener("pointerup", up, { once: true }); p.bar.addEventListener("pointercancel", up, { once: true });
+      const up = (ev) => {
+        if (ev.pointerId !== e.pointerId) return;
+        removeEventListener("pointermove", move); removeEventListener("pointerup", up); removeEventListener("pointercancel", up);
+        p.bar.removeEventListener("lostpointercapture", up);
+        cancelAnimationFrame(frame); frame = 0;
+        p.bar.classList.remove("drag"); document.body.classList.remove("splitting");
+        if (moved) { apply(true); redraw(true); }                    // kept once, at the end
+      };
+      addEventListener("pointermove", move); addEventListener("pointerup", up); addEventListener("pointercancel", up);
+      p.bar.addEventListener("lostpointercapture", up);
     });
     p.bar.addEventListener("dblclick", () => {
       const hidden = app.classList.contains(name === "panel" ? "no-panel" : "no-tl");

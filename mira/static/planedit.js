@@ -87,10 +87,14 @@
     try {
       const info = await loadedModelInfo();
       if (ed !== mine) return;                                        // closed or reopened meanwhile
+      const untouched = JSON.stringify(layoutBody()) === base;          // nothing edited by hand since opening
       const got = await placeFromModel(info);
       if (ed !== mine || !got.moved || !got.moved.length) return;
       recalcAuto(); updatePanel();
-      say(`${got.moved.length} device${got.moved.length === 1 ? "" : "s"} moved to where the 3D model puts ${got.moved.length === 1 ? "it" : "them"} (${list4(got.moved)}). Save to keep.`);
+      const what = `${got.moved.length} device${got.moved.length === 1 ? "" : "s"} placed where the 3D model puts ${got.moved.length === 1 ? "it" : "them"} (${list4(got.moved)})`;
+      // the model is the reference: its positions are saved at once, unless other edits wait for Save
+      if (untouched && await save()) say(`${what}, and saved.`);
+      else say(`${what}. Save to keep.`);
     } catch (err) { console.warn("3D model placement", err); }
   }
   function alertMsg(t) { const live = document.getElementById("live"); if (live) live.title = t; }
