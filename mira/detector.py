@@ -50,9 +50,22 @@ class AnchorState:
     std_noise: float | None = None                      # how far std normally rises above its baseline
     mean_noise: float | None = None                     # how far the mean normally wanders
     flat: bool = False                                  # the signal never changes: this anchor sees nothing
+    level: dict = field(default_factory=dict)           # ap -> dB the normal level moved by since its baseline
+    settle: tuple | None = None                         # (since, mean) of the level being held, to adopt it
 
 
 RATE_WINDOW_S = 600.0
+LEVEL_SETTLE_S = 300.0    # a new level held this long with no swings becomes the normal one
+
+
+def _steady(vals: list[float]) -> list[float]:
+    """The window without its single most extreme reading (from 5 readings): one stray reading
+    is not someone moving, and someone moving puts several off."""
+    if len(vals) < 5:
+        return vals
+    med = statistics.median(vals)
+    i = max(range(len(vals)), key=lambda k: abs(vals[k] - med))
+    return vals[:i] + vals[i + 1:]
 LINK_HOLD_MAX_S = 600.0   # Wi-Fi sensing alone keeps a room occupied at most this long after another source last agreed
 
 
@@ -263,6 +276,9 @@ class Detector:
                     "std": b_std, "mean": b_mean, "std_noise": std_noise, "mean_noise": mean_noise,
                 }
         self._clear_rooms()                       # nothing flagged during it carries on
+        for st in self.anchors.values():          # new baselines: levels start from them
+            st.level.clear()
+            st.settle = None
         self._calib_until = None
         self._save_calibration()
 
@@ -308,7 +324,7 @@ class Detector:
         zone_with_data: dict[str, int] = {z: 0 for z in self.zones}
 
         for st in self.anchors.values():
-            vals = [v for _, v in st.samples]
+            vals = _steady([v for _, v in st.samples])
             st.score = 0.0
             if len(vals) < c.min_samples:
                 st.std = st.mean = None
@@ -342,7 +358,17 @@ class Detector:
             # don't read as motion; the floors keep a dead-steady anchor from over-reacting.
             scale = max(b_std, s_noise or 0.0, c.std_floor_db)
             var_term = max(0.0, st.std - b_std) / scale
-            mean_term = abs(st.mean - b_mean) / max(c.mean_floor_db, b_std, m_noise or 0.0)
+            m_scale = max(c.mean_floor_db, b_std, m_noise or 0.0)
+            # a level that changed and then held with no swings (a relay switching its pump, the
+            # night cooling down) becomes the normal level after LEVEL_SETTLE_S
+            if var_term < 0.5 and st.settle and abs(st.mean - st.settle[1]) <= 0.5 * m_scale:
+                if t - st.settle[0] >= LEVEL_SETTLE_S:
+                    st.level[st.ap] = st.mean - b_mean
+            else:
+                st.settle = (t, st.mean)
+            b_mean += st.level.get(st.ap, 0.0)
+            st.base_mean = b_mean
+            mean_term = abs(st.mean - b_mean) / m_scale
             st.score = var_term + c.mean_weight * max(0.0, mean_term - 1.0)
             zone_score[zone] = max(zone_score[zone], st.score)
             if st.score >= c.motion_threshold:

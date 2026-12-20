@@ -112,7 +112,9 @@ def _norm_mac(mac: str) -> str:
     return mac.strip().lower().replace("-", ":")
 
 
-API_PRESET = {"window_s": 180.0, "min_samples": 3, "motion_threshold": 1.5, "std_floor_db": 0.35,
+# std_floor_db 0.7: the API gives whole dB, ~6 readings a window; a 0.35 dB floor let a rise of
+# 0.5 dB (one reading a step off) cross the threshold in an empty home (LYS House, 2026-12-20)
+API_PRESET = {"window_s": 180.0, "min_samples": 3, "motion_threshold": 1.5, "std_floor_db": 0.7,
               "mean_floor_db": 1.0, "mean_weight": 1.0, "min_anchors": 1}
 
 

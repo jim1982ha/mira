@@ -280,3 +280,41 @@ def test_diag_route_gives_a_devices_windows(tmp_path):
     assert devs[mac]["zone"] == "Patio" and devs[mac]["calibration"]["ap1"]["std"] == 0.4 and devs[mac]["windows"] == {"ap1": 100}
     one = json.loads(handle(d, Request("GET", "/api/diag", {"mac": mac.upper(), "from": "1200", "to": "1500", "every": "60"})).body)
     assert one["windows"]["ap1"][0] == [1200, 0.41, -60.0] and len(one["windows"]["ap1"]) == 6
+
+
+def _unifi(det, mac, zone, t0, seconds, level, rng, counter, odd=None, spread=0.4, step=30):
+    """UniFi API readings: whole dB, one every `step` s (the LYS House devices: ~6 in a window).
+    `odd`: {t: dB} readings that are off on their own."""
+    flagged = False
+    for t in range(t0, t0 + seconds, 10):
+        if t % step == 0:
+            counter[0] += 1
+            v = (level(t) if callable(level) else level) + rng.gauss(0, spread) + (odd or {}).get(t, 0)
+            det.ingest(t, {mac: Reading(round(v), counter[0])})
+        flagged |= det.evaluate(t)["zones"][zone]["motion"]
+    return flagged
+
+
+def test_one_stray_reading_flags_nothing(tmp_path):
+    """Seen at LYS House: one reading ~6 dB off sits in the 3 min window and lifted the score over
+    the threshold for exactly 3 min. One reading is not someone moving."""
+    mac, rng, n = "aa:00:00:00:00:41", random.Random(2), [0]
+    det = Detector([Anchor(mac, "Pump", "onsen")], DetectorConfig(**API_PRESET), state_dir=str(tmp_path))
+    det.start_calibration(1800, now=0)
+    _unifi(det, mac, "onsen", 0, 1800, -55, rng, n)
+    assert not _unifi(det, mac, "onsen", 1800, 3600, -55, rng, n, odd={3000: -6, 4200: +6, 4800: -7})
+    # someone walking by: many readings off, not one
+    walk = {t: rng.choice((-6, -4, 4, 6)) for t in range(5400, 5700, 30)}
+    assert _unifi(det, mac, "onsen", 5400, 300, -55, rng, n, odd=walk)
+
+
+def test_a_relay_switching_its_pump_on_settles(tmp_path):
+    """A relay's own signal drops a few dB when its pump turns on (LYS House: -3 dB at 07:00, the
+    pool pump's schedule) and stays there. A steady new level is taken as normal after 5 min (a
+    sudden step may flag those few minutes; the real one slid down and did not)."""
+    mac, rng, n = "aa:00:00:00:00:42", random.Random(4), [0]
+    det = Detector([Anchor(mac, "Relay", "terrace")], DetectorConfig(**API_PRESET), state_dir=str(tmp_path))
+    det.start_calibration(1800, now=0)
+    _unifi(det, mac, "terrace", 0, 1800, -79, rng, n)
+    _unifi(det, mac, "terrace", 1800, 1800, lambda t: -79 if t < 2400 else -82, rng, n)   # pump on at 2400
+    assert not _unifi(det, mac, "terrace", 3600, 3 * 3600, -82, rng, n)                 # then hours of steady -82

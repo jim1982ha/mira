@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.1.12
+
+Fewer false detections with the UniFi API, from a night of real data in an empty
+home. **Run one new calibration after updating.**
+
+- One stray reading no longer flags a room: each window leaves out its single
+  most extreme reading (someone moving puts several off). Most false flags were
+  one reading a few dB off, lasting exactly the 3-minute window.
+- The smallest swing that counts is higher (0.7 dB instead of 0.35 dB): UniFi
+  gives whole-dB readings, and a half-dB rise crossed the threshold.
+- A device's level that changes and then holds steady for 5 minutes becomes its
+  normal level: a relay switching its pump on, or the night cooling down.
+
 ## 0.1.11
 
 - Troubleshooting: `GET api/diag` gives each device's calibration and, with

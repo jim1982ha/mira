@@ -96,7 +96,7 @@ def test_api_preset(tmp_path):
     p = tmp_path / "c.yaml"
     p.write_text("source: api\ndetector:\n  motion_threshold: 2.5\n")
     c = load_config(str(p))
-    assert c.detector.motion_threshold == 2.5 and c.detector.std_floor_db == 0.35 and c.detector.window_s == 180
+    assert c.detector.motion_threshold == 2.5 and c.detector.std_floor_db == 0.7 and c.detector.window_s == 180
     p.write_text("source: ssh\n")
     assert load_config(str(p)).detector.motion_threshold == 3.0
 
