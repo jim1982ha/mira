@@ -105,28 +105,29 @@
     else rrect(x, y, w, h, rad);
   }
 
+  // a short path (a device next to its access point) bows out sideways, clear of both markers
+  const MIN_PATH = 70;
+  function pathFrame(a, b) {
+    const dx = b.x - a.x, dy = b.y - a.y, L = Math.hypot(dx, dy);
+    const nx = L > 0.5 ? -dy / L : 0.7071, ny = L > 0.5 ? dx / L : 0.7071;
+    return { dx, dy, L, nx, ny, bow: L < MIN_PATH ? (MIN_PATH - L) * 0.6 + 10 : 0 };
+  }
+  function pointAt(a, f, t, amp, phase, wl) {
+    const env = Math.sin(Math.PI * t), o = amp * env * Math.sin((t * Math.max(f.L, 20)) / wl * 2 * Math.PI - phase) + f.bow * env;
+    return { x: a.x + f.dx * t + f.nx * o, y: a.y + f.dy * t + f.ny * o };
+  }
   function wavePath(a, b, amp, phase, wl) {
-    const dx = b.x - a.x, dy = b.y - a.y, L = Math.hypot(dx, dy), nx = -dy / L, ny = dx / L;
-    const steps = Math.max(24, Math.floor(L / 4));
+    const f = pathFrame(a, b), steps = Math.max(24, Math.floor(f.L / 4));
     ctx.beginPath();
-    for (let i = 0; i <= steps; i++) {
-      const t = i / steps, env = Math.sin(Math.PI * t);       // pinned at both ends
-      const o = amp * env * Math.sin((t * L) / wl * 2 * Math.PI - phase);
-      const x = a.x + dx * t + nx * o, y = a.y + dy * t + ny * o;
-      i ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
-    }
+    for (let i = 0; i <= steps; i++) { const q = pointAt(a, f, i / steps, amp, phase, wl); i ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y); }
   }
-  function pointOn(a, b, t, amp, phase, wl) {
-    const dx = b.x - a.x, dy = b.y - a.y, L = Math.hypot(dx, dy), nx = -dy / L, ny = dx / L;
-    const o = amp * Math.sin(Math.PI * t) * Math.sin((t * L) / wl * 2 * Math.PI - phase);
-    return { x: a.x + dx * t + nx * o, y: a.y + dy * t + ny * o };
-  }
+  const pointOn = (a, b, t, amp, phase, wl) => pointAt(a, pathFrame(a, b), t, amp, phase, wl);
 
   function router(p, time, fg, accent, kind = "gateway", name = "Router", n = 1) {
     // radiating rings
     if (!reduce) {
       for (let k = 0; k < 4; k++) {
-        const ph = ((time / 2600) + k / 4) % 1, rad = 10 + ph * Math.max(plan.box.w, plan.box.h) * (n > 1 ? 0.35 : 0.75);
+        const ph = ((time / 5200) + k / 4) % 1, rad = 10 + ph * Math.max(plan.box.w, plan.box.h) * (n > 1 ? 0.35 : 0.75);
         ctx.strokeStyle = hexA(accent, (n > 1 ? 0.18 : 0.28) * (1 - ph) * MIRA.waveAlpha(waves)); ctx.lineWidth = 2;
         ctx.beginPath(); ctx.arc(p.x, p.y, rad, 0, Math.PI * 2); ctx.stroke();
       }
@@ -244,7 +245,7 @@
     const s = data.state, thr = s.threshold || 3;
     const dt = Math.min(0.05, Math.max(0, (time - (lastFrame || time)) / 1000)); lastFrame = time;
     const C = { fg: css("--fg"), mut: css("--mut"), line: css("--line"), card: css("--card"),
-      spark: css("--spark"), hot: css("--score"), ok: css("--ok"), accent: css("--accent"), bg: css("--bg") };
+      spark: css("--spark"), sense: css("--sense"), hot: css("--score"), ok: css("--ok"), accent: css("--accent"), bg: css("--bg") };
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, W, H);
     ctx.setTransform(dpr * view.z, 0, 0, dpr * view.z, dpr * view.x, dpr * view.y);   // zoom and pan
@@ -363,11 +364,11 @@
 
     // CSI sensor nodes: sense their own room, drawn as hexagons with sensing ripples
     for (const [name, p] of Object.entries(plan.csi || {})) {
-      const n = (s.csi || {})[name] || {}, k = Math.min(1, n.norm || 0), col = n.online ? mix(C.spark, C.hot, k) : C.mut;
+      const n = (s.csi || {})[name] || {}, k = Math.min(1, n.norm || 0), col = n.online ? mix(C.sense, C.hot, k) : C.mut;
       const hs = Math.max(8, plan.sc * 2.1);
       if (n.online && !reduce) for (let i = 0; i < 3; i++) {
-        const ph = ((time / (1600 - 900 * k)) + i / 3) % 1;
-        ctx.strokeStyle = hexA(k > 0.5 ? C.hot : C.spark, (0.25 + 0.35 * k) * (1 - ph) * MIRA.waveAlpha(waves)); ctx.lineWidth = 1.5;
+        const ph = ((time / (3200 - 1800 * k)) + i / 3) % 1;    // half the old pace
+        ctx.strokeStyle = hexA(k > 0.5 ? C.hot : C.sense, (0.25 + 0.35 * k) * (1 - ph) * MIRA.waveAlpha(waves)); ctx.lineWidth = 1.5;
         ctx.beginPath(); ctx.arc(p.x, p.y, hs + ph * hs * 4, 0, Math.PI * 2); ctx.stroke();
       }
       ctx.beginPath();

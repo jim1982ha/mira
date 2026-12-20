@@ -2,20 +2,20 @@
   --bg: #F6F7F9; --card: #FFFFFF; --fg: #111827; --mut: #6B7280; --line: #E5E7EB;
   --chip: #EEF0F3; --accent: #2563EB; --accent-fg: #fff;
   --ok: #059669; --ok-bg: #D1FAE5; --hot: #DC4A26; --hot-bg: #FDE6DE; --warn-bg: #FEF3C7;
-  --spark: #2563EB; --score: #DC4A26; --shadow: 0 1px 2px rgba(0,0,0,.05), 0 1px 8px rgba(0,0,0,.04);
+  --spark: #2563EB; --sense: #8B5CF6; --score: #DC4A26; --shadow: 0 1px 2px rgba(0,0,0,.05), 0 1px 8px rgba(0,0,0,.04);
   color-scheme: light;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     --bg: #0F1115; --card: #181B22; --fg: #E6E8EE; --mut: #8A90A0; --line: #2A2F3A;
     --chip: #232733; --accent: #4F8CFF; --ok: #3ECF8E; --ok-bg: #123A2A; --hot: #FF7A59; --hot-bg: #3D1F16;
-    --warn-bg: #3A2F12; --spark: #6AA7FF; --score: #FF7A59; --shadow: none; color-scheme: dark;
+    --warn-bg: #3A2F12; --spark: #6AA7FF; --sense: #B794F6; --score: #FF7A59; --shadow: none; color-scheme: dark;
   }
 }
 :root[data-theme="dark"] {
   --bg: #0F1115; --card: #181B22; --fg: #E6E8EE; --mut: #8A90A0; --line: #2A2F3A;
   --chip: #232733; --accent: #4F8CFF; --ok: #3ECF8E; --ok-bg: #123A2A; --hot: #FF7A59; --hot-bg: #3D1F16;
-  --warn-bg: #3A2F12; --spark: #6AA7FF; --score: #FF7A59; --shadow: none; color-scheme: dark;
+  --warn-bg: #3A2F12; --spark: #6AA7FF; --sense: #B794F6; --score: #FF7A59; --shadow: none; color-scheme: dark;
 }
 
 * { box-sizing: border-box; }
@@ -126,7 +126,7 @@ body {
 .lg.hot { background: var(--score); height: 4px; margin-top: 8px; }
 .lg.walk { background: var(--hot-bg); border: 2px solid var(--score); width: 16px; height: 16px; }
 .lg.stand { background: var(--ok-bg); border: 2px solid var(--ok); width: 16px; height: 16px; }
-.lg.csi { width: 14px; height: 14px; border-radius: 3px; border: 2px solid var(--spark); transform: rotate(45deg) scale(.8); background: var(--bg); }
+.lg.csi { width: 14px; height: 14px; border-radius: 3px; border: 2px solid var(--sense); transform: rotate(45deg) scale(.8); background: var(--bg); }
 
 /* 3D labels */
 .labels3d { position: absolute; inset: 0; pointer-events: none; }

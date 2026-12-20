@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.1.40
+
+- 3D view, Wi-Fi paths:
+  - They keep their colour (blue when calm, orange when disturbed): their
+    dots used to add up to white where they crowded.
+  - Dots are evenly spaced on every path: a fixed number per path made short
+    paths look solid and long ones dotted.
+  - Drawn over the 3D model: walls and furniture no longer hide them.
+- 2D view: a device right next to its access point gets a path that bows
+  out sideways, so it can be seen (it was hidden under the two markers).
+- The waves from the access points and from the sensors move half as fast.
+- Sensors (hexagons) and their waves are violet, apart from the access
+  points' blue waves. The legend says so.
+
 ## 0.1.39
 
 - 3D view: room names never cover each other. When two would overlap, the

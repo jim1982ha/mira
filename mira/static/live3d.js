@@ -112,7 +112,7 @@ function build() {
   const g = new THREE.Group(); scene.add(g);
   const cx = L.pw / 2, cz = L.ph / 2;
   const P = (p, y = 0) => new THREE.Vector3((p.x - cx) * S, y, (p.y - cz) * S);
-  const theme = { card: col("--card"), line: col("--line"), spark: col("--spark"), hot: col("--score"), ok: col("--ok"), fg: col("--fg"), accent: col("--accent"), bg: col("--bg") };
+  const theme = { card: col("--card"), line: col("--line"), spark: col("--spark"), sense: col("--sense"), hot: col("--score"), ok: col("--ok"), fg: col("--fg"), accent: col("--accent"), bg: col("--bg") };
   scene.fog = new THREE.Fog(theme.bg, 30, 90);
 
   // ground
@@ -216,10 +216,13 @@ function build() {
     const dl = label(a.name, "l3-dev"); dl.position.set(end.x, dy + (M ? 0.45 * wpm : 0.48), end.z); g.add(dl);
     const geo = new THREE.BufferGeometry();
     geo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(N * 3), 3));
-    const mat = new THREE.PointsMaterial({ map: DOT, size: 0.32, color: theme.spark, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
-    const pts = new THREE.Points(geo, mat); g.add(pts);
+    // normal blending: added up, packets crowding a short beam turned it white; no depth test:
+    // the model's walls and furniture never hide a beam
+    const mat = new THREE.PointsMaterial({ map: DOT, size: 0.32, color: theme.spark, transparent: true, depthWrite: false, depthTest: false });
+    const pts = new THREE.Points(geo, mat); pts.renderOrder = 3; g.add(pts);
     const lineGeo = new THREE.BufferGeometry(); lineGeo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(60 * 3), 3));
-    const line = new THREE.Line(lineGeo, new THREE.LineBasicMaterial({ color: theme.spark, transparent: true, opacity: 0.5 }));
+    const line = new THREE.Line(lineGeo, new THREE.LineBasicMaterial({ color: theme.spark, transparent: true, opacity: 0.5, depthTest: false, depthWrite: false }));
+    line.renderOrder = 3;
     g.add(line);
     if (!start) { line.visible = false; pts.visible = false; continue; }   // no radio on this floor
     links[mac] = { start, end, geo, mat, lineGeo, line, pts, dev, dl, zone: a.zone, lift: M ? 0.25 * wpm : null };
@@ -337,7 +340,7 @@ function frame(now) {
 
   // rings from the UDR
   world.rings.forEach((m, i) => {
-    const per = world.nR > 1 ? 2 : 4, ph = ((time / 3000) + (i % per) / per) % 1, r = 0.6 + ph * world.span * (world.nR > 1 ? 0.3 : 0.7);
+    const per = world.nR > 1 ? 2 : 4, ph = ((time / 6000) + (i % per) / per) % 1, r = 0.6 + ph * world.span * (world.nR > 1 ? 0.3 : 0.7);
     m.scale.set(r, r, r); m.material.opacity = reduce ? 0 : 0.35 * (1 - ph) * window.MIRA.waveAlpha(waves);
   });
   for (const h of world.halos) h.material.opacity = h.userData.base + 0.2 * Math.sin(time / 400);
@@ -364,17 +367,20 @@ function frame(now) {
     const amp = reduce ? 0 : (0.04 + Math.min(sc, 8) * 0.09) * world.sz, phase = time / (380 - 200 * k);
     const c = T.spark.clone().lerp(T.hot, k);
     const pos = Lk.geo.attributes.position.array;
-    for (let i = 0; i < N; i++) {
-      const t = ((i / N) + time / (3200 - 1400 * k)) % 1;
+    // packets one every 2.5 sizes whatever the beam's length (a fixed count made short beams solid, long ones dotted)
+    const size = (0.5 + 0.3 * k) * Math.max(0.5, world.sz), n = Math.max(3, Math.min(N, Math.round(Lk.start.distanceTo(Lk.end) * 1.15 / (size * 1.6))));
+    Lk.geo.setDrawRange(0, n);
+    for (let i = 0; i < n; i++) {
+      const t = ((i / n) + time / (3200 - 1400 * k)) % 1;
       arcPoint(Lk.start, Lk.end, t, amp, phase, tmp, Lk.lift);
       pos[i * 3] = tmp.x; pos[i * 3 + 1] = tmp.y; pos[i * 3 + 2] = tmp.z;
     }
     Lk.geo.attributes.position.needsUpdate = true;
-    Lk.mat.color.copy(c); Lk.mat.size = (0.26 + 0.22 * k) * Math.max(0.45, world.sz);
+    Lk.mat.color.copy(c); Lk.mat.size = size; Lk.mat.opacity = 1;
     const lp = Lk.lineGeo.attributes.position.array;
     for (let i = 0; i < 60; i++) { arcPoint(Lk.start, Lk.end, i / 59, amp, phase, tmp, Lk.lift); lp[i * 3] = tmp.x; lp[i * 3 + 1] = tmp.y; lp[i * 3 + 2] = tmp.z; }
     Lk.lineGeo.attributes.position.needsUpdate = true;
-    Lk.line.material.color.copy(c); Lk.line.material.opacity = 0.3 + 0.5 * k;
+    Lk.line.material.color.copy(c); Lk.line.material.opacity = 0.55 + 0.4 * k;
     Lk.dev.material.emissive.copy(c);
     // waves off: hide the beams; replay: faint beams, so the figures stay easy to follow
     Lk.line.visible = waves !== "off";
@@ -385,10 +391,10 @@ function frame(now) {
   // CSI nodes
   for (const [name, C] of Object.entries(world.csi)) {
     const n = (s.csi || {})[name] || {}, k = Math.min(1, n.norm || 0);
-    const c = n.online ? T.spark.clone().lerp(T.hot, k) : new THREE.Color(0x777777);
+    const c = n.online ? T.sense.clone().lerp(T.hot, k) : new THREE.Color(0x777777);
     C.puck.material.emissive.copy(c);
     C.waves.forEach((w, i) => {
-      const ph = ((time / (2000 - 1100 * k)) + i / 3) % 1, r = 0.4 + ph * 3.2;
+      const ph = ((time / (4000 - 2200 * k)) + i / 3) % 1, r = 0.4 + ph * 3.2;
       w.scale.set(r, r * 0.6, r); w.material.color.copy(c);
       w.material.opacity = n.online && !reduce ? (0.12 + 0.3 * k) * (1 - ph) * window.MIRA.waveAlpha(waves) : 0;
     });
