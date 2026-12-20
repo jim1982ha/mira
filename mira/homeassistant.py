@@ -75,7 +75,8 @@ GROUPS_TEMPLATE = r"""{%- set ns = namespace(out=[], seen=[]) -%}
   {%- if d and d not in ns.seen -%}
     {%- set ns.seen = ns.seen + [d] -%}
     {%- set macs = (device_attr(d, 'connections') or []) | selectattr(0, 'eq', 'mac') | map(attribute=1) | list -%}
-    {%- set ns.out = ns.out + [{'mac': (macs[0] | lower) if macs else '', 'e': device_entities(d) | list}] -%}
+    {%- set ns.out = ns.out + [{'mac': (macs[0] | lower) if macs else '', 'e': device_entities(d) | list,
+        'name': device_attr(d, 'name_by_user') or device_attr(d, 'name') or ''}] -%}
   {%- endif -%}
 {%- endfor -%}
 {{ ns.out | tojson }}"""
@@ -91,37 +92,54 @@ def sensor_entity_ids(sensor: dict | None) -> list[str]:
 
 def device_entities_for(devices: list[dict], sensors: list[dict], groups: list[dict], aps=()) -> dict:
     """For each of MIRA's devices (by MAC) and stand-alone sensors (by name): every entity
-    of its Home Assistant device, its own sensor entities first. A Wi-Fi device is its HA
-    device by MAC; a sensor is the HA device holding one of the entities it reads."""
+    of its Home Assistant device, its own sensor entities first, and under "names" the
+    names it goes by (MIRA's, Home Assistant's), for models that place it under its name.
+    A Wi-Fi device is its HA device by MAC, plus a MAC-less HA device of the same name (a
+    Tuya Local twin, as in merge_devices); a sensor is the HA device holding one of the
+    entities it reads."""
     by_mac: dict[str, list[str]] = {}
+    names_of_mac: dict[str, list[str]] = {}
     by_ent: dict[str, list[str]] = {}
+    name_of_ent: dict[str, str] = {}
+    by_name: dict[str, list[str]] = {}
     for g in groups:
         ents = [str(e) for e in g.get("e") or []]
+        nm = str(g.get("name") or "")
         if g.get("mac"):
             by_mac.setdefault(str(g["mac"]).lower(), []).extend(ents)
+            names_of_mac.setdefault(str(g["mac"]).lower(), []).append(nm)
+        elif nm:
+            by_name.setdefault(name_key(nm), []).extend(ents)
         for e in ents:
             by_ent.setdefault(e, ents)
+            name_of_ent.setdefault(e, nm)
 
     def merged(own: list[str], more: list[str]) -> list[str]:
         return list(dict.fromkeys([*own, *more]))
 
     def of_sensor(own: list[str]) -> list[str]:
         return [e for x in own for e in by_ent.get(x, [])]
-    out = {"anchors": {}, "sensors": {}, "aps": {}}
+    out = {"anchors": {}, "sensors": {}, "aps": {}, "names": {"anchors": {}, "sensors": {}}}
     for mac in aps:                                   # access points HA knows (UniFi integration)
         if by_mac.get(str(mac).lower()):
             out["aps"][str(mac).lower()] = list(dict.fromkeys(by_mac[str(mac).lower()]))
     for d in devices:
         mac = str(d.get("mac") or "").lower()
         own = sensor_entity_ids(d.get("sensor"))
-        ents = merged(own, by_mac.get(mac, []) + of_sensor(own))
+        names = list(dict.fromkeys(n for n in [str(d.get("name") or ""), *names_of_mac.get(mac, [])] if n))
+        twins = [e for n in names for e in by_name.get(name_key(n), [])]
+        ents = merged(own, by_mac.get(mac, []) + of_sensor(own) + twins)
         if mac and ents:
             out["anchors"][mac] = ents
+        if mac and names:
+            out["names"]["anchors"][mac] = names
     for s in sensors:
         own = sensor_entity_ids(s.get("sensor"))
         ents = merged(own, of_sensor(own))
         if s.get("name") and ents:
             out["sensors"][s["name"]] = ents
+        if s.get("name"):
+            out["names"]["sensors"][s["name"]] = list(dict.fromkeys(n for n in [s["name"], *(name_of_ent.get(x, "") for x in own)] if n))
     return out
 
 

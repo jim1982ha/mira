@@ -338,11 +338,13 @@ def test_ap_links_from_neighbour_scans_and_mesh():
 
 def test_a_devices_entities_found_by_mac_and_by_a_sensors_entity():
     from mira.homeassistant import device_entities_for
-    groups = [{"mac": "aa:bb:cc:00:00:01", "e": ["light.desk_lamp", "sensor.desk_lamp_rssi"]},
-              {"mac": "", "e": ["camera.porch", "binary_sensor.porch_motion"]},
-              {"mac": "", "e": ["switch.unrelated"]}]
+    groups = [{"mac": "aa:bb:cc:00:00:01", "e": ["light.desk_lamp", "sensor.desk_lamp_rssi"], "name": "Desk lamp"},
+              {"mac": "", "e": ["camera.porch", "binary_sensor.porch_motion"], "name": "Porch"},
+              {"mac": "", "e": ["light.desk_lamp_2"], "name": "Desk Lamp"},          # its MAC-less twin
+              {"mac": "", "e": ["switch.unrelated"], "name": "Other"}]
     devices = [{"mac": "AA:BB:CC:00:00:01", "sensor": None}, {"mac": "aa:bb:cc:00:00:09", "sensor": None}]
     sensors = [{"name": "Porch camera", "sensor": {"kind": "radar", "moving_entity": "binary_sensor.porch_motion"}}]
     out = device_entities_for(devices, sensors, groups)
-    assert out["anchors"] == {"aa:bb:cc:00:00:01": ["light.desk_lamp", "sensor.desk_lamp_rssi"]}
+    assert out["anchors"] == {"aa:bb:cc:00:00:01": ["light.desk_lamp", "sensor.desk_lamp_rssi", "light.desk_lamp_2"]}
     assert out["sensors"]["Porch camera"] == ["binary_sensor.porch_motion", "camera.porch"]   # its own first
+    assert out["names"]["sensors"]["Porch camera"] == ["Porch camera", "Porch"]

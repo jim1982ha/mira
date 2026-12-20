@@ -563,27 +563,44 @@
     let g;
     try { const r = await fetch("api/ha/groups", { cache: "no-store" }); g = await r.json(); if (!r.ok) throw new Error(g.error || r.status); }
     catch (err) { return { none: "Home Assistant could not be asked (" + (err.message || err) + ")" }; }
-    const k = 100 / fr[2], tol = 0.3 * (fr[2] > 200 ? 100 : 1);
-    const floorAt = (e, p) => {
+    const k = 100 / fr[2], unit = fr[2] > 200 ? 100 : 1;
+    // the floor: the device's room when the model has it on one floor only; else its height,
+    // an upper floor only 0.6 m above its slab (ceiling items of the floor below sit just
+    // above it); else the rooms under it
+    const floorAt = (e, p, zone) => {
       if (ed.floors.length < 2) return 0;
-      if (e.y != null) { let f = 0; ed.floors.forEach((x, i) => { if (e.y >= x.y - tol) f = i; }); return f; }
+      const fz = [...new Set(ed.rooms.filter((r) => zone && (r.name === zone || r.name.startsWith(zone + " ("))).map((r) => r.floor || 0))];
+      if (fz.length === 1) return fz[0];
+      if (e.y != null) { let f = 0; ed.floors.forEach((x, i) => { if (!i || e.y >= x.y + 0.6 * unit) f = i; }); return f; }
       const r = ed.rooms.find((r) => p[0] >= r.x && p[0] <= r.x + r.w && p[1] >= r.y && p[1] <= r.y + r.h && (!r.pts || window.PresenceInPoly({ x: p[0], y: p[1] }, polyPts(r))));
       return r ? r.floor || 0 : 0;
     };
+    // a model entity named after the device ("Server Room" -> camera.tapo_server_room_…),
+    // only when exactly one entity of the model has that name in its id
+    const slug = (n) => String(n).toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "");
+    const byName = (names) => {
+      for (const n of names || []) {
+        const s = slug(n); if (s.length < 6) continue;
+        const hits = Object.keys(ents).filter((id) => id.split(".").slice(1).join(".").includes(s));
+        if (hits.length === 1) return hits[0];
+      }
+      return null;
+    };
     const placed = [], moved = [], kept = [];
-    const put = (kind, key, list, name, floors) => {
-      const id = (list || []).find((x) => ents[x]); if (!id) return;
+    const put = (kind, key, list, name, floors, zone, names) => {
+      const id = (list || []).find((x) => ents[x]) || byName(names); if (!id) return;
       if (ed.byHand.has(kind + ":" + key)) { kept.push(name); return; }          // placed by hand: the person's choice wins
-      const e = ents[id], c = clampPt({ x: (e.x - fr[0]) * k, y: (e.z - fr[1]) * k }), p = [c.x, c.y], f = floorAt(e, p);
+      const e = ents[id], c = clampPt({ x: (e.x - fr[0]) * k, y: (e.z - fr[1]) * k }), p = [c.x, c.y], f = floorAt(e, p, zone);
       const was = ed[kind][key], wasF = floors[key];
       ed[kind][key] = p;
       if (ed.floors.length >= 2) { if (f || kind !== "aps") floors[key] = f; else delete floors[key]; }
       placed.push(name);
       if (!was || Math.hypot(was[0] - p[0], was[1] - p[1]) > 0.05 || wasF !== floors[key]) moved.push(name);
     };
-    for (const [mac, list] of Object.entries(g.anchors || {})) if (st.anchors[mac]) put("anchors", mac, list, st.anchors[mac].name || mac, ed.devFloors);
-    for (const [name, list] of Object.entries(g.sensors || {})) { const n = (st.csi || {})[name]; if (n && !(n.mac && st.anchors[n.mac])) put("csi", name, list, name, ed.devFloors); }
-    for (const [mac, list] of Object.entries(g.aps || {})) if ((st.radios || {})[mac]) put("aps", mac, list, st.radios[mac].name || mac, ed.apFloors);
+    const nm = g.names || {};
+    for (const [mac, a] of Object.entries(st.anchors)) put("anchors", mac, (g.anchors || {})[mac], a.name || mac, ed.devFloors, a.zone, (nm.anchors || {})[mac] || [a.name]);
+    for (const [name, n] of Object.entries(st.csi || {})) if (!(n.mac && st.anchors[n.mac])) put("csi", name, (g.sensors || {})[name], name, ed.devFloors, n.zone, (nm.sensors || {})[name] || [name]);
+    for (const [mac, list] of Object.entries(g.aps || {})) if ((st.radios || {})[mac]) put("aps", mac, list, st.radios[mac].name || mac, ed.apFloors, "", []);
     return { placed, moved, kept };
   }
   /* The model already loaded, read once per editor session (it is cached by the browser). */

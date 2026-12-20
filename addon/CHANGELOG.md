@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.1.19
+
+- Placing devices from the 3D model, tested on a real two-floor model:
+  - Floor: the device's room when the model has that room on one floor only.
+    Otherwise its height, counting an upper floor only from 0.6 m above its
+    slab, because ceiling cameras and access points of the floor below sit
+    just above it.
+  - A Wi-Fi device also matches the entities of a Home Assistant device with
+    the same name and no MAC (a Tuya Local twin).
+  - A device or sensor also matches a model entity whose id contains its name
+    ("Server Room" → camera.tapo_server_room…), when exactly one does.
+
 ## 0.1.18
 
 - Devices placed from the 3D model. A model can hold Home Assistant entities
