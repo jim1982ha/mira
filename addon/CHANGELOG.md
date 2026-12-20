@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.34
+
+- 3D view: the glow around the access points is no longer cut off in a
+  straight line. The cut that removes the ceiling and upper floors applied
+  to everything, so it also clipped the glow of access points hanging near
+  the ceiling. It now applies to the 3D model only.
+
 ## 0.1.33
 
 - Floor plan editor: the position legend above the device list shows one

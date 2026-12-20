@@ -19,6 +19,8 @@ const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.localClippingEnabled = true;            // per material: the model's ceiling cut (CUT)
+const CUT = new THREE.Plane(new THREE.Vector3(0, -1, 0), 1e9);   // the floor shown: what is above it is cut away
 host.appendChild(renderer.domElement);
 const labels = new CSS2DRenderer();
 labels.domElement.className = "labels3d";
@@ -65,7 +67,7 @@ function disposeTree(o) {
 function placeModel(L, cx, cz) {
   const m = L.model;
   if (!m) {
-    model.holder.visible = false; renderer.clippingPlanes = [];
+    model.holder.visible = false; CUT.constant = 1e9;
     if (model.root) { model.holder.remove(model.root); disposeTree(model.root); model.root = null; model.url = null; }
     return 0;
   }
@@ -76,6 +78,9 @@ function placeModel(L, cx, cz) {
     loadGLB(url).then((root) => {
       if (model.url !== url) { disposeTree(root); return; }
       model.root = root; model.holder.add(root);
+      // the ceiling cut applies to the model only: MIRA's access points hang near the ceiling and
+      // their glow reaches above it (a renderer-wide plane cut it off in a straight line)
+      root.traverse((o) => { for (const mt of [].concat(o.material || [])) { mt.clippingPlanes = [CUT]; mt.needsUpdate = true; } });
     }).catch((e) => console.warn("3D model failed to load", e));
   }
   const [minX, minZ, W, minY] = m.frame, k = (m.planW / W) * S;
@@ -85,7 +90,7 @@ function placeModel(L, cx, cz) {
   model.holder.scale.setScalar(k);
   model.holder.position.set(-minX * k - cx * S, -base * k, -minZ * k - cz * S);
   model.holder.visible = true;
-  renderer.clippingPlanes = f ? [new THREE.Plane(new THREE.Vector3(0, -1, 0), storey * k * 0.92)] : [];   // ceiling and roof cut away
+  CUT.constant = f ? storey * k * 0.92 : 1e9;                   // ceiling and roof cut away (the model's materials only)
   return { k, perMeter: W > 200 ? 100 : 1 };
 }
 const N = 90; // particles per beam
