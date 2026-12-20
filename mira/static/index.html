@@ -199,13 +199,19 @@ try{const t=localStorage.getItem('mira.theme');if(['auto','light','dark'].includ
     <section data-stp="devices">
       <p class="pe-hint">Each device once, under its room. <span class="st-ha">HA</span> marks names and rooms that come from Home Assistant:
         change them there and MIRA follows within 10 minutes. A device that is also a radar or a Wi-Fi sensing board gets its sensor here.</p>
+      <div class="st-sec-head"><h4>Wi-Fi devices <span class="hint">sense movement through their signal</span></h4>
+        <button id="stAddDev" class="btn small ghost">+ Add Wi-Fi device</button></div>
       <div id="stDevices"></div>
-      <div class="pe-row"><button id="stAddDev" class="btn small ghost">Add WiFi device</button>
-        <button id="stAddSen" class="btn small ghost" title="A sensor that is not one of the WiFi devices (e.g. Zigbee or wired)">Add sensor without WiFi</button></div>
-      <div id="stSenWrap"><h4>Sensors without a WiFi device</h4><div id="stSensors"></div></div>
-      <h4>Phones <span class="hint">home / away</span></h4>
-      <div id="stPhones"></div>
-      <div class="pe-row"><button id="stAddPhone" class="btn small ghost">Add phone</button></div>
+      <div id="stSenWrap" class="st-sec">
+        <div class="st-sec-head"><h4>Other sensors <span class="hint">Zigbee, Matter or camera motion, radars: no Wi-Fi device of MIRA's</span></h4>
+          <button id="stAddSen" class="btn small ghost">+ Add sensor</button></div>
+        <div id="stSensors" data-empty="None yet. A motion sensor or a camera in a room makes MIRA see movement there at once."></div>
+      </div>
+      <div class="st-sec">
+        <div class="st-sec-head"><h4>Phones <span class="hint">home / away</span></h4>
+          <button id="stAddPhone" class="btn small ghost">+ Add phone</button></div>
+        <div id="stPhones" data-empty="None yet."></div>
+      </div>
       <datalist id="stZoneList"></datalist>
     </section>
     <section data-stp="detection" hidden>
@@ -224,7 +230,15 @@ try{const t=localStorage.getItem('mira.theme');if(['auto','light','dark'].includ
         <span id="peMsg" class="pe-msg" role="status"></span>
       </div>
       <div class="pe-body">
-    <canvas id="peCanvas" aria-label="Floor plan: drag on empty space to draw a room"></canvas>
+    <div class="pe-stage">
+      <canvas id="peCanvas" aria-label="Floor plan: drag on empty space to draw a room"></canvas>
+      <div class="pe-zoom" role="group" aria-label="Zoom">
+        <button id="peZoomIn" class="btn small ghost" title="Zoom in (or scroll / pinch on the plan)" aria-label="Zoom in">+</button>
+        <button id="peZoomOut" class="btn small ghost" title="Zoom out" aria-label="Zoom out">−</button>
+        <button id="peZoomFit" class="btn small ghost" title="Show the whole plan" disabled>Fit</button>
+      </div>
+      <p class="pe-zoomhint">Scroll to zoom · right-drag or Space + drag to move</p>
+    </div>
     <aside class="pe-side">
       <div id="peHint" class="pe-hint">
         <b>Drag</b> on the plan to draw a room, click one to edit it. Drag devices to where they are.
@@ -247,9 +261,14 @@ try{const t=localStorage.getItem('mira.theme');if(['auto','light','dark'].includ
         <p id="peRadarScale" class="pe-note"></p>
         <button id="peRadarOff" class="btn small ghost">Don't place people from this radar</button>
       </div>
-      <h4>Rooms with devices</h4>
-      <ul id="peZones" class="pe-zones"></ul>
-      <p id="peLabels" class="pe-note"></p>
+      <h4>Devices <span id="peDevCount" class="pe-count"></span></h4>
+      <div class="pe-devtools"><button id="peDevsAll" class="btn small ghost">Show all</button><button id="peDevsNone" class="btn small ghost">Hide all</button></div>
+      <p class="pe-note pe-devhelp">● shows or hides a device. Click a name to find it. With several floors, ✓ means it is on the floor shown: click to put it there.</p>
+      <ul id="peDevs" class="pe-devs"></ul>
+      <details class="pe-roomlist"><summary><h4>Rooms with devices</h4></summary>
+        <ul id="peZones" class="pe-zones"></ul>
+        <p id="peLabels" class="pe-note"></p>
+      </details>
       <h4>Plan</h4>
       <p id="peAssets" class="pe-note"></p>
       <label class="pe-field">Real width

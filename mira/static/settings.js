@@ -95,7 +95,7 @@
     return `<div class="st-dev" data-sen="1">
       <div class="st-row"><input data-f="name" value="${esc(s.name)}" maxlength="60" required aria-label="Name" placeholder="Sensor name">
         <input data-f="zone" value="${esc(s.zone)}" list="stZoneList" maxlength="60" required aria-label="Room" placeholder="Room">
-        <span class="hint" title="A sensor with no Wi-Fi device of MIRA's">sensor only</span>
+        <span></span>
         <button class="st-x" title="Remove" aria-label="Remove">×</button></div>
       ${sensorBox(s.sensor, true, true, uiType(s.sensor) || "motion")}</div>`;
   }
@@ -158,7 +158,7 @@
     MAC = cfg.patterns.mac; ENT = cfg.patterns.entity;
     renderDevices(cfg.devices);
     $("stSensors").innerHTML = cfg.sensors.map(senRow).join("");
-    $("stSenWrap").hidden = !cfg.sensors.length;
+
     $("stPhones").innerHTML = cfg.phones.map(phoneRow).join("");
     zonesList();
     $("stOpts").innerHTML = optGroups(cfg.options);
@@ -414,10 +414,10 @@
     }
     const x = e.target.closest(".st-x"); if (!x) return;
     (x.closest(".st-dev") || x.closest(".st-row")).remove(); dirty = true;
-    $("stSenWrap").hidden = !$("stSensors").children.length;
+
   });
   $("stAddDev").onclick = () => { addDevRow({ mac: "", name: "", zone: "" }); $("stDevices").lastElementChild.querySelector("input:not([type=hidden])").focus(); dirty = true; };
-  $("stAddSen").onclick = () => { $("stSenWrap").hidden = false; $("stSensors").insertAdjacentHTML("beforeend", senRow({ name: "", zone: "", sensor: null })); $("stSensors").lastElementChild.querySelector("input").focus(); dirty = true; };
+  $("stAddSen").onclick = () => { $("stSensors").insertAdjacentHTML("beforeend", senRow({ name: "", zone: "", sensor: null })); $("stSensors").lastElementChild.querySelector("input").focus(); dirty = true; };
   $("stAddPhone").onclick = () => { $("stPhones").insertAdjacentHTML("beforeend", phoneRow({ name: "", mac: "" })); $("stPhones").lastElementChild.querySelector("input").focus(); dirty = true; };
   /* Backup: download everything as a .zip; import shows what a file holds, then replaces MIRA's files with it */
   const bkLink = () => { $("bkExport").href = $("bkHistory").checked ? "api/export" : "api/export?history=0";

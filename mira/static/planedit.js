@@ -17,6 +17,7 @@
   let st = null;           // live state (zones, anchors, csi) when the editor opened
   let view = null;         // plan -> screen transform
   let drag = null, sel = null, hover = null;
+  let picked = null;        // device picked in the list: ringed on the plan
   let selRadar = null;      // positioning radar picked on the plan: {name, key}
   let poll = null;          // live state refresh while the editor is open (radar dots)
   let base = null;          // the layout as loaded, to tell unsaved changes
@@ -65,7 +66,7 @@
     ed = fromLayout(d.layout || {});
     // show devices where the live view currently puts them (auto-placed ones are unpinned)
     ed.auto = autoPositions(d);
-    sel = null; selRadar = null;
+    sel = null; selRadar = null; picked = null; ed.hidden = new Set(); setZoom(1, 0, 0);
     fillZones(); renderFloors(); recalcAuto();
     base = JSON.stringify(layoutBody());
     clearInterval(poll);
@@ -96,14 +97,28 @@
     const pad = 16, [pw, ph] = ed.size;
     const sc = Math.min((r.width - pad * 2) / pw, (r.height - pad * 2) / ph);
     view = { dpr, sc, ox: (r.width - pw * sc) / 2, oy: (r.height - ph * sc) / 2, W: r.width, H: r.height };
+    setZoom(zoom.z, zoom.x, zoom.y);
     draw();
   }
-  const T = (x, y) => ({ x: view.ox + x * view.sc, y: view.oy + y * view.sc });
-  const inv = (px, py) => ({ x: (px - view.ox) / view.sc, y: (py - view.oy) / view.sc });
+  // zoom: the fitted plan scaled by z, then moved by (x, y) screen pixels
+  const zoom = { z: 1, x: 0, y: 0 };
+  const T = (x, y) => ({ x: (view.ox + x * view.sc) * zoom.z + zoom.x, y: (view.oy + y * view.sc) * zoom.z + zoom.y });
+  const inv = (px, py) => ({ x: ((px - zoom.x) / zoom.z - view.ox) / view.sc, y: ((py - zoom.y) / zoom.z - view.oy) / view.sc });
+  function setZoom(z, x, y) {
+    zoom.z = Math.min(8, Math.max(1, z));
+    if (view) {                                                // keep some of the plan on screen
+      zoom.x = Math.min(view.W * 0.5, Math.max(view.W * 0.5 - view.W * zoom.z, x));
+      zoom.y = Math.min(view.H * 0.5, Math.max(view.H * 0.5 - view.H * zoom.z, y));
+    }
+    if (zoom.z === 1) { zoom.x = 0; zoom.y = 0; }
+    const fit = q("peZoomFit"); if (fit) fit.disabled = zoom.z === 1;
+  }
+  const zoomAt = (px, py, f) => { const z = Math.min(8, Math.max(1, zoom.z * f)), k = z / zoom.z; setZoom(z, px - (px - zoom.x) * k, py - (py - zoom.y) * k); draw(); };
   const clampPt = (p) => ({ x: Math.min(ed.size[0], Math.max(0, p.x)), y: Math.min(ed.size[1], Math.max(0, p.y)) });
 
-  function points() {
-    // every draggable marker with its current plan position
+  // every marker the plan can show (the device list too); points(): those shown, not hidden
+  const points = () => allPoints().filter((p) => !ed.hidden.has(p.kind + ":" + p.key));
+  function allPoints() {
     const out = [];
     // radios where the live view puts them (PresenceLayout applies the pins: same rule, one place)
     // several floors: every radio shows, those on another floor faded (drag one here to move it to this floor)
@@ -120,13 +135,13 @@
     for (const [mac, a] of Object.entries(st.anchors)) {
       const f = devFloor(mac, a.zone), away = ed.floors.length > 0 && f !== ed.floor;
       const p = away ? ed.anchors[mac] || ((ed.autoAll || {}).anchors || {})[mac] : ed.anchors[mac] || ed.auto.anchors[mac]; if (!p) continue;
-      out.push({ kind: "anchors", key: mac, x: p[0], y: p[1], pinned: !!ed.anchors[mac], label: away ? `${a.name || mac} · ${floorName(f)}` : a.name || mac, away });
+      out.push({ kind: "anchors", key: mac, x: p[0], y: p[1], pinned: !!ed.anchors[mac], label: away ? `${a.name || mac} · ${floorName(f)}` : a.name || mac, away, zone: a.zone });
     }
     for (const [name, n] of Object.entries(st.csi || {})) {
       if (n.mac && (st.anchors || {})[n.mac]) continue;   // moves with its WiFi device
-      if (devFloor(name, n.zone) !== ed.floor) continue;
-      const p = ed.csi[name] || ed.auto.csi[name]; if (!p) continue;
-      out.push({ kind: "csi", key: name, x: p[0], y: p[1], pinned: !!ed.csi[name], label: name });
+      const f = devFloor(name, n.zone), away = ed.floors.length > 0 && f !== ed.floor;
+      const p = away ? ed.csi[name] || ((ed.autoAll || {}).csi || {})[name] : ed.csi[name] || ed.auto.csi[name]; if (!p) continue;
+      out.push({ kind: "csi", key: name, x: p[0], y: p[1], pinned: !!ed.csi[name], label: away ? `${name} · ${floorName(f)}` : name, away, zone: n.zone });
     }
     return out;
   }
@@ -156,9 +171,28 @@
   /* ---------- pointer ---------- */
   function local(e) { const r = cv.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; }
 
+  // moving the view: right or middle button, or Space held; two fingers pinch and move
+  let space = false;
+  const touches = new Map();
+  window.addEventListener("keydown", (e) => { if (e.code === "Space" && on() && document.activeElement === document.body) { space = true; cv.style.cursor = "grab"; e.preventDefault(); } });
+  window.addEventListener("keyup", (e) => { if (e.code === "Space") space = false; });
+  cv.addEventListener("contextmenu", (e) => e.preventDefault());
+  cv.addEventListener("wheel", (e) => { if (!ed) return; e.preventDefault(); const m = local(e); zoomAt(m.x, m.y, Math.exp(-e.deltaY * (e.deltaMode ? 0.05 : 0.0018))); }, { passive: false });
   cv.addEventListener("pointerdown", (e) => {
     if (!ed) return;
-    const m = local(e), h = hit(m.x, m.y), pt = inv(m.x, m.y);
+    const m = local(e);
+    if (e.pointerType === "touch") {
+      touches.set(e.pointerId, m);
+      if (touches.size === 2) {                                // second finger: pinch, and forget the first finger's drag
+        const [a, b] = [...touches.values()];
+        drag = { type: "pinch", d: Math.hypot(a.x - b.x, a.y - b.y), z: zoom.z, c: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, zx: zoom.x, zy: zoom.y };
+        cv.setPointerCapture(e.pointerId); return;
+      }
+    }
+    if (e.button === 1 || e.button === 2 || space) {
+      drag = { type: "pan", x0: m.x, y0: m.y, zx: zoom.x, zy: zoom.y }; cv.setPointerCapture(e.pointerId); cv.style.cursor = "grabbing"; return;
+    }
+    const h = hit(m.x, m.y), pt = inv(m.x, m.y);
     cv.setPointerCapture(e.pointerId);
     if (h && h.type === "point") {
       drag = { type: "point", p: h.p };
@@ -179,6 +213,14 @@
   cv.addEventListener("pointermove", (e) => {
     if (!ed) return;
     const m = local(e), pt = inv(m.x, m.y);
+    if (touches.has(e.pointerId)) touches.set(e.pointerId, m);
+    if (drag && drag.type === "pan") { setZoom(zoom.z, drag.zx + m.x - drag.x0, drag.zy + m.y - drag.y0); draw(); return; }
+    if (drag && drag.type === "pinch") {
+      if (touches.size < 2) return;
+      const [a, b] = [...touches.values()], d = Math.hypot(a.x - b.x, a.y - b.y), c = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+      const z = Math.min(8, Math.max(1, drag.z * d / (drag.d || 1))), k = z / drag.z;
+      setZoom(z, c.x - (drag.c.x - drag.zx) * k, c.y - (drag.c.y - drag.zy) * k); draw(); return;
+    }
     if (!drag) {
       const h = hit(m.x, m.y);
       cv.style.cursor = !h ? "crosshair" : h.type === "point" ? "grab" : h.type === "resize" ? (h.corner === "nw" || h.corner === "se" ? "nwse-resize" : "nesw-resize") : "move";
@@ -191,7 +233,7 @@
       const c = clampPt(pt), p = drag.p;
       ed[p.kind][p.key] = [c.x, c.y];
       if (p.kind === "aps" && ed.floors.length) { if (ed.floor) ed.apFloors[p.key] = ed.floor; else delete ed.apFloors[p.key]; p.away = false; }
-      if (p.kind !== "aps" && ed.floors.length && p.away !== undefined) { ed.devFloors[p.key] = ed.floor; p.away = false; }
+      if (p.kind !== "aps" && ed.floors.length) { ed.devFloors[p.key] = ed.floor; p.away = false; }
       if (p.kind === "aps") recalcAuto();          // other radios may follow (e.g. the gateway's own Wi-Fi)
     } else if (drag.type === "move") {
       const r = ed.rooms[drag.i], r0 = drag.r0;
@@ -208,7 +250,9 @@
     }
     draw();
   });
-  function endDrag() {
+  function endDrag(e) {
+    if (e && e.pointerId != null) touches.delete(e.pointerId);
+    if (drag && (drag.type === "pan" || drag.type === "pinch")) { if (drag.type === "pinch" && touches.size) return; drag = null; cv.style.cursor = space ? "grab" : ""; return; }
     if (drag && drag.type === "new") {
       const a = drag.start, b = drag.cur, w = Math.abs(b.x - a.x), h = Math.abs(b.y - a.y);
       if (w > 2 && h > 2) addRoom({ x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), w, h });
@@ -295,8 +339,56 @@
     q("peNoModel").hidden = !ed.model; q("peNoImg").hidden = !hasPic;
     q("peAssets").textContent = [(hasPic ? "Picture ✓" : "No picture") + (ed.floors.length ? ` (${floorName(ed.floor)})` : ""), ed.model ? "3D model ✓" : "no 3D model"].join(" · ");
     q("peDelFloor").hidden = !ed.floors.length;
+    renderDevs();
     draw();
   }
+  /* The device list: show or hide each marker, put it on the floor shown, pick it to find it on the plan. */
+  const KIND_LABEL = { aps: "Access point", anchors: "Wi-Fi device", csi: "Sensor" };
+  const ptFloor = (p) => (p.kind === "aps" ? apFloor(p.key) : devFloor(p.key, p.zone));
+  function renderDevs() {
+    const all = allPoints(), many = ed.floors.length > 1;
+    const sorted = all.slice().sort((a, b) => (a.kind === "aps") === (b.kind === "aps")
+      ? (a.zone || "").localeCompare(b.zone || "") || a.key.localeCompare(b.key) : a.kind === "aps" ? -1 : 1);
+    q("peDevCount").textContent = all.length ? `${all.length - all.filter((p) => ed.hidden.has(p.kind + ":" + p.key)).length} of ${all.length} shown` : "";
+    q("peDevs").innerHTML = sorted.map((p) => {
+      const id = p.kind + ":" + p.key, shown = !ed.hidden.has(id), here = ptFloor(p) === ed.floor;
+      const name = p.label.split(" · ")[0];
+      const fl = many ? `<button class="pe-fl${here ? " on" : ""}" data-fl="${esc(id)}" title="${here ? `On ${esc(floorName(ed.floor))}` : `On ${esc(floorName(ptFloor(p)))}: click to put it on ${esc(floorName(ed.floor))}`}" aria-pressed="${here}">${here ? "✓" : ""}</button>` : "";
+      return `<li class="${shown ? "" : "off"}${picked === p.key ? " picked" : ""}">
+        <button class="pe-eye" data-eye="${esc(id)}" title="${shown ? "Hide on the plan" : "Show on the plan"}" aria-pressed="${shown}">${shown ? "●" : "○"}</button>${fl}
+        <button class="pe-dev" data-pick="${esc(p.key)}" title="Find it on the plan"><b>${esc(name)}</b><small>${esc(KIND_LABEL[p.kind])}${p.zone ? " · " + esc(p.zone) : ""}${many && !here ? " · " + esc(floorName(ptFloor(p))) : ""}</small></button></li>`;
+    }).join("") || '<li class="none">No devices yet</li>';
+  }
+  q("peDevs").addEventListener("click", (e) => {
+    const eye = e.target.closest("[data-eye]"), fl = e.target.closest("[data-fl]"), pick = e.target.closest("[data-pick]");
+    if (eye) { const id = eye.dataset.eye; if (ed.hidden.has(id)) ed.hidden.delete(id); else ed.hidden.add(id); }
+    else if (fl) {
+      const [kind, ...rest] = fl.dataset.fl.split(":"), key = rest.join(":"), p = allPoints().find((x) => x.kind === kind && x.key === key);
+      if (!p) return;
+      if (ptFloor(p) === ed.floor) {                                 // already here: back to its usual floor
+        if (kind === "aps") delete ed.apFloors[key]; else delete ed.devFloors[key];
+      } else {
+        if (!ed[kind][key]) ed[kind][key] = [p.x, p.y];             // keep it where it stands: its room may not be on this floor
+        if (kind === "aps") { if (ed.floor) ed.apFloors[key] = ed.floor; else delete ed.apFloors[key]; }
+        else ed.devFloors[key] = ed.floor;
+      }
+      recalcAuto();
+    } else if (pick) {
+      picked = picked === pick.dataset.pick ? null : pick.dataset.pick;
+      const p = allPoints().find((x) => x.key === picked);
+      if (p) {
+        ed.hidden.delete(p.kind + ":" + p.key);
+        const sp = T(p.x, p.y);                                    // zoomed in: bring it to the middle
+        if (zoom.z > 1 && (sp.x < 40 || sp.y < 40 || sp.x > view.W - 40 || sp.y > view.H - 40)) setZoom(zoom.z, zoom.x + view.W / 2 - sp.x, zoom.y + view.H / 2 - sp.y);
+      }
+    } else return;
+    renderDevs(); draw();
+  });
+  q("peDevsAll").addEventListener("click", () => { ed.hidden.clear(); renderDevs(); draw(); });
+  q("peDevsNone").addEventListener("click", () => { for (const p of allPoints()) if (p.key !== picked) ed.hidden.add(p.kind + ":" + p.key); renderDevs(); draw(); });
+  q("peZoomIn").addEventListener("click", () => zoomAt(view.W / 2, view.H / 2, 1.5));
+  q("peZoomOut").addEventListener("click", () => zoomAt(view.W / 2, view.H / 2, 1 / 1.5));
+  q("peZoomFit").addEventListener("click", () => { setZoom(1, 0, 0); draw(); });
   nameIn.addEventListener("input", () => { if (sel != null && ed.rooms[sel]) { ed.rooms[sel].name = nameIn.value; updatePanelSoft(); } });
   function updatePanelSoft() { const s = nameIn.selectionStart; updatePanel(); nameIn.setSelectionRange(s, s); }
   q("peDelRoom").onclick = () => { if (sel != null) { ed.rooms.splice(sel, 1); sel = null; updatePanel(); } };
@@ -484,8 +576,11 @@
     const lay = layoutBody(); lay.image_url = pic().url; delete lay.model;
     if (lay.floors) lay.floors = lay.floors.map((f, i) => ({ ...f, image_url: (ed.pics[i] || {}).url }));
     ed.auto = autoPositions({ state: st, layout: lay, floor: ed.floor });
-    ed.autoAll = { anchors: {} };                              // devices on the other floors: where those floors put them
-    for (let i = 0; i < ed.floors.length; i++) if (i !== ed.floor) Object.assign(ed.autoAll.anchors, autoPositions({ state: st, layout: lay, floor: i }).anchors);
+    ed.autoAll = { anchors: {}, csi: {} };                     // devices on the other floors: where those floors put them
+    for (let i = 0; i < ed.floors.length; i++) if (i !== ed.floor) {
+      const a = autoPositions({ state: st, layout: lay, floor: i });
+      Object.assign(ed.autoAll.anchors, a.anchors); Object.assign(ed.autoAll.csi, a.csi);
+    }
   }
   /* One piece of an upload. A stalled or dropped connection is retried, waiting longer
    * each time (a blip shows in under a minute, a slow uplink still finishes); an answer
@@ -622,15 +717,16 @@
     };
     const compact = view.W < 520;                               // phones: device names only on hover / drag
     for (const p of pts) {
-      const s = T(p.x, p.y), big = p.kind === "aps", hv = hover === p.key || (drag && drag.p && drag.p.key === p.key);
-      ctx.globalAlpha = p.away && !hv ? 0.4 : 1;
+      const s = T(p.x, p.y), big = p.kind === "aps", hv = hover === p.key || picked === p.key || (drag && drag.p && drag.p.key === p.key);
+      ctx.globalAlpha = p.away && !hv ? 0.35 : 1;
+      if (picked === p.key) { ctx.beginPath(); ctx.arc(s.x, s.y, 17, 0, Math.PI * 2); ctx.strokeStyle = C.accent; ctx.lineWidth = 3; ctx.stroke(); }
       ctx.beginPath();
       if (big && p.radio === "gateway") ctx.roundRect(s.x - 7, s.y - 11, 14, 22, 6); else if (big) ctx.arc(s.x, s.y, 10, 0, Math.PI * 2); else if (p.kind === "csi") { for (let k = 0; k < 6; k++) { const ang = Math.PI / 6 + k * Math.PI / 3; ctx.lineTo(s.x + 8 * Math.cos(ang), s.y + 8 * Math.sin(ang)); } ctx.closePath(); }
       else ctx.arc(s.x, s.y, 7, 0, Math.PI * 2);
       ctx.fillStyle = big ? C.accent : C.bg; ctx.fill();
       ctx.strokeStyle = big ? "#fff" : C.accent; ctx.lineWidth = 2; ctx.setLineDash(p.pinned || big ? [] : [3, 2]); ctx.stroke(); ctx.setLineDash([]);
       ctx.font = `${hv ? 600 : 500} 11px system-ui,sans-serif`; ctx.textAlign = "center";
-      if (compact && !hv && !big) continue;
+      if ((compact && !hv && !big) || (p.away && !hv)) continue;   // other floors: no label, unless picked
       const lw = ctx.measureText(p.label).width, ly = freeY(s.x, lw, s.y + 12, s.y - 28);
       ctx.fillStyle = hexA(C.bg, 0.85); ctx.fillRect(s.x - lw / 2 - 4, ly, lw + 8, 15);
       ctx.fillStyle = C.fg; ctx.fillText(p.label, s.x, ly + 11);

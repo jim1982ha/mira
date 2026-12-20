@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.1.15
+
+- Floor plan editor:
+  - A **Devices** list in the side panel: show or hide each access point,
+    Wi-Fi device and sensor on the plan (or all at once), click a name to ring
+    it on the plan, and with several floors a ✓ button puts it on the floor shown.
+  - **Zoom**: scroll or pinch on the plan, or the + / − / Fit buttons; move
+    around with a right-drag, Space + drag or two fingers.
+  - Devices on other floors are faded and have no label.
+- Settings > Devices: each list has its own heading and add button
+  (Wi-Fi devices, Other sensors, Phones), and the "sensor only" tag is gone.
+
 ## 0.1.14
 
 - Clearer sensor settings in Devices. Three types in plain words, each showing
