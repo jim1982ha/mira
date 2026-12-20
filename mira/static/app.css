@@ -506,3 +506,5 @@ body.splitting:has(.split-h.drag), body.splitting:has(.split-h.drag) * { cursor:
   .app.no-tl .timeline { display: block; }
 }
 body.wall .split { display: none; }
+.pe-right { display: flex; gap: 8px; align-items: center; margin-left: auto; }
+.pe-right .dispmenu { left: auto; right: 0; }

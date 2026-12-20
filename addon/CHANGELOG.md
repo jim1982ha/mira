@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.25
+
+- Floor plan editor: **Reset positions** in the toolbar forgets every device
+  position, floor choice and "placed by hand" mark. Devices go where the 3D
+  model puts them, and the others are placed automatically. Saved at once
+  unless other edits wait for Save. It replaces the side panel's
+  "Auto-place".
+- Importing a 3D model still re-places every device from it, as before.
+- The Display menu moved to the right, next to the floor tabs.
+
 ## 0.1.24
 
 - Floor plan editor: when opening it places devices where the 3D model puts

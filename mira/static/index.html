@@ -227,8 +227,9 @@ try{const t=localStorage.getItem('mira.theme');if(['auto','light','dark'].includ
           <button id="peAddRoom" class="btn small ghost">Add room</button>
           <button id="peDefault" class="btn small ghost" title="Load the sample plan that ships with MIRA (plain rooms, no picture)">Sample plan</button>
           <button id="peAddFloor" class="btn small ghost" title="A home on several floors: each floor gets its own picture and rooms">Add floor</button>
+          <button id="peReset" class="btn small ghost" title="Forget every device position and floor set here: devices go where the 3D model puts them, the others where MIRA places them">Reset positions</button>
         </div>
-        <div class="dispwrap">
+        <div class="pe-right"><div class="dispwrap">
           <button id="peDispBtn" class="btn small ghost" aria-expanded="false" aria-controls="peDispMenu" title="What the plan shows">Display ▾</button>
           <div id="peDispMenu" class="dispmenu" hidden>
             <label class="dm-row"><span><b>Room names</b><small>each room's label</small></span><input id="peRoomsChk" type="checkbox" class="st-switch"></label>
@@ -236,7 +237,7 @@ try{const t=localStorage.getItem('mira.theme');if(['auto','light','dark'].includ
             <label class="dm-row"><span><b>Other floors</b><small>devices of the other floors, faded</small></span><input id="peAwayChk" type="checkbox" class="st-switch"></label>
           </div>
         </div>
-        <div id="peFloors" class="seg pe-floors" role="group" aria-label="Floor" hidden></div>
+        <div id="peFloors" class="seg pe-floors" role="group" aria-label="Floor" hidden></div></div>
         <span id="peMsg" class="pe-msg" role="status"></span>
       </div>
       <div class="pe-body">
@@ -290,7 +291,6 @@ try{const t=localStorage.getItem('mira.theme');if(['auto','light','dark'].includ
         <button id="peDelFloor" class="btn small ghost danger" hidden title="Remove the floor shown, with its rooms and picture">Remove floor</button>
         <button id="pePlaceModel" class="btn small ghost" title="Put each device where the 3D model places one of its Home Assistant entities, on that floor">Place devices from 3D model</button>
         <button id="peNoModel" class="btn small ghost">Remove 3D model</button>
-        <button id="peUnpin" class="btn small ghost" title="Let MIRA place the router, access points and devices automatically">Auto-place</button>
       </div>
     </aside>
   </div>

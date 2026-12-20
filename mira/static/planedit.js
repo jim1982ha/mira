@@ -496,7 +496,22 @@
     const [pw, ph] = ed.size, w = pw * 0.22, h = ph * 0.22;
     addRoom({ x: (pw - w) / 2, y: (ph - h) / 2, w, h });
   };
-  q("peUnpin").onclick = () => { ed.udr = null; ed.aps = {}; ed.anchors = {}; ed.csi = {}; ed.byHand.clear(); recalcAuto(); draw(); say("Devices will be placed automatically."); };
+  /* Reset positions: every pin, floor choice and "placed by hand" mark goes; devices the 3D
+   * model places go there, the others where MIRA places them. Saved at once when nothing
+   * else waits for Save. */
+  q("peReset").onclick = async () => {
+    if (!(await askMira("Reset every device position? Devices go where the 3D model puts them; the others are placed automatically. Positions you set by hand are lost.", { ok: "Reset", danger: true }))) return;
+    const untouched = JSON.stringify(layoutBody()) === base;
+    ed.udr = null; ed.aps = {}; ed.anchors = {}; ed.csi = {}; ed.byHand.clear(); ed.devFloors = {}; ed.apFloors = {};
+    let note = "Devices are placed automatically.";
+    if (ed.model && ed.frame) {
+      say("Placing devices from the 3D model…");
+      try { const got = await placeFromModel(await loadedModelInfo()); note = got.none ? `Devices are placed automatically (${got.none}).` : `${placedNote(got).trim()} The others are placed automatically.`; }
+      catch (err) { console.warn(err); note = "Couldn't read the 3D model: devices are placed automatically."; }
+    }
+    recalcAuto(); updatePanel();
+    if (untouched && await save()) say(note + " Saved."); else say(note + " Save to keep.");
+  };
 
   /* ---------- image ---------- */
   q("peFile").addEventListener("change", async (e) => {
