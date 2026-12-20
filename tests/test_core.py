@@ -318,3 +318,19 @@ def test_a_relay_switching_its_pump_on_settles(tmp_path):
     _unifi(det, mac, "terrace", 0, 1800, -79, rng, n)
     _unifi(det, mac, "terrace", 1800, 1800, lambda t: -79 if t < 2400 else -82, rng, n)   # pump on at 2400
     assert not _unifi(det, mac, "terrace", 3600, 3 * 3600, -82, rng, n)                 # then hours of steady -82
+
+
+def test_ap_links_from_neighbour_scans_and_mesh():
+    from mira.sources import parse_ap_links
+    devices = {"data": [
+        {"mac": "aa:00:00:00:01:00", "name": "AP Living", "vap_table": [{"bssid": "aa:00:00:00:01:01"}], "uplink": {"type": "wire"}},
+        {"mac": "aa:00:00:00:02:00", "name": "AP Pool", "vap_table": [{"bssid": "aa:00:00:00:02:01"}],
+         "uplink": {"type": "wireless", "uplink_mac": "aa:00:00:00:01:00", "signal": -61}, "last_seen": 100}]}
+    rogue = {"data": [
+        {"ap_mac": "aa:00:00:00:01:00", "bssid": "aa:00:00:00:02:01", "rssi": 30, "channel": 36, "last_seen": 90},
+        {"ap_mac": "aa:00:00:00:01:00", "bssid": "ff:00:00:00:00:01", "rssi": 20},                 # a neighbour's network
+        {"ap_mac": "aa:00:00:00:02:00", "bssid": "aa:00:00:00:02:01", "rssi": 80}]}               # itself
+    links = parse_ap_links(rogue, devices)
+    assert links == [{"kind": "scan", "by": "AP Living", "heard": "AP Pool", "bssid": "aa:00:00:00:02:01", "band": None,
+                      "channel": 36, "rssi": -65, "signal": None, "seen": 90},
+                     {"kind": "mesh", "by": "AP Pool", "heard": "AP Living", "rssi": -61, "seen": 100}]

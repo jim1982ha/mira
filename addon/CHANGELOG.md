@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.13
+
+- Troubleshooting: `GET api/diag?aps=1` shows how the access points hear each
+  other now (UniFi neighbour scans and mesh uplinks), to judge whether those
+  links could help detection. Read-only; detection is unchanged.
+
 ## 0.1.12
 
 Fewer false detections with the UniFi API, from a night of real data in an empty

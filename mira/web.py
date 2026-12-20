@@ -415,13 +415,19 @@ def _diag(d: Deps, req: Request):
     """Read-only troubleshooting: each device's calibration and its recent signal windows
     (baseline.json: [t, std, mean] every 10 s, the last 12 h), to see why an empty room
     flagged. No mac: the devices and their calibration. ?mac=&from=&to=&every=: one device's
-    windows, every `every` s (default 30), small enough for a proxy with a size cap."""
+    windows, every `every` s (default 30), small enough for a proxy with a size cap.
+    ?aps=1: how the access points hear each other now (UniFi neighbour scans, mesh uplinks)."""
     def load(name):
         try:
             with open(os.path.join(d.layouts.dir, name), encoding="utf-8") as f:
                 return json.load(f)
         except (OSError, ValueError):
             return {}
+    if req.query.get("aps"):
+        try:
+            return ok({"t": time.time(), "links": d.discovery.ap_links()})
+        except Exception as e:  # noqa: BLE001 - UniFi down or not the API source
+            return fail(502, f"UniFi: {e}")
     cal, hist = load("calibration.json"), load("baseline.json")
     anchors = ((d.shared.read("state") or {}).get("anchors")) or {}
     mac = req.query.get("mac", "").lower()

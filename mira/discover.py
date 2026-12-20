@@ -220,14 +220,24 @@ class Discovery:
                 self._unifi = None
             self.cfg, self.ha = cfg, ha
 
-    def _clients(self):
+    def _client(self):
         if self._unifi is None:
             if self._unifi_factory:
                 self._unifi = self._unifi_factory(self.cfg.unifi)
             else:
                 from .sources import UnifiApiSource
                 self._unifi = UnifiApiSource(self.cfg.unifi)
-        return self._unifi.clients_and_radios()
+        return self._unifi
+
+    def _clients(self):
+        return self._client().clients_and_radios()
+
+    def ap_links(self) -> list[dict]:
+        """How the access points hear each other (read-only, for api/diag)."""
+        with self._lock:
+            if self.cfg is None:
+                raise LookupError("MIRA is still starting")
+            return self._client().ap_links()
 
     def report(self, t: float | None = None) -> dict:
         t = t or time.time()

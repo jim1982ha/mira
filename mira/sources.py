@@ -155,6 +155,35 @@ def parse_stat_device(payload: dict) -> dict[str, Radio]:
 # UniFi Network API (works out of the box, slower refresh)
 # ---------------------------------------------------------------------------
 
+def parse_ap_links(rogue: dict, devices: dict) -> list[dict]:
+    """How the access points hear each other (troubleshooting, to judge them as sensing links):
+    each AP's neighbour scan (/stat/rogueap) entries that are one of our own APs' networks, and
+    each wireless (mesh) uplink from /stat/device. rssi in dBm; seen = when UniFi last updated it."""
+    devs = [d for d in (devices or {}).get("data", []) if d.get("mac")]
+    name = {d["mac"].lower(): d.get("name") or d.get("model") or d["mac"] for d in devs}
+    owner = {}                                            # BSSID -> the AP that sends it
+    for d in devs:
+        for v in d.get("vap_table") or []:
+            if v.get("bssid"):
+                owner[v["bssid"].lower()] = d["mac"].lower()
+    out = []
+    for e in (rogue or {}).get("data", []):
+        b, by = (e.get("bssid") or "").lower(), (e.get("ap_mac") or "").lower()
+        if b in owner and by in name and owner[b] != by:
+            rssi = e.get("rssi")
+            rssi = (rssi - 95) if isinstance(rssi, (int, float)) and rssi > 0 else rssi   # UniFi gives dB above -95
+            out.append({"kind": "scan", "by": name[by], "heard": name[owner[b]], "bssid": b,
+                        "band": e.get("band") or e.get("radio"), "channel": e.get("channel"), "rssi": rssi,
+                        "signal": e.get("signal"), "seen": e.get("last_seen")})
+    for d in devs:
+        up = d.get("uplink") or {}
+        if up.get("type") == "wireless":
+            to = (up.get("uplink_mac") or "").lower()
+            out.append({"kind": "mesh", "by": name[d["mac"].lower()], "heard": name.get(to, to),
+                        "rssi": up.get("signal") if up.get("signal") is not None else up.get("rssi"), "seen": d.get("last_seen")})
+    return out
+
+
 class UnifiApiSource:
     def __init__(self, cfg, session=None):
         """`session` is a requests.Session-like object; tests pass a fake."""
@@ -209,6 +238,9 @@ class UnifiApiSource:
         readings = parse_stat_sta(self._get("stat/sta"))
         self._refresh_radios()
         return readings
+
+    def ap_links(self) -> list[dict]:
+        return parse_ap_links(self._get("stat/rogueap"), self._get("stat/device"))
 
     def clients_and_radios(self) -> tuple[list[dict], dict[str, Radio]]:
         """Wi-Fi client records (parse_wifi_clients) and the access points, for device discovery."""
