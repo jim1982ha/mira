@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.20
+
+- Main page: two buttons in the plan's toolbar hide or show the side panel
+  and the timeline, so the plan gets the room. Remembered on each device.
+
 ## 0.1.19
 
 - Placing devices from the 3D model, tested on a real two-floor model:

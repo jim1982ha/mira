@@ -478,3 +478,13 @@ select.open { outline: 2px solid var(--accent); outline-offset: 1px; }
 .st-sec-head .btn { flex: none; }
 #stSensors:empty::before, #stPhones:empty::before { content: attr(data-empty); display: block; color: var(--mut); font-size: 13px; padding: 4px 0 8px; }
 .st-sum b { font-weight: 400; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* the side panel and the timeline can be hidden: the plan takes their room */
+.app.no-panel .panel, .app.no-tl .timeline { display: none; }
+.app.no-panel { grid-template-columns: minmax(0, 1fr); grid-template-areas: "stage" "tl"; }
+.app.no-tl { grid-template-rows: minmax(0, 1fr); grid-template-areas: "stage panel"; }
+.app.no-panel.no-tl { grid-template-areas: "stage"; }
+.tool.fold[aria-pressed="false"] { color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, transparent); }
+@media (max-width: 999px) {
+  .app.no-panel, .app.no-tl, .app.no-panel.no-tl { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; grid-template-areas: "stage" "tl" "panel"; }
+}

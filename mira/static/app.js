@@ -568,6 +568,18 @@ function applyWall() {
   $("wallExit").hidden = !on;
   setTimeout(() => { drawLanes(); if (last) emit(shown()); }, 50);
 }
+/* Hide the side panel or the timeline: the plan takes the room. Remembered on this device. */
+function applyFolds() {
+  const app = document.querySelector(".app"), noPanel = store.get("noPanel", "0") === "1", noTl = store.get("noTl", "0") === "1";
+  app.classList.toggle("no-panel", noPanel); app.classList.toggle("no-tl", noTl);
+  for (const [id, shown, what] of [["panelToggle", !noPanel, "side panel"], ["tlToggle", !noTl, "timeline"]]) {
+    $(id).setAttribute("aria-pressed", String(shown)); $(id).title = `${shown ? "Hide" : "Show"} the ${what}`;
+  }
+  requestAnimationFrame(() => dispatchEvent(new Event("resize")));   // the timeline and plan redraw at their new size
+}
+$("panelToggle").onclick = () => { store.set("noPanel", store.get("noPanel", "0") === "1" ? "0" : "1"); applyFolds(); };
+$("tlToggle").onclick = () => { store.set("noTl", store.get("noTl", "0") === "1" ? "0" : "1"); applyFolds(); };
+applyFolds();
 $("wallBtn").onclick = () => { location.hash = "wall"; document.documentElement.requestFullscreen?.().catch(() => {}); };
 $("wallExit").onclick = () => { history.replaceState(null, "", location.pathname + location.search); applyWall(); if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); };
 addEventListener("hashchange", applyWall);
