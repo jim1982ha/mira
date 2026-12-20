@@ -415,6 +415,7 @@
   }
   /* Where a device's position comes from: moved by hand (or a pin kept from before, which the
    * model doesn't have), the 3D model, or MIRA's own placement in its room. */
+  const SRC_COL = { auto: "#f87171", model: "#10b981", hand: null };   // hand: the theme's accent
   function posSource(kind, key) {
     const id = kind + ":" + key;
     if (ed.byHand.has(id)) return "hand";
@@ -908,8 +909,10 @@
       ctx.beginPath();
       if (big && p.radio === "gateway") ctx.roundRect(s.x - 7, s.y - 11, 14, 22, 6); else if (big) ctx.arc(s.x, s.y, 10, 0, Math.PI * 2); else if (p.kind === "csi") { for (let k = 0; k < 6; k++) { const ang = Math.PI / 6 + k * Math.PI / 3; ctx.lineTo(s.x + 8 * Math.cos(ang), s.y + 8 * Math.sin(ang)); } ctx.closePath(); }
       else ctx.arc(s.x, s.y, 7, 0, Math.PI * 2);
-      ctx.fillStyle = big ? C.accent : C.bg; ctx.fill();
-      ctx.strokeStyle = big ? "#fff" : C.accent; ctx.lineWidth = 2; ctx.setLineDash(p.pinned || big ? [] : [3, 2]); ctx.stroke(); ctx.setLineDash([]);
+      // the colour says where its position comes from, as the icon in the device list does
+      const col = ["anchors", "csi", "aps"].includes(p.kind) ? SRC_COL[posSource(p.kind, p.key)] || C.accent : C.accent;
+      ctx.fillStyle = big ? col : C.bg; ctx.fill();
+      ctx.strokeStyle = big ? "#fff" : col; ctx.lineWidth = 2; ctx.setLineDash(p.pinned || big ? [] : [3, 2]); ctx.stroke(); ctx.setLineDash([]);
       ctx.font = `${hv ? 600 : 500} 11px system-ui,sans-serif`; ctx.textAlign = "center";
       if (!hv && ((compact && !big) || p.away || !show.names)) continue;   // labels: off, other floors or phones, unless pointed at / picked
       const lw = ctx.measureText(p.label).width, ly = freeY(s.x, lw, s.y + 12, s.y - 28);

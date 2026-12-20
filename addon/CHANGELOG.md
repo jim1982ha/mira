@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.30
+
+- Floor plan editor: each device on the plan is coloured by where its
+  position comes from, like its icon in the list:
+  - gentle red: placed by MIRA;
+  - green: from the 3D model;
+  - blue: moved by hand.
+  "Placed by MIRA" is now red instead of grey, which looked like
+  "unavailable". The live view keeps its usual colours.
+
 ## 0.1.29
 
 - Phones and tablets:
