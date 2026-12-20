@@ -508,3 +508,6 @@ body.splitting:has(.split-h.drag), body.splitting:has(.split-h.drag) * { cursor:
 body.wall .split { display: none; }
 .pe-right { display: flex; gap: 8px; align-items: center; margin-left: auto; }
 .pe-right .dispmenu { left: auto; right: 0; }
+.pe-hand { flex: none; width: 26px; height: 26px; display: grid; place-items: center; border-radius: 6px; border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+  background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); cursor: pointer; padding: 0; }
+.pe-hand:hover { background: var(--accent); color: #fff; }

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.26
+
+- Floor plan editor: a device moved by hand (dragged, or put on another floor)
+  shows a pin icon in the Devices list. Clicking it puts that device back where
+  the 3D model puts it, or where MIRA places it when the model doesn't have it,
+  and saves (unless other edits wait for Save). A position set by hand stays
+  the one shown; placing from the model never moves it.
+
 ## 0.1.25
 
 - Floor plan editor: **Reset positions** in the toolbar forgets every device

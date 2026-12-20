@@ -296,7 +296,9 @@
       const a = drag.start, b = drag.cur, w = Math.abs(b.x - a.x), h = Math.abs(b.y - a.y);
       if (w > 2 && h > 2) addRoom({ x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), w, h });
     }
+    const wasPoint = drag && drag.type === "point";
     drag = null; draw();
+    if (wasPoint) renderDevs();                                     // its row now shows the "moved by hand" mark
   }
   cv.addEventListener("pointerup", endDrag);
   cv.addEventListener("pointercancel", endDrag);
@@ -384,6 +386,7 @@
   /* The device list: show or hide each marker, put it on the floor shown, pick it to find it on the plan. */
   const EYE = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
   const EYE_OFF = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><path d="M4 4l16 16"/></svg>';
+  const HAND = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-6-5.3-6-10a6 6 0 0 1 12 0c0 4.7-6 10-6 10z"/><circle cx="12" cy="11" r="2"/><path d="M19 4l2 2M21 4l-2 2"/></svg>';
   const KIND_LABEL = { aps: "Access point", anchors: "Wi-Fi device", csi: "Sensor" };
   const ptFloor = (p) => (p.kind === "aps" ? apFloor(p.key) : devFloor(p.key, p.zone));
   function renderDevs() {
@@ -397,11 +400,12 @@
       const fl = many ? `<select class="pe-fl" data-fl="${esc(id)}" title="Floor this device is on" aria-label="Floor of ${esc(name)}">${ed.floors.map((_, i) => `<option value="${i}"${i === ptFloor(p) ? " selected" : ""}>${esc(floorName(i))}</option>`).join("")}</select>` : "";
       return `<li class="${shown ? "" : "off"}${picked === p.key ? " picked" : ""}">
         <button class="pe-eye" data-eye="${esc(id)}" title="${shown ? "Hide on the plan" : "Show on the plan"}" aria-pressed="${shown}">${shown ? EYE : EYE_OFF}</button>
-        <button class="pe-dev" data-pick="${esc(p.key)}" title="Find it on the plan"><b>${esc(name)}</b><small>${esc(KIND_LABEL[p.kind])}${p.zone ? " · " + esc(p.zone) : ""}</small></button>${fl}</li>`;
+        <button class="pe-dev" data-pick="${esc(p.key)}" title="Find it on the plan"><b>${esc(name)}</b><small>${esc(KIND_LABEL[p.kind])}${p.zone ? " · " + esc(p.zone) : ""}</small></button>${ed.byHand.has(id) ? `<button class="pe-hand" data-unhand="${esc(id)}" title="Moved by hand. Click to put it back ${ed.model ? "where the 3D model or MIRA places it" : "where MIRA places it"}" aria-label="Moved by hand: put ${esc(name)} back">${HAND}</button>` : ""}${fl}</li>`;
     }).join("") || '<li class="none">No devices yet</li>';
   }
   q("peDevs").addEventListener("click", (e) => {
-    const eye = e.target.closest("[data-eye]"), pick = e.target.closest("[data-pick]");
+    const eye = e.target.closest("[data-eye]"), pick = e.target.closest("[data-pick]"), unhand = e.target.closest("[data-unhand]");
+    if (unhand) { resetOne(unhand.dataset.unhand); return; }
     if (eye) { const id = eye.dataset.eye; if (ed.hidden.has(id)) ed.hidden.delete(id); else ed.hidden.add(id); }
     else if (pick) {
       picked = picked === pick.dataset.pick ? null : pick.dataset.pick;
@@ -433,6 +437,23 @@
   q("peDispBtn").addEventListener("click", () => dispMenu(q("peDispMenu").hidden));
   document.addEventListener("pointerdown", (e) => { if (!q("peDispMenu").hidden && !e.target.closest("#peDispMenu, #peDispBtn")) dispMenu(false); });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !q("peDispMenu").hidden) { e.stopPropagation(); dispMenu(false); q("peDispBtn").focus(); } }, true);
+  /* One device back to its default spot: the 3D model's, or MIRA's own placement. */
+  async function resetOne(id) {
+    if (!ed) return;
+    const untouched = JSON.stringify(layoutBody()) === base;
+    const [kind, ...rest] = id.split(":"), key = rest.join(":");
+    delete ed[kind][key]; ed.byHand.delete(id);
+    if (kind === "aps") delete ed.apFloors[key]; else delete ed.devFloors[key];
+    let from = "where MIRA places it";
+    if (ed.model && ed.frame) {
+      try { const got = await placeFromModel(await loadedModelInfo(), id); if (got.placed && got.placed.length) from = "where the 3D model puts it"; }
+      catch (err) { console.warn(err); }
+    }
+    recalcAuto(); updatePanel();
+    const name = (allPoints().find((p) => p.kind === kind && p.key === key) || {}).label || key;
+    const what = `${name.split(" · ")[0]} is back ${from}`;
+    if (untouched && await save()) say(`${what}. Saved.`); else say(`${what}. Save to keep.`);
+  }
   q("peDevsAll").addEventListener("click", () => { ed.hidden.clear(); renderDevs(); draw(); });
   q("peDevsNone").addEventListener("click", () => { for (const p of allPoints()) if (p.key !== picked) ed.hidden.add(p.kind + ":" + p.key); renderDevs(); draw(); });
   q("peZoomIn").addEventListener("click", () => zoomAt(view.W / 2, view.H / 2, 1.5));
@@ -606,7 +627,7 @@
   /* Devices the 3D model places: a model can hold Home Assistant entities by id (an object
    * named `light.desk`, or the exporter's entity list). A device whose Home Assistant device
    * has one of them is pinned there, on the floor at that height. */
-  async function placeFromModel(info) {
+  async function placeFromModel(info, only = null) {     // only: "kind:key" of the one device to place
     const ents = info.entities || {}, fr = ed.frame;
     if (!fr || !Object.keys(ents).length) return { none: "no Home Assistant entities in the model" };
     let g;
@@ -638,6 +659,7 @@
     const placed = [], moved = [], kept = [];
     const put = (kind, key, list, name, floors, zone, names) => {
       const id = (list || []).find((x) => ents[x]) || byName(names); if (!id) return;
+      if (only && only !== kind + ":" + key) return;
       if (ed.byHand.has(kind + ":" + key)) { kept.push(name); return; }          // placed by hand: the person's choice wins
       const e = ents[id], c = clampPt({ x: (e.x - fr[0]) * k, y: (e.z - fr[1]) * k }), p = [c.x, c.y], f = floorAt(e, p, zone);
       const was = ed[kind][key], wasF = floors[key];
