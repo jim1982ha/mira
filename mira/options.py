@@ -23,7 +23,7 @@ log = logging.getLogger("mira")
 class Option:
     key: str                         # name used by the screen and the API
     path: tuple[str, ...]            # where it lives in config.yaml (and in Config)
-    kind: str                        # number | bool | choice
+    kind: str                        # number | bool | choice | entity (an entity id, may be empty) | rooms (a list of rooms)
     default: object                  # used when config.yaml leaves it out
     label: str                       # what the screen shows
     hint: str = ""                   # small text under the label
@@ -48,6 +48,19 @@ class Option:
             if v not in [c for c, _ in self.choices]:
                 raise ValueError(f"{self.label} must be one of: {', '.join(c for c, _ in self.choices)}")
             return v
+        if self.kind == "entity":
+            v = str(v or "").strip()
+            if not v:
+                return ""
+            if not matches("entity", v):
+                raise ValueError(f"{self.label}: {v!r} is not a Home Assistant entity id")
+            return v
+        if self.kind == "rooms":
+            if v in (None, ""):
+                return []
+            if not isinstance(v, (list, tuple)) or not all(isinstance(x, str) and 0 < len(x.strip()) <= 60 for x in v) or len(v) > 100:
+                raise ValueError(f"{self.label}: must be a list of room names")
+            return sorted({x.strip() for x in v})
         if v in (None, ""):
             if self.optional:
                 return None
@@ -79,6 +92,14 @@ OPTIONS: tuple[Option, ...] = (
            lo=0, hi=7200, step=0.5, unit="min", scale=60, group="Presence"),
     Option("motion_threshold", ("detector", "motion_threshold"), "number", None, "Motion threshold",
            "lower = more sensitive; empty = automatic", lo=0.3, hi=20, step=0.1, optional=True, group="Presence"),
+    Option("weak_dbm", ("detector", "weak_dbm"), "number", -67.0, "Weak devices",
+           "a device whose calibrated signal is this weak or weaker only supports a room another source flagged: "
+           "weak signals drift on their own (rain, humidity)", lo=-100, hi=-30, step=1, unit="dBm", group="Presence"),
+    Option("rain_entity", ("detector", "rain_entity"), "entity", "", "Rain sensor",
+           "on (or raining, or a rain rate above 0) while it rains: the Wi-Fi devices of outdoor rooms then need "
+           "twice the change to count", group="Rain"),
+    Option("outdoor_rooms", ("detector", "outdoor_rooms"), "rooms", (), "Outdoor rooms",
+           "the rooms the rain sensor applies to", group="Rain"),
     Option("source", ("source",), "choice", "api", "Signal source", "where MIRA reads each device's Wi-Fi signal",
            choices=(("api", "UniFi API (no SSH)"), ("ssh", "SSH (faster, needs SSH on)"), ("simulator", "Simulator (demo)")),
            group="Readings"),
@@ -114,7 +135,7 @@ def set_raw(raw: dict, o: Option, value) -> None:
     node = raw
     for p in o.path[:-1]:
         node = node.setdefault(p, {})
-    if value is None:
+    if value is None or (o.kind in ("entity", "rooms") and not value):     # empty: left out of the file
         node.pop(o.path[-1], None)
     else:
         node[o.path[-1]] = value

@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.1.48
+
+- **Weak devices** (Settings → Detection, −67 dBm by default): a device whose
+  calibrated signal is that weak only supports a room another source
+  flagged; it no longer flags a room alone. Weak signals drift with rain and
+  humidity: all but one of a night's false alarms came from them.
+- **Rain** (Settings → Detection): choose a rain sensor and your outdoor
+  rooms. While it rains, the Wi-Fi devices of those rooms need twice the
+  usual change to count. Indoor rooms are not affected.
+- A room's explanation says when only weak devices moved, and when the rain
+  rule applies.
+
 ## 0.1.47
 
 - Motion sensors can use Home Assistant **event entities** (`event.…`), as

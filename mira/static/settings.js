@@ -136,6 +136,12 @@
     let ctl;
     if (o.kind === "bool") ctl = `<input id="${id}" type="checkbox" class="st-switch"${v ? " checked" : ""}>`;
     else if (o.kind === "choice") ctl = `<select id="${id}">${o.choices.map(([c, t]) => `<option value="${esc(c)}"${c === v ? " selected" : ""}>${esc(t)}</option>`).join("")}</select>`;
+    else if (o.kind === "entity") ctl = `<input id="${id}" class="st-ent" value="${esc(v || "")}" placeholder="binary_sensor.…_rain" pattern="${ENT}" spellcheck="false" list="stEntAll">`;
+    else if (o.kind === "rooms") {
+      const on = new Set(v || []), rooms = [...new Set([...(cfg.zones || []), ...on])].sort();
+      ctl = `<div id="${id}" class="st-rooms">${rooms.map((z) => `<label class="st-room"><input type="checkbox" value="${esc(z)}"${on.has(z) ? " checked" : ""}> ${esc(z)}</label>`).join("") || "<small>No rooms yet</small>"}</div>`;
+      return `<div class="st-item st-item-wide">${text}${ctl}</div>`;
+    }
     else {
       const ph = o.optional ? ` placeholder="auto (${esc(fmt(cfg.in_use[o.key], o))})"` : "";
       ctl = `<span class="st-unit"><input id="${id}" type="number" min="${o.min}" max="${o.max}" step="${o.step}" value="${esc(fmt(v, o))}"${o.optional ? "" : " required"}${ph}>${o.unit ? ` <span>${esc(o.unit)}</span>` : ""}</span>`;
@@ -151,6 +157,8 @@
       const el = optEl(o.key);
       if (o.kind === "bool") return [o.key, el.checked];
       if (o.kind === "choice") return [o.key, el.value];
+      if (o.kind === "entity") return [o.key, el.value.trim()];
+      if (o.kind === "rooms") return [o.key, [...el.querySelectorAll("input:checked")].map((i) => i.value)];
       const v = el.value.trim();
       return [o.key, v === "" ? null : Math.round(Number(v) * o.scale * 1e6) / 1e6];
     }));
@@ -197,10 +205,11 @@
       if (!r.ok) throw new Error(j.error || r.statusText);
       ents = j.entities; entErr = "";
     } catch (e) { ents = null; entErr = e.message; }
-    if (!$("stEntBin")) dlg.insertAdjacentHTML("beforeend", '<datalist id="stEntBin"></datalist><datalist id="stEntNum"></datalist>');
+    if (!$("stEntBin")) dlg.insertAdjacentHTML("beforeend", '<datalist id="stEntBin"></datalist><datalist id="stEntNum"></datalist><datalist id="stEntAll"></datalist>');
     const opt = (e) => `<option value="${esc(e.id)}">${esc(e.name)}</option>`;
     $("stEntBin").innerHTML = (ents || []).filter((e) => /^(binary_sensor|event)\./.test(e.id)).map(opt).join("");   // event: a doorbell's ring or motion
     $("stEntNum").innerHTML = (ents || []).filter((e) => e.id.startsWith("sensor.")).map(opt).join("");
+    $("stEntAll").innerHTML = (ents || []).filter((e) => /rain|weather|precip/.test(e.id) || e.id.startsWith("weather.")).map(opt).join("");
     checkAll();
   }
   /* closest known ids: same object id with a prefix added or dropped (HA adds the area,

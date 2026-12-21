@@ -113,6 +113,11 @@ def explain(zone: str, state: dict, now: float) -> list[str]:
     if zs.get("link_alone"):
         out += [f"Wi-Fi sensing on {name} senses movement along its link to the access point, but nothing else "
                 "in this room agrees, so it isn't counted (it may be someone elsewhere on that link)." for name, n in wifi]
+    if zs.get("weak_alone"):
+        out.append("A device with a weak signal moved, but nothing else in this room agrees, so it isn't counted "
+                   "(weak signals drift on their own, with rain or humidity).")
+    if zs.get("rain"):
+        out.append("It's raining: the Wi-Fi devices of this outdoor room need twice the usual change to count.")
     out += [f"Wi-Fi sensing on {name} {n['wifi_issue']}: ignored until it recovers."
             for name, n in sens if n.get("wifi_issue")]
     return out

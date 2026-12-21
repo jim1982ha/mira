@@ -60,6 +60,9 @@ class DetectorConfig:
     min_anchors: int = 1            # anchors over threshold needed to flag a zone
     auto_baseline: bool = True      # learn baseline when no calibration exists
     auto_baseline_hours: float = 12.0
+    weak_dbm: float = opt("weak_dbm")             # calibrated this weak or weaker: supports, never starts a room
+    rain_entity: str = opt("rain_entity")         # Home Assistant entity that says it rains
+    outdoor_rooms: tuple = opt("outdoor_rooms")   # rooms the rain applies to
 
 
 @dataclass

@@ -26,6 +26,21 @@ log = logging.getLogger("mira")
 
 SHOW_AFTER_FAILS = 3                            # polls failed in a row before the dashboard says so
 
+
+RAIN_EVERY_S = 30.0
+
+
+def parse_rain(v: str | None) -> bool:
+    """Is it raining, from a binary sensor (on), a weather entity (rainy, pouring...) or a
+    rain rate / amount sensor (above 0)."""
+    s = str(v or "").strip().lower()
+    if s in ("on", "true", "wet", "raining", "rain") or "rain" in s or "pouring" in s:
+        return True
+    try:
+        return float(s) > 0
+    except ValueError:
+        return False
+
 class Engine:
     """Everything built from the config: source, detector, sensors, MQTT, pinger.
     Rebuilt when the settings change from the dashboard.
@@ -67,6 +82,7 @@ class Engine:
             from .pinger import Pinger
             self.pinger = Pinger(cfg.ping_interval_s)
         self.last_score_push = 0.0
+        self._rain_t = -1e18
         self.backoff = cfg.poll_interval_s
         self.fails = 0                          # polls failed in a row
         shared.set_engine(cfg.source, self.ha, self.synced)
@@ -93,8 +109,24 @@ class Engine:
                 self.shared.set_error(f"Poll failed: {e}")
             self.backoff = self.cfg.poll_interval_s if self.fails == 1 else min(self.backoff * 2, 60)
             readings = None
+        self._read_rain(t)
         self.tick(t, readings)
         return max(0.0, self.backoff - (self.clock() - t))
+
+    def _read_rain(self, t: float) -> None:
+        """The rain sensor (detector.rain_entity), read every RAIN_EVERY_S; unknown counts as dry."""
+        ent = self.cfg.detector.rain_entity
+        if not ent or not self.ha.configured or t - self._rain_t < RAIN_EVERY_S:
+            return
+        self._rain_t = t
+        try:
+            wet = parse_rain(self.ha.read(ent))
+        except Exception as e:  # noqa: BLE001 - HA down, entity gone: carry on dry
+            log.warning("Rain sensor %s: %s", ent, e)
+            wet = False
+        if wet != self.det.raining:
+            log.info("Rain sensor: %s", "raining" if wet else "dry")
+        self.det.raining = wet
 
     def tick(self, t: float, readings: dict | None) -> dict:
         """One poll's readings (None if the poll failed) -> the evaluated state, also handed

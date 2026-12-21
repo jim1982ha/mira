@@ -637,3 +637,9 @@ button.pe-src:hover { filter: brightness(1.25); }
 .st-sensor label.st-check input { width: auto; flex: none; margin: 0; }
 .st-sensor label.st-check small { flex-basis: 100%; font-weight: 400; }
 .pe-unit input:read-only { opacity: 0.75; cursor: default; }
+.st-item-wide { flex-direction: column; align-items: stretch; }
+.st-rooms { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 6px; }
+.st-room { display: flex; align-items: center; gap: 6px; font-size: 13px; }
+.st-room input { width: auto; margin: 0; }
+.st-ent { width: 100%; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; }
+.st-rooms .st-room { text-transform: none; letter-spacing: normal; font-weight: 400; color: var(--fg); margin: 0; }

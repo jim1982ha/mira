@@ -61,7 +61,7 @@ def test_roundtrip_writes_one_entry_per_device(cfgfile):
     assert athom["zone"] == "Living Room" and athom["sensor"]["motion_entity"].endswith("abcdef_occupancy")
     assert by["10:20:30:00:00:60"]["ip"] == "192.168.1.50"
     assert [a["zone"] for a in raw["anchors"]] == ["Living Room", "Living Room", "Office"]
-    assert raw["mqtt"]["host"] == "192.168.1.11" and raw["detector"] == {"hold_s": 300}
+    assert raw["mqtt"]["host"] == "192.168.1.11" and raw["detector"] == {"hold_s": 300, "weak_dbm": -67}
     assert os.path.exists(cfgfile + ".bak")
     c = load_config(cfgfile)
     assert {n.name: n.zone for n in c.csi_nodes}["Athom presence sensor"] == "Living Room"

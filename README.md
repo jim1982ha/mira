@@ -454,6 +454,15 @@ The traffic is negligible.
 * Phones, laptops and anything that moves are bad anchors.
 * Devices that sleep (battery IoT) give sparse readings. Mains-powered ones
   that stream (TV, Chromecast, cameras) are best.
+* **Weak devices** (Settings → Detection, default −67 dBm): a device whose
+  calibrated signal is this weak or weaker drifts on its own (rain,
+  humidity), so it only supports a room another source flagged (a camera, a
+  sensor, a device with a strong signal); it never flags a room alone. The
+  room's explanation says when only weak devices moved.
+* **Rain** (Settings → Detection): pick a rain sensor (a binary sensor, a
+  weather entity, or a rain rate) and tick the outdoor rooms. While it rains,
+  the Wi-Fi devices of those rooms need twice the usual change to count;
+  indoor rooms are not affected.
 * A camera or motion sensor that false alarms on its own (outdoors: plants,
   rain, headlights) → tick **Needs a second sign** on it (see CSI and radar
   sensors).

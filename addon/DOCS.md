@@ -24,6 +24,11 @@ rain, headlights) can be set to **Needs a second sign** under its card: a
 blip then counts only if, within 2 minutes, it fires again, another sensor
 of the room fires, or the room's Wi-Fi goes over its threshold.
 
+In Settings → Detection, **Weak devices** keeps devices with a weak signal
+(−67 dBm or weaker by default) from flagging a room alone, and **Rain** (a
+rain sensor and your outdoor rooms) makes outdoor Wi-Fi devices need twice
+the change while it rains.
+
 The Live view has a 2D / 3D plan, a timeline with replay, and side tabs
 (Rooms, Devices, Events, Week). The button right of ⓘ opens the **wall
 view**, the plan alone in full screen for a wall tablet (Esc leaves it).

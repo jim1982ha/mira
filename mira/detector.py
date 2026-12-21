@@ -50,6 +50,7 @@ class AnchorState:
     std_noise: float | None = None                      # how far std normally rises above its baseline
     mean_noise: float | None = None                     # how far the mean normally wanders
     flat: bool = False                                  # the signal never changes: this anchor sees nothing
+    weak: bool = False                                  # calibrated at weak_dbm or weaker: supports a room, never starts one
     level: dict = field(default_factory=dict)           # ap -> dB the normal level moved by since its baseline
     settle: tuple | None = None                         # (since, mean) of the level being held, to adopt it
 
@@ -69,6 +70,7 @@ def _steady(vals: list[float]) -> list[float]:
     i = max(range(len(vals)), key=lambda k: abs(vals[k] - med))
     return vals[:i] + vals[i + 1:]
 CONFIRM_S = 120.0         # "needs a second sign": how close in time the confirming sign must be
+RAIN_FACTOR = 2.0         # while it rains, an outdoor room's Wi-Fi devices need this much more change
 CONFIRM_HOLD_S = 20.0     # ... or how long the sensor stays on by itself (someone standing in view)
 LINK_HOLD_MAX_S = 600.0   # Wi-Fi sensing alone keeps a room occupied at most this long after another source last agreed
 
@@ -190,6 +192,7 @@ class Detector:
                  extra_zones: list[str] | None = None, now: float | None = None):
         self.cfg = cfg
         self._second = SecondSign()
+        self.raining = False                       # set by the engine from the rain sensor
         self.anchors = {a.mac: AnchorState(a) for a in anchors}
         self.phones = {p.mac: p for p in (phones or [])}
         self.phone_seen: dict[str, float] = {}
@@ -379,7 +382,10 @@ class Detector:
     def evaluate(self, t: float, csi: dict | None = None) -> dict:
         c = self.cfg
         zone_hits: dict[str, int] = {z: 0 for z in self.zones}
+        weak_hits: dict[str, int] = {z: 0 for z in self.zones}   # weak devices: support only
+        strong_score: dict[str, float] = {z: 0.0 for z in self.zones}
         zone_score: dict[str, float] = {z: 0.0 for z in self.zones}
+        wet = set(c.outdoor_rooms or ()) if self.raining else set()
         zone_ready: dict[str, bool] = {z: False for z in self.zones}
         zone_with_data: dict[str, int] = {z: 0 for z in self.zones}
 
@@ -431,15 +437,25 @@ class Detector:
             st.base_mean = b_mean
             mean_term = abs(st.mean - b_mean) / m_scale
             st.score = var_term + c.mean_weight * max(0.0, mean_term - 1.0)
+            if zone in wet:                       # rain moves outdoor signals: it takes more to count
+                st.score /= RAIN_FACTOR
             zone_score[zone] = max(zone_score[zone], st.score)
+            # a weak signal (far from its access point) drifts with rain and humidity: it can
+            # confirm a room something else flagged, never flag one alone
+            st.weak = (b_mean - st.level.get(st.ap, 0.0)) <= c.weak_dbm
+            if not st.weak:
+                strong_score[zone] = max(strong_score[zone], st.score)
             if st.score >= c.motion_threshold:
-                zone_hits[zone] += 1
+                if st.weak:
+                    weak_hits[zone] += 1
+                else:
+                    zone_hits[zone] += 1
 
         if self.calibrating and t >= self._calib_until:
             self._finish_calibration()
 
         wifi_score = dict(zone_score)                 # before the sensors are fused in
-        csi = self._second.apply(t, csi, {z: s >= c.motion_threshold for z, s in wifi_score.items()})
+        csi = self._second.apply(t, csi, {z: s >= c.motion_threshold for z, s in strong_score.items()})
         sensors = fuse_sensors(csi, self.zones, c.motion_threshold)
         for z, f in sensors.items():
             zone_ready[z] = True
@@ -464,9 +480,10 @@ class Detector:
             prev, direct = self.last_motion.get(z), self.last_direct.get(z)
             held = (prev is not None and t - prev <= c.hold_s
                     and direct is not None and t - direct <= LINK_HOLD_MAX_S)
-            flagged = held or radar_presence.get(z, False) or wifi_score[z] >= 0.5 * c.motion_threshold
+            flagged = held or radar_presence.get(z, False) or strong_score[z] >= 0.5 * c.motion_threshold
             link = link_wifi.get(z, False) and flagged
-            motion = wifi_motion or csi_motion.get(z, False) or link
+            weak = z not in learning and weak_hits[z] > 0 and (flagged or wifi_motion or csi_motion.get(z, False))
+            motion = wifi_motion or csi_motion.get(z, False) or link or weak
             if motion:
                 self.last_motion[z] = t
             last = self.last_motion.get(z)
@@ -484,6 +501,8 @@ class Detector:
                 "sensor_moving": csi_motion.get(z, False) if z in sensor_online else None,
                 "link_motion": link,                                      # Wi-Fi sensing kept it going
                 "link_alone": link_wifi.get(z, False) and not flagged,    # ... sensed, but nothing else agreed
+                "weak_alone": weak_hits[z] > 0 and not weak,              # only weak devices moved: not enough
+                "rain": z in wet,
                 "wifi_issue": sensors[z]["wifi_issue"] if z in sensors else "",
             }
             zones[z]["state"] = roomstate.state_of(zones[z])
