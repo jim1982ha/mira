@@ -36,7 +36,7 @@
     let main = "", more = "";
     if (t === "motion") {
       main = entField("moving_entity", "Motion entity", sn.moving_entity || sn.motion_entity, "binary_sensor.…_motion", "stEntBin", true,
-        "On when someone moves. The room then stays occupied for the hold time (Detection settings).") +
+        "On when someone moves. The room then stays occupied for the hold time (Detection settings). An event entity (a doorbell's ring or motion, event.…) works too.") +
         `<label class="st-wide st-check"><input type="checkbox" data-c="confirm"${sn.confirm ? " checked" : ""}> Needs a second sign
           <small class="st-hint">A blip counts only if, within 2 minutes, this sensor fires again, another sensor of the room fires, or the room's Wi-Fi goes over its threshold. For cameras that plants, rain or headlights set off.</small></label>`;
     } else if (t === "radar") {
@@ -199,7 +199,7 @@
     } catch (e) { ents = null; entErr = e.message; }
     if (!$("stEntBin")) dlg.insertAdjacentHTML("beforeend", '<datalist id="stEntBin"></datalist><datalist id="stEntNum"></datalist>');
     const opt = (e) => `<option value="${esc(e.id)}">${esc(e.name)}</option>`;
-    $("stEntBin").innerHTML = (ents || []).filter((e) => e.id.startsWith("binary_sensor.")).map(opt).join("");
+    $("stEntBin").innerHTML = (ents || []).filter((e) => /^(binary_sensor|event)\./.test(e.id)).map(opt).join("");   // event: a doorbell's ring or motion
     $("stEntNum").innerHTML = (ents || []).filter((e) => e.id.startsWith("sensor.")).map(opt).join("");
     checkAll();
   }

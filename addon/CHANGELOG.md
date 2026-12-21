@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.47
+
+- Motion sensors can use Home Assistant **event entities** (`event.…`), as
+  some doorbells report their ring and motion: each new event counts as "on"
+  for 10 seconds. Settings suggests them next to the binary sensors.
+- Needs a second sign: a sensor that stays on for 20 seconds by itself now
+  counts as confirmed (someone standing at a door kept it on, so it never
+  "fired again"). A lone blip of a few seconds is still ignored.
+
 ## 0.1.46
 
 - Troubleshooting (`api/diag?aps=1`): access points now recognise each

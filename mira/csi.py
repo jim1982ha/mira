@@ -100,6 +100,27 @@ def parse_bool(v: str | None) -> bool | None:
     return None
 
 
+EVENT_ON_S = 10.0   # a Home Assistant event entity (a doorbell's ring or motion): "on" this long after each event
+
+
+def parse_event(v: str | None, now: float | None = None) -> bool | None:
+    """An `event.*` entity's state is the time of its last event (ISO 8601): on for EVENT_ON_S after it.
+    No event yet ("unknown") is off; a missing entity is unknown."""
+    if v is None:
+        return None
+    try:
+        from datetime import datetime
+        t = datetime.fromisoformat(str(v).strip().replace("Z", "+00:00")).timestamp()
+    except ValueError:
+        return False
+    return -5.0 <= (now if now is not None else time.time()) - t <= EVENT_ON_S
+
+
+def read_bool(entity: str, v: str | None, now: float | None = None) -> bool | None:
+    """On / off from an entity's state: event entities by the time of their last event."""
+    return parse_event(v, now) if entity.startswith("event.") else parse_bool(v)
+
+
 def parse_float(v: str | None) -> float | None:
     if v is None:
         return None
@@ -198,11 +219,11 @@ class HaCsiReader:
         while not self._stop.is_set():
             for n in self.hub.nodes.values():
                 try:
-                    m = parse_bool(self._get(n.name, n.motion_entity)) if n.motion_entity else None
-                    mv = parse_bool(self._get(n.name, n.moving_entity)) if n.moving_entity else None
+                    m = read_bool(n.motion_entity, self._get(n.name, n.motion_entity)) if n.motion_entity else None
+                    mv = read_bool(n.moving_entity, self._get(n.name, n.moving_entity)) if n.moving_entity else None
                     sc = parse_float(self._get(n.name, n.score_entity)) if n.score_entity else None
                     extra = {
-                        "wifi": parse_bool(self._get(n.name, n.wifi_motion_entity)) if n.wifi_motion_entity else None,
+                        "wifi": read_bool(n.wifi_motion_entity, self._get(n.name, n.wifi_motion_entity)) if n.wifi_motion_entity else None,
                         "rate": parse_float(self._get(n.name, n.wifi_rate_entity)) if n.wifi_rate_entity else None,
                         "status": self._get(n.name, n.wifi_status_entity) if n.wifi_status_entity else None,
                     }

@@ -59,3 +59,38 @@ def test_the_option_goes_from_settings_to_the_sensor():
     assert "confirm" not in _sensor({"kind": "radar", "moving_entity": "binary_sensor.garden_motion"}, "x")
     node = build_sensors([], [{"name": "Garden cam", "zone": "Garden", **s}])[0]
     assert node.confirm is True
+
+
+def test_staying_on_counts_a_lone_blip_does_not():
+    det = _det()
+    assert not det.evaluate(100.0, {"Cam": _cam(True)})["zones"]["Garden"]["motion"]
+    assert not det.evaluate(109.0, {"Cam": _cam(True)})["zones"]["Garden"]["motion"]       # 9 s: still a blip
+    assert det.evaluate(121.0, {"Cam": _cam(True)})["zones"]["Garden"]["motion"]           # someone standing there
+
+
+def test_event_entities_are_on_just_after_each_event():
+    from mira.csi import read_bool
+    now = 1_800_000_000.0
+    from datetime import datetime, timezone
+    iso = lambda t: datetime.fromtimestamp(t, timezone.utc).isoformat()   # noqa: E731
+    assert read_bool("event.door_ring", iso(now - 3), now) is True
+    assert read_bool("event.door_ring", iso(now - 30), now) is False
+    assert read_bool("event.door_ring", "unknown", now) is False
+    assert read_bool("event.door_ring", None, now) is None
+    assert read_bool("binary_sensor.door_motion", "on", now) is True
+
+
+def test_a_doorbell_visit_is_caught_from_its_motion_events():
+    """A doorbell camera that reports motion as an event entity, 9 events over 104 s (a real visit)."""
+    from datetime import datetime, timezone
+
+    from mira.csi import read_bool
+    det, t0, events = _det(), 1_800_000_000.0, [0, 10, 28, 36, 53, 62, 70, 77, 104]
+    caught = None
+    for s in range(0, 130):
+        last = max((e for e in events if e <= s), default=None)
+        state = datetime.fromtimestamp(t0 + last, timezone.utc).isoformat() if last is not None else "unknown"
+        on = read_bool("event.door_motion", state, t0 + s)
+        if det.evaluate(t0 + s, {"Door cam": _cam(on)})["zones"]["Garden"]["motion"] and caught is None:
+            caught = s
+    assert caught is not None and caught <= 30

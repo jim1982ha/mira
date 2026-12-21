@@ -69,6 +69,7 @@ def _steady(vals: list[float]) -> list[float]:
     i = max(range(len(vals)), key=lambda k: abs(vals[k] - med))
     return vals[:i] + vals[i + 1:]
 CONFIRM_S = 120.0         # "needs a second sign": how close in time the confirming sign must be
+CONFIRM_HOLD_S = 20.0     # ... or how long the sensor stays on by itself (someone standing in view)
 LINK_HOLD_MAX_S = 600.0   # Wi-Fi sensing alone keeps a room occupied at most this long after another source last agreed
 
 
@@ -103,11 +104,13 @@ class SecondSign:
     """Sensors set to "needs a second sign" (e.g. an outdoor camera's motion, which plants,
     rain or headlights set off): a blip counts only when, within CONFIRM_S, the same sensor
     fires again, another sensor of the room fires, or the room's Wi-Fi score crosses the
-    threshold. Unconfirmed, it is passed on as off, with `waiting` set."""
+    threshold; or when it stays on CONFIRM_HOLD_S (a lone blip lasts a few seconds).
+    Unconfirmed, it is passed on as off, with `waiting` set."""
 
     def __init__(self):
         self.edges: dict[str, list[float]] = {}      # sensor -> times it turned on
         self.was_on: dict[str, bool] = {}
+        self.on_since: dict[str, float] = {}
         self.ok: dict[str, bool] = {}                 # confirmed for its current blip
         self.evidence: dict[str, float] = {}          # zone -> last time something else saw movement
 
@@ -132,6 +135,7 @@ class SecondSign:
                 continue
             if on and not self.was_on.get(name):
                 self.edges.setdefault(name, []).append(t)
+                self.on_since[name] = t
             self.was_on[name] = on
             self.edges[name] = [e for e in self.edges.get(name, []) if t - e <= CONFIRM_S]
             if not on:
@@ -142,6 +146,7 @@ class SecondSign:
             others = any(m is not n and m.get("zone") == z and m.get("confirm")
                          and any(t - e <= CONFIRM_S for e in self.edges.get(k, [])) for k, m in csi.items())
             if (self.ok.get(name) or len(self.edges[name]) >= 2 or others
+                    or t - self.on_since.get(name, t) >= CONFIRM_HOLD_S
                     or t - self.evidence.get(z, -1e18) <= CONFIRM_S):
                 self.ok[name] = True
                 out[name] = n

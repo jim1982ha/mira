@@ -236,14 +236,14 @@ class HomeAssistant:
         return r.json().get("state")
 
     def entities(self, max_age: float | None = None) -> list[dict]:
-        """binary_sensor / sensor entities: [{id, name, state}], cached 60 s."""
+        """binary_sensor / sensor / event entities: [{id, name, state}], cached 60 s."""
         def fetch():
             r = self._call("GET", "/api/states", LIST_TIMEOUT_S)
             if r.status_code >= 400:
                 raise HaError(f"Home Assistant answered HTTP {r.status_code}")
             return [{"id": e["entity_id"], "name": (e.get("attributes") or {}).get("friendly_name") or "",
                      "state": e.get("state")}
-                    for e in r.json() if str(e.get("entity_id", "")).split(".")[0] in ("binary_sensor", "sensor")]
+                    for e in r.json() if str(e.get("entity_id", "")).split(".")[0] in ("binary_sensor", "sensor", "event")]
         return self._cached("entities", ENTITIES_TTL_S, fetch, max_age)
 
     def devices(self, max_age: float | None = None) -> dict[str, dict]:

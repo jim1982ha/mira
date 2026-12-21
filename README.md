@@ -356,7 +356,13 @@ A motion sensor that false alarms on its own (an outdoor camera set off by
 plants, rain or headlights) can be set to **Needs a second sign** in
 Settings (`confirm: true` in the sensor): a blip then counts only if, within
 2 minutes, the same sensor fires again, another sensor of the room fires, or
-the room's Wi-Fi score goes over the threshold.
+the room's Wi-Fi score goes over the threshold. Staying on for 20 seconds
+counts too (someone standing in view; a lone blip lasts a few seconds).
+
+A motion entity can also be a Home Assistant **event entity** (`event.…`),
+as some doorbells and cameras report their ring or motion: each new event
+counts as "on" for 10 seconds. A doorbell's ring makes a good sensor of its
+own, without "Needs a second sign": it then also confirms the camera.
 
 Each sensor's card in Settings → Devices shows all its fields, with a
 one-line summary above that follows what you type.
