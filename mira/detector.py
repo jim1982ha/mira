@@ -8,6 +8,7 @@ We score both against a baseline learned from an empty room.
 """
 from __future__ import annotations
 
+import dataclasses
 import json
 import os
 import statistics
@@ -141,6 +142,23 @@ class SecondSign:
         busy = on_s >= CHATTER_ON_S or sum(a >= lo for a, _ in sp) >= CHATTER_EDGES
         return busy and t - self.evidence.get(z, -1e18) > CHATTER_WINDOW_S
 
+    def _ended(self, k: str, length: float) -> None:
+        ls = self.lengths.setdefault(k, [])
+        ls.append(length)
+        del ls[:-20]
+
+    def seed(self, k: str, spells: list[tuple[float, float | None]], now: float) -> None:
+        """What a sensor did before MIRA started, from its recorded history: [(on, off or
+        None while still on)], oldest first. Fills the blip length and the chattering
+        window, so a restart doesn't make a chattering sensor count again for half an hour."""
+        lo = now - CHATTER_WINDOW_S
+        for a, b in spells:
+            if b is not None:
+                self._ended(k, b - a)
+            end = now if b is None else min(b, now)
+            if end >= lo and a <= now:
+                self.spells.setdefault(k, []).append([a, end])
+
     @staticmethod
     def _on(node: dict) -> bool:
         return bool(node.get("moving")) or bool(node.get("motion")) or (node.get("norm") or 0) >= 1.0
@@ -155,42 +173,42 @@ class SecondSign:
             if n.get("online") and not n.get("confirm") and self._on(n):
                 self.evidence[n["zone"]] = t
         out = {}
+        key = {name: n.get("key") or name for name, n in csi.items()}   # memory follows the sensor's stable key
         for name, n in csi.items():
+            k = key[name]
             on = bool(n.get("online")) and self._on(n)
             if not n.get("confirm"):
                 out[name] = n
                 continue
-            if on and not self.was_on.get(name):
-                self.edges.setdefault(name, []).append(t)
-                self.on_since[name] = t
-                self.spells.setdefault(name, []).append([t, t])
+            if on and not self.was_on.get(k):
+                self.edges.setdefault(k, []).append(t)
+                self.on_since[k] = t
+                self.spells.setdefault(k, []).append([t, t])
             if on:
-                self.spells[name][-1][1] = t
-            elif self.was_on.get(name):
-                ls = self.lengths.setdefault(name, [])
-                ls.append(t - self.on_since.get(name, t))
-                del ls[:-20]
-            self.was_on[name] = on
-            self.edges[name] = [e for e in self.edges.get(name, []) if t - e <= CONFIRM_S]
+                self.spells[k][-1][1] = t
+            elif self.was_on.get(k):
+                self._ended(k, t - self.on_since.get(k, t))
+            self.was_on[k] = on
+            self.edges[k] = [e for e in self.edges.get(k, []) if t - e <= CONFIRM_S]
             if not on:
-                self.ok[name] = False
+                self.ok[k] = False
                 out[name] = n
                 continue
             z = n["zone"]
-            others = any(m is not n and m.get("zone") == z and m.get("confirm") and not self.chatter.get(k)
-                         and any(t - e <= CONFIRM_S for e in self.edges.get(k, [])) for k, m in csi.items())
+            others = any(m is not n and m.get("zone") == z and m.get("confirm") and not self.chatter.get(key[o])
+                         and any(t - e <= CONFIRM_S for e in self.edges.get(key[o], [])) for o, m in csi.items())
             agreed = others or t - self.evidence.get(z, -1e18) <= CONFIRM_S
-            chatter = self.chatter[name] = self._chattering(name, t, z)
+            chatter = self.chatter[k] = self._chattering(k, t, z)
             if chatter:
                 own = False                              # only another sign counts, even while it stays on
             else:
-                own = (self.ok.get(name) or len(self.edges[name]) >= 2
-                       or t - self.on_since.get(name, t) >= CONFIRM_HOLD_S + self._blip_s(name))
+                own = (self.ok.get(k) or len(self.edges[k]) >= 2
+                       or t - self.on_since.get(k, t) >= CONFIRM_HOLD_S + self._blip_s(k))
             if own or agreed:
-                self.ok[name] = True
+                self.ok[k] = True
                 out[name] = n
             else:
-                self.ok[name] = False
+                self.ok[k] = False
                 out[name] = {**n, "moving": False, "motion": False, "norm": None, "waiting": True, "chatter": chatter}
         return out
 
@@ -339,6 +357,32 @@ class Detector:
         """Fresh readings per minute over the last 10 minutes (None until 1 minute has passed)."""
         span = min(RATE_WINDOW_S, t - (t if self.started is None else self.started))
         return None if span < 60 else len(st.fresh) * 60.0 / span
+
+    def seed_sensor(self, key: str, spells: list, now: float) -> None:
+        """A "needs a second sign" sensor's recorded spells from before MIRA started (SecondSign.seed)."""
+        self._second.seed(key, spells, now)
+
+    # ------------------------------------------------------- settings saved
+    def carry_over(self, old: "Detector") -> None:
+        """Take over what `old` (the detector of the previous settings) had learnt live, so a
+        Save in Settings doesn't wipe it: each device's readings, level and history (by MAC),
+        rooms held occupied, phones seen, the sensors' memory (by sensor key), the rain, and
+        a calibration in progress, which carries on to its planned end."""
+        for mac, st in self.anchors.items():
+            was = old.anchors.get(mac)
+            if was is not None:
+                self.anchors[mac] = dataclasses.replace(was, anchor=st.anchor)
+        self.phone_seen = {m: t for m, t in old.phone_seen.items() if m in self.phones}
+        self.last_motion = {z: t for z, t in old.last_motion.items() if z in self.zones}
+        self.last_direct = {z: t for z, t in old.last_direct.items() if z in self.zones}
+        self.started, self.raining, self._second = old.started, old.raining, old._second
+        if old.calibrating:
+            zones = [z for z in old._calib_zones if z in self.zones] if old._calib_zones else None
+            if old._calib_zones and not zones:
+                return                                 # the rooms being calibrated are gone
+            self._calib_from, self._calib_until, self._calib_zones = old._calib_from, old._calib_until, zones
+            self._calib_stats = {mac: list(old._calib_stats.get(mac, [])) for mac, st in self.anchors.items()
+                                 if zones is None or st.anchor.zone in zones}
 
     # --------------------------------------------------------- calibration
     def start_calibration(self, duration_s: float, now: float | None = None, zones=None):
@@ -507,43 +551,33 @@ class Detector:
         zones = {}
         learning = set(self._calib_zones or self.zones) if self.calibrating else set()
         for z in self.zones:
-            need = max(1, min(c.min_anchors, zone_with_data[z]))
-            # a room being calibrated is empty by definition: what it shows is the noise being learned
-            wifi_motion = z not in learning and zone_ready[z] and zone_with_data[z] > 0 and zone_hits[z] >= need
-            # Wi-Fi sensing supports a room already flagged (still occupied, a radar sees
-            # someone, or a weak Wi-Fi signal-strength score), never starts one: its
-            # link to the access point runs through more than this room.
-            if wifi_motion or csi_motion.get(z, False) or radar_presence.get(z, False):
-                self.last_direct[z] = t
-            prev, direct = self.last_motion.get(z), self.last_direct.get(z)
-            held = (prev is not None and t - prev <= c.hold_s
-                    and direct is not None and t - direct <= LINK_HOLD_MAX_S)
-            flagged = held or radar_presence.get(z, False) or strong_score[z] >= 0.5 * c.motion_threshold
-            link = link_wifi.get(z, False) and flagged
-            weak = z not in learning and weak_hits[z] > 0 and (flagged or wifi_motion or csi_motion.get(z, False))
-            motion = wifi_motion or csi_motion.get(z, False) or link or weak
-            if motion:
-                self.last_motion[z] = t
-            last = self.last_motion.get(z)
+            # what each source says about the room; roomstate.verdict decides and says why
+            v = roomstate.verdict(roomstate.RoomInputs(
+                learning=z in learning, ready=zone_ready[z],
+                wifi_hits=zone_hits[z] if zone_ready[z] and zone_with_data[z] > 0 else 0,
+                wifi_need=max(1, min(c.min_anchors, zone_with_data[z])),
+                strong_score=strong_score[z], weak_hits=weak_hits[z],
+                sensor_moving=csi_motion.get(z, False), sensor_presence=radar_presence.get(z, False),
+                wifi_sensing=link_wifi.get(z, False), wet=z in wet),
+                t, self.last_motion.get(z), self.last_direct.get(z), c.hold_s, c.motion_threshold, LINK_HOLD_MAX_S)
+            for k, at in (("last_motion", self.last_motion), ("last_direct", self.last_direct)):
+                if v[k] is not None:
+                    at[z] = v[k]
             zones[z] = {
-                "motion": motion,
-                "occupied": (last is not None and t - last <= c.hold_s) or radar_presence.get(z, False),
+                **{k: v[k] for k in ("state", "motion", "occupied", "ready", "last_motion", "rules")},
                 "score": round(zone_score[z], 2),
-                "ready": zone_ready[z],
-                "last_motion": last,
                 # what each source says on its own, so the UI can show why a room is flagged
                 "wifi_score": round(wifi_score[z], 2),
-                "wifi_motion": bool(wifi_motion),
+                "wifi_motion": bool(v["wifi_motion"]),
                 "sensor_online": sensor_online.get(z, False),
                 "sensor_presence": (radar_presence.get(z, False) or csi_motion.get(z, False)) if z in sensor_online else None,
                 "sensor_moving": csi_motion.get(z, False) if z in sensor_online else None,
-                "link_motion": link,                                      # Wi-Fi sensing kept it going
-                "link_alone": link_wifi.get(z, False) and not flagged,    # ... sensed, but nothing else agreed
-                "weak_alone": weak_hits[z] > 0 and not weak,              # only weak devices moved: not enough
-                "rain": z in wet,
+                "link_motion": v["link_motion"],                         # Wi-Fi sensing kept it going
+                "link_alone": v["link_alone"],                           # ... sensed, but nothing else agreed
+                "weak_alone": v["weak_alone"],                           # only weak devices moved: not enough
+                "rain": v["rain"],
                 "wifi_issue": sensors[z]["wifi_issue"] if z in sensors else "",
             }
-            zones[z]["state"] = roomstate.state_of(zones[z])
 
         phones = {}
         for mac, p in self.phones.items():
@@ -573,7 +607,7 @@ class Detector:
                     "score": round(st.score, 2),
                     "rate": None if (r := self._rate(st, t)) is None else round(r, 1),
                     "age": None if not st.last_seen else round(t - st.last_seen),
-                    "flat": st.flat,
+                    "flat": st.flat, "weak": st.weak,
                 } for st in self.anchors.values()
             },
         }

@@ -235,7 +235,8 @@ function build() {
   // CSI nodes
   const csi = {};
   for (const [name, p] of Object.entries(L.csi || {})) {
-    const c = P(p, 0), py = hAt("csi:" + name, 0.2);
+    const onDev = p.onDevice && devAt["anchors:" + p.mac];          // part of a Wi-Fi device: at that device's height
+    const c = P(p, 0), py = onDev ? onDev.y : hAt("csi:" + name, 0.2);
     devAt["csi:" + name] = P(p, py);
     const puck = new THREE.Mesh(new THREE.CylinderGeometry(0.32 * sz, 0.32 * sz, 0.22 * sz, 6), new THREE.MeshStandardMaterial({ color: theme.card, emissive: theme.spark, emissiveIntensity: 0.9 }));
     puck.position.set(c.x, py, c.z); g.add(puck);

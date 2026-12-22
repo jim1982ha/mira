@@ -161,7 +161,7 @@
       out.push({ kind: "anchors", key: mac, x: p[0], y: p[1], pinned: !!ed.anchors[mac], label: away ? `${a.name || mac} · ${floorName(f)}` : a.name || mac, away, zone: a.zone });
     }
     for (const [name, n] of Object.entries(st.csi || {})) {
-      if (n.mac && (st.anchors || {})[n.mac]) continue;   // moves with its WiFi device
+      if (n.on_device) continue;   // moves with its WiFi device
       const f = devFloor(name, n.zone), away = ed.floors.length > 0 && f !== ed.floor;
       const p = away ? ed.csi[name] || ((ed.autoAll || {}).csi || {})[name] : ed.csi[name] || ed.auto.csi[name]; if (!p) continue;
       out.push({ kind: "csi", key: name, x: p[0], y: p[1], pinned: !!ed.csi[name], label: away ? `${name} · ${floorName(f)}` : name, away, zone: n.zone });
@@ -328,13 +328,13 @@
   function radarAt(p) {
     for (const [name, n] of Object.entries(st.csi || {})) {
       if (!("targets" in n)) continue;
-      const onDev = n.mac && (st.anchors || {})[n.mac];
+      const onDev = n.on_device;
       if ((onDev && p.kind === "anchors" && p.key === n.mac) || (!onDev && p.kind === "csi" && p.key === name)) return { name, key: n.mac || name };
     }
     return null;
   }
   function radarPos(name) {
-    const n = st.csi[name], p = n.mac && st.anchors[n.mac] ? (ed.anchors[n.mac] || ed.auto.anchors[n.mac]) : (ed.csi[name] || ed.auto.csi[name]);
+    const n = st.csi[name], p = n.on_device ? (ed.anchors[n.mac] || ed.auto.anchors[n.mac]) : (ed.csi[name] || ed.auto.csi[name]);
     return p ? { x: p[0], y: p[1] } : null;
   }
   function planUpm() {
@@ -807,7 +807,7 @@
     };
     const nm = g.names || {};
     for (const [mac, a] of Object.entries(st.anchors)) put("anchors", mac, (g.anchors || {})[mac], a.name || mac, ed.devFloors, a.zone, (nm.anchors || {})[mac] || [a.name]);
-    for (const [name, n] of Object.entries(st.csi || {})) if (!(n.mac && st.anchors[n.mac])) put("csi", name, (g.sensors || {})[name], name, ed.devFloors, n.zone, (nm.sensors || {})[name] || [name]);
+    for (const [name, n] of Object.entries(st.csi || {})) if (!n.on_device) put("csi", name, (g.sensors || {})[name], name, ed.devFloors, n.zone, (nm.sensors || {})[name] || [name]);
     for (const [mac, list] of Object.entries(g.aps || {})) if ((st.radios || {})[mac]) put("aps", mac, list, st.radios[mac].name || mac, ed.apFloors, "", []);
     return { placed, moved, kept };
   }
@@ -1113,7 +1113,7 @@
     const upm = planUpm();
     for (const [name, n] of Object.entries(st.csi || {})) {
       if (!("targets" in n)) continue;
-      const key = n.mac || name, v = ed.radars[key], at = radarPos(name);
+      const key = n.key || name, v = ed.radars[key], at = radarPos(name);
       if (!v || !at) continue;
       const s0 = T(at.x, at.y), reach = (upm ? 6 * upm : 12) * view.sc, a = (v[0] - 90) * Math.PI / 180;
       const on = selRadar && selRadar.key === key;

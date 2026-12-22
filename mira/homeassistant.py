@@ -14,6 +14,7 @@ import threading
 import time
 
 ENTITY_TIMEOUT_S = 5
+HISTORY_TIMEOUT_S = 10
 LIST_TIMEOUT_S = 10
 ENTITIES_TTL_S = 60.0
 DEVICES_TTL_S = 120.0
@@ -234,6 +235,30 @@ class HomeAssistant:
         if r.status_code >= 400:
             raise HaError(f"Home Assistant answered HTTP {r.status_code} for {entity}")
         return r.json().get("state")
+
+    def history(self, entity_ids: list[str], since: float) -> dict[str, list[tuple[float, str]]]:
+        """Each entity's recorded states since `since` (epoch s): {entity: [(time, state)]},
+        oldest first; the first row is the state at `since`. Raises HaError."""
+        from datetime import datetime, timezone
+        start = datetime.fromtimestamp(since, timezone.utc).isoformat()
+        r = self._call("GET", f"/api/history/period/{start}", HISTORY_TIMEOUT_S,
+                       params={"filter_entity_id": ",".join(entity_ids), "minimal_response": "", "no_attributes": ""})
+        if r.status_code >= 400:
+            raise HaError(f"Home Assistant answered HTTP {r.status_code} for the history")
+        out: dict[str, list[tuple[float, str]]] = {}
+        for series in r.json() or []:
+            if not series:
+                continue
+            eid = series[0].get("entity_id", "")
+            rows = []
+            for row in series:
+                try:
+                    rows.append((datetime.fromisoformat(str(row["last_changed"]).replace("Z", "+00:00")).timestamp(),
+                                 str(row.get("state"))))
+                except (KeyError, ValueError):
+                    continue
+            out[eid] = sorted(rows)
+        return out
 
     def entities(self, max_age: float | None = None) -> list[dict]:
         """binary_sensor / sensor / event entities: [{id, name, state}], cached 60 s."""

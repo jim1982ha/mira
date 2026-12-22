@@ -438,7 +438,7 @@ function focusDevice(kind, key) {
   const s = last.state, it = kind === "csi" ? (s.csi || {})[key] : s.anchors[key];
   if (!it) return;
   const FL = window.PlanFloors(last.layout || {});
-  const onDev = kind === "csi" && it.mac && s.anchors[it.mac];         // a sensor on a Wi-Fi device sits where that device is
+  const onDev = kind === "csi" && it.on_device;         // a sensor on a Wi-Fi device sits where that device is
   setFloor(FL.dev(onDev ? it.mac : key, it.zone));
   requestAnimationFrame(() => {
     if (window.liveFocus) window.liveFocus(onDev ? "anchors" : kind, onDev ? it.mac : key);

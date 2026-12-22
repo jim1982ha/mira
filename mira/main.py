@@ -11,9 +11,9 @@ import threading
 import time
 
 from .config import load_config
-from .csi import STALE_S, CsiHub, HaCsiReader, MqttCsiReader
+from .csi import STALE_S, CsiHub, HaCsiReader, MqttCsiReader, sensor_key, spells_from_history
 from .discover import Discovery
-from .detector import Detector
+from .detector import CHATTER_WINDOW_S, RAIN_FACTOR, Detector
 from . import backup, devicestate, roomstate, roomsync
 from .history import History
 from .homeassistant import HomeAssistant
@@ -82,7 +82,8 @@ class Engine:
             from .pinger import Pinger
             self.pinger = Pinger(cfg.ping_interval_s)
         self.last_score_push = 0.0
-        self._rain_t = -1e18
+        self._rain_t, self._raining = -1e18, False
+        self._seeded = False                    # sensor history read from Home Assistant (cold start only)
         self.backoff = cfg.poll_interval_s
         self.fails = 0                          # polls failed in a row
         shared.set_engine(cfg.source, self.ha, self.synced)
@@ -109,29 +110,56 @@ class Engine:
                 self.shared.set_error(f"Poll failed: {e}")
             self.backoff = self.cfg.poll_interval_s if self.fails == 1 else min(self.backoff * 2, 60)
             readings = None
-        self._read_rain(t)
-        self.tick(t, readings)
+        if not self._seeded:
+            self.seed_sensors(t)
+        self.tick(t, readings, raining=self._read_rain(t))
         return max(0.0, self.backoff - (self.clock() - t))
 
-    def _read_rain(self, t: float) -> None:
+    def _read_rain(self, t: float) -> bool:
         """The rain sensor (detector.rain_entity), read every RAIN_EVERY_S; unknown counts as dry."""
         ent = self.cfg.detector.rain_entity
-        if not ent or not self.ha.configured or t - self._rain_t < RAIN_EVERY_S:
-            return
+        if not ent or not self.ha.configured:
+            return False
+        if t - self._rain_t < RAIN_EVERY_S:
+            return self._raining
         self._rain_t = t
         try:
             wet = parse_rain(self.ha.read(ent))
         except Exception as e:  # noqa: BLE001 - HA down, entity gone: carry on dry
             log.warning("Rain sensor %s: %s", ent, e)
             wet = False
-        if wet != self.det.raining:
+        if wet != self._raining:
             log.info("Rain sensor: %s", "raining" if wet else "dry")
-        self.det.raining = wet
+        self._raining = wet
+        return wet
 
-    def tick(self, t: float, readings: dict | None) -> dict:
-        """One poll's readings (None if the poll failed) -> the evaluated state, also handed
-        to the dashboard, the history and MQTT."""
+    def adopt(self, old: "Engine") -> None:
+        """Settings were saved: keep what the previous engine learnt live (see Detector.carry_over)."""
+        self.det.carry_over(old.det)
+        self._rain_t, self._raining, self._seeded = old._rain_t, old._raining, True
+
+    def seed_sensors(self, t: float) -> None:
+        """At a cold start, what each "needs a second sign" sensor did in the last half hour,
+        from Home Assistant's history, so it isn't trusted afresh after every restart."""
+        self._seeded = True
+        nodes = [n for n in self.cfg.csi_nodes if n.confirm and (n.moving_entity or n.motion_entity)]
+        if not nodes or not self.ha.configured:
+            return
+        ent = {n.name: n.moving_entity or n.motion_entity for n in nodes}
+        try:
+            rows = self.ha.history(sorted(set(ent.values())), t - CHATTER_WINDOW_S)
+        except Exception as e:  # noqa: BLE001 - HA down or old: start without the past
+            log.warning("Sensor history from Home Assistant: %s", e)
+            return
+        for n in nodes:
+            spells = spells_from_history(ent[n.name], rows.get(ent[n.name], []))
+            self.det.seed_sensor(sensor_key(n), spells, t)
+
+    def tick(self, t: float, readings: dict | None, raining: bool = False) -> dict:
+        """One poll's readings (None if the poll failed) and whether the rain sensor says it
+        rains -> the evaluated state, also handed to the dashboard, the history and MQTT."""
         cfg, det = self.cfg, self.det
+        det.raining = raining
         if readings is not None:
             for mac, r in readings.items():   # learn anchor IPs from the UniFi API
                 if r.ip and mac in det.anchors and mac not in self.anchor_ips:
@@ -150,7 +178,8 @@ class Engine:
         d = cfg.detector
         state["threshold"] = d.motion_threshold
         state["detector"] = {"hold_s": d.hold_s, "window_s": d.window_s, "min_samples": d.min_samples,
-                             "learn_s": det.learn_min_s, "sensor_stale_s": STALE_S}
+                             "learn_s": det.learn_min_s, "sensor_stale_s": STALE_S,
+                             "rain_factor": RAIN_FACTOR}
         state["radios"] = {m: {"name": r.name, "model": r.model, "kind": r.kind}
                            for m, r in self.source.radios.items()}
         devicestate.annotate(state)
@@ -241,12 +270,15 @@ def apply_requests(engine: Engine, shared: Shared, load, make) -> Engine:
         log.info("Settings changed: reloading")
         engine.close()
         error = ""
+        old = engine
         try:
             engine = make(load())
         except (Exception, SystemExit) as e:   # keep running on the previous settings
             log.error("New settings could not start (%s): back to the previous ones", e)
             error = f"New settings could not start: {e}"
             engine = make(engine.cfg)
+        if not inst:                           # a restored backup starts afresh; a Save keeps what was learnt
+            engine.adopt(old)
         shared.reloaded(error)
     if imp_err:
         shared.set_error(imp_err)

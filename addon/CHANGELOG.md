@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.1.52
+
+- **Saving settings no longer cancels a calibration.** A Save used to build
+  MIRA's engine afresh: a calibration in progress stopped (the log said
+  "Calibration finished" though nothing was learnt), rooms held occupied
+  went empty, and the sensors that keep firing alone counted again for up
+  to half an hour. Now all of that carries over.
+- **After a restart or an update**, MIRA reads the last half hour of each
+  "needs a second sign" sensor from Home Assistant's history, so a sensor
+  that keeps firing alone isn't trusted afresh.
+- A room shown as movement because a weak device backed up another source
+  now says so; it used to show no reason.
+- A sensor that is part of a Wi-Fi device sits at that device's height in 3D.
+- Settings hints quote MIRA's own numbers (2 minutes, 10 readings a second).
+
 ## 0.1.51
 
 - Two devices with the same name (Home Assistant often names two identical

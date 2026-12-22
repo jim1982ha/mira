@@ -181,7 +181,7 @@ window.PresenceLayout = function (data, W, H) {
   // CSI / radar sensors: on their WiFi device when they are one, else placed in their room, away from the UDR paths
   const csi = {};
   for (const [name, n] of Object.entries(s.csi || {})) {
-    if (n.mac && pos[n.mac]) { csi[name] = { ...pos[n.mac], onDevice: true }; continue; }   // the sensor is that WiFi device
+    if (n.on_device && pos[n.mac]) { csi[name] = { ...pos[n.mac], onDevice: true, mac: n.mac }; continue; }   // the sensor is that WiFi device
     if (FL.dev(name, n.zone) !== cur) continue;                // on another floor
     const r = rooms[n.zone] || elsewhere(n.zone), fixed = lay.csi && lay.csi[name];
     if (fixed) { csi[name] = { x: fixed[0], y: fixed[1] }; continue; }

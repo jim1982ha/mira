@@ -52,6 +52,12 @@ class CsiNode:
     confirm: bool = False         # "needs a second sign": a lone blip counts only once something confirms it
 
 
+def sensor_key(n: "CsiNode") -> str:
+    """A sensor's stable key: its Wi-Fi device's MAC when it is part of one (the name then
+    follows the device, and Home Assistant renames it), else its own name."""
+    return n.mac or n.name
+
+
 def sensor_type(n: "CsiNode") -> str:
     """What the sensor is, as Settings shows it: 'motion' (a PIR or a camera's motion: a moving
     entity only), 'presence' (a presence sensor, e.g. mmWave) or 'wifi' (a Wi-Fi sensing board)."""
@@ -130,6 +136,25 @@ def parse_float(v: str | None) -> float | None:
         return None
 
 
+def spells_from_history(entity: str, rows: list[tuple[float, str]]) -> list[tuple[float, float | None]]:
+    """[(on, off or None while still on)] from an entity's recorded states [(time, state)],
+    oldest first. An event entity is on EVENT_ON_S after each event (the first row is the
+    state at the start of the period, not an event)."""
+    if entity.startswith("event."):
+        return [(t, t + EVENT_ON_S) for t, _ in rows[1:]]
+    out, since = [], None
+    for t, v in rows:
+        on = parse_bool(v)
+        if on and since is None:
+            since = t
+        elif on is False and since is not None:
+            out.append((since, t))
+            since = None
+    if since is not None:
+        out.append((since, None))
+    return out
+
+
 class CsiHub:
     """Latest value per node, fed by the readers."""
 
@@ -172,6 +197,7 @@ class CsiHub:
                 wifi = v["motion"] if n.kind == "csi" else v["wifi"]
                 senses = n.kind == "csi" or bool(n.wifi_motion_entity)
                 out[name] = {"zone": n.zone, "kind": n.kind, "type": sensor_type(n), "mac": n.mac, "online": fresh and v["t"] > 0,
+                             "key": sensor_key(n), "on_device": bool(n.mac),   # the server decides; the browser reads
                              "confirm": bool(n.confirm),
                              "motion": v["motion"] if fresh else None,
                              "moving": v["moving"] if fresh else None,

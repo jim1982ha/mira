@@ -5,6 +5,7 @@
   const dlg = $("setDlg");
   if (!dlg) return;
   let cfg = null, dirty = false;
+  let LIM = {};                                    // numbers the hints quote, from api/config (settings.limits)
   const plan = () => window.MIRA_PLAN;                         // the floor plan editor, in the Floor plan tab (planedit.js)
   const planDirty = () => !!(plan() && plan().dirty());
   const anyDirty = () => dirty || planDirty();
@@ -79,7 +80,7 @@
       main = entField("moving_entity", "Motion entity", sn.moving_entity || sn.motion_entity, "binary_sensor.…_motion", "stEntBin", true,
         "On when someone moves. The room then stays occupied for the hold time (Detection settings). An event entity (a doorbell's ring or motion, event.…) works too.") +
         `<label class="st-wide st-check"><input type="checkbox" data-c="confirm"${sn.confirm ? " checked" : ""}> Needs a second sign
-          <small class="st-hint">A blip counts only if, within 2 minutes, this sensor fires again, another sensor of the room fires, or the room's Wi-Fi goes over its threshold. For cameras that plants, rain or headlights set off.</small></label>`;
+          <small class="st-hint">A blip counts only if, within ${LIM.confirm_min} minutes, this sensor fires again, another sensor of the room fires, or the room's Wi-Fi goes over its threshold. One that keeps firing alone (on ${LIM.chatter_on_min} of the last ${LIM.chatter_window_min} minutes, or ${LIM.chatter_edges} times) then counts only with another sign. For cameras and outdoor sensors that plants, rain or headlights set off.</small></label>`;
     } else if (t === "radar") {
       main = entField("motion_entity", "Presence entity", sn.motion_entity, "binary_sensor.…_presence", "stEntBin", false, "On while someone is there, even still.") +
         entField("moving_entity", "Moving entity · optional", sn.moving_entity, "binary_sensor.…_moving", "stEntBin", false, "On while they move.");
@@ -88,13 +89,13 @@
         posFields(sn.target_entities) +
         entField("wifi_motion_entity", "Wi-Fi sensing on the same board", sn.wifi_motion_entity, "binary_sensor.…_wifi_motion", "stEntBin", false,
           "Supports a room already flagged, never starts presence alone.") +
-        entField("wifi_rate_entity", "Its Wi-Fi reading rate", sn.wifi_rate_entity, "sensor.…_csi_rate", "stEntNum", false, "Ignored below 10 readings a second.") +
+        entField("wifi_rate_entity", "Its Wi-Fi reading rate", sn.wifi_rate_entity, "sensor.…_csi_rate", "stEntNum", false, `Ignored below ${LIM.min_wifi_rate} readings a second.`) +
         entField("wifi_status_entity", "Its Wi-Fi status", sn.wifi_status_entity, "sensor.…_wifi_status", "stEntNum", false, "Ignored while calibrating, no signal or off.");
     } else {
       main = entField("motion_entity", "Motion entity", sn.motion_entity, "binary_sensor.…_motion", "stEntBin", true, "On when the board senses movement.");
       more = entField("score_entity", "Movement score entity", sn.score_entity, "sensor.…_movement", "stEntNum") +
         `<label>Score that counts as movement<input data-k="score_threshold" type="number" step="any" min="0" value="${esc(sn.score_threshold ?? "")}" placeholder="1"></label>` +
-        entField("wifi_rate_entity", "Reading rate entity", sn.wifi_rate_entity, "sensor.…_csi_rate", "stEntNum", false, "Ignored below 10 readings a second.") +
+        entField("wifi_rate_entity", "Reading rate entity", sn.wifi_rate_entity, "sensor.…_csi_rate", "stEntNum", false, `Ignored below ${LIM.min_wifi_rate} readings a second.`) +
         entField("wifi_status_entity", "Status entity", sn.wifi_status_entity, "sensor.…_wifi_status", "stEntNum", false, "Ignored while calibrating, no signal or off.");
     }
     return `<div class="st-sum" data-sum><b>${esc(senSummary(sn))}</b></div>
@@ -213,7 +214,7 @@
     $("stZoneList").innerHTML = [...z].sort().map((n) => `<option value="${esc(n)}">`).join("");
   }
   function render() {
-    MAC = cfg.patterns.mac; ENT = cfg.patterns.entity;
+    MAC = cfg.patterns.mac; ENT = cfg.patterns.entity; LIM = cfg.limits || LIM;
     renderDevices(cfg.devices);
     $("stSensors").innerHTML = cfg.sensors.map(senRow).join("");
 

@@ -217,7 +217,9 @@ The gear button opens **Settings**: every WiFi device with its name, MAC and
 room, its optional radar / CSI sensor, phones, and detection settings
 (how long a room stays occupied, threshold, source, poll interval, history).
 Saving rewrites `config.yaml` (the old one is kept as `config.yaml.bak`) and
-Mira reloads in a few seconds, without a restart. `config.yaml` stays the one
+Mira reloads in a few seconds, without a restart, and keeps what it learnt
+live: a calibration in progress carries on, rooms stay as they were, and the
+sensors' memory (which ones keep firing alone) is kept. `config.yaml` stays the one
 place where devices are defined: editing it by hand works too.
 
 With Docker, the `/config` volume must be writable for this (no `:ro`). If it is read
@@ -497,16 +499,16 @@ Where things live (each concept has one module; tests go through these interface
 
 | Module | Owns |
 |---|---|
-| `homeassistant.py` | every call to Home Assistant (entity reads, entity list, devices with area and floor) |
+| `homeassistant.py` | every call to Home Assistant (entity reads, entity list, devices with area and floor, sensor history) |
 | `roomsync.py` | names and rooms following Home Assistant, plus the plan rooms, pins and history that follow |
-| `roomstate.py` | a room's state and its explanation, live and for a recorded minute |
+| `roomstate.py` | a room's state and its explanation, live and for a recorded minute; `verdict()` decides a live room from what each source says and names the rules that decided it, each with its sentence |
 | `options.py` | every setting the Settings screen edits, listed once (file location, type, default, range, label); loading, checking, writing and the screen all use it |
 | `devicestate.py` | each device's and sensor's verdict and wording |
-| `detector.py` | Wi-Fi scoring per device and per room; `fuse_sensors` adds radar / CSI |
+| `detector.py` | Wi-Fi scoring per device; `fuse_sensors` adds radar / CSI, `SecondSign` checks "needs a second sign" sensors; `carry_over` keeps what was learnt when settings are saved |
 | `discover.py` | Find devices: UniFi clients joined with Home Assistant, with a recommendation |
 | `history.py` | per-minute history, events, Wi-Fi vs sensor agreement and the threshold advice |
 | `web.py` | the route table (`handle()` is callable without a socket) and the live hand-off (`Shared`) |
-| `main.py` | `Engine` (source, Home Assistant and clock can be passed in; `tick()` returns the state) and the reload loop |
+| `main.py` | `Engine` (source, Home Assistant and clock can be passed in; `tick(t, readings, raining)` returns the state; `adopt` takes over the previous engine's memory on a reload; `seed_sensors` reads the sensors' last half hour at a cold start) and the reload loop |
 
 ## Limits
 

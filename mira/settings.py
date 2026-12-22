@@ -41,6 +41,15 @@ def writable(path: str) -> tuple[bool, str]:
     return True, ""
 
 
+def limits() -> dict:
+    """Numbers the Settings hints quote, from the code that uses them (never copied into the page)."""
+    from .csi import MIN_WIFI_RATE
+    from .detector import CHATTER_EDGES, CHATTER_ON_S, CHATTER_WINDOW_S, CONFIRM_S
+    return {"confirm_min": round(CONFIRM_S / 60), "min_wifi_rate": int(MIN_WIFI_RATE),
+            "chatter_on_min": round(CHATTER_ON_S / 60), "chatter_window_min": round(CHATTER_WINDOW_S / 60),
+            "chatter_edges": CHATTER_EDGES}
+
+
 def read_settings(path: str, zones_hint: list[str] | None = None, ha_devices: dict | None = None) -> dict:
     """The settings as the UI edits them. `ha_devices` is what Home Assistant said about the
     devices (mac -> {name, area, floor}); with rooms_from_ha on, names and rooms follow it."""
@@ -67,6 +76,7 @@ def read_settings(path: str, zones_hint: list[str] | None = None, ha_devices: di
         "values": {o.key: get_raw(raw, o) if o.optional else get_cfg(cfg, o) for o in OPTIONS},
         "in_use": {o.key: get_cfg(cfg, o) for o in OPTIONS if o.optional},
         "patterns": PATTERNS,
+        "limits": limits(),
         "connections": {"unifi_host": cfg.unifi.host, "unifi_site": cfg.unifi.site,
                         "unifi_username": cfg.unifi.username, "ha_url": cfg.homeassistant.url,
                         "mqtt_enabled": cfg.mqtt.enabled, "mqtt_host": cfg.mqtt.host, "mqtt_port": cfg.mqtt.port},

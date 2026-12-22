@@ -1,0 +1,60 @@
+"""A room's verdict from what each source says, and the sentence each rule brings."""
+from mira.roomstate import RoomInputs, explain, verdict
+
+T, HOLD, THR, LINK = 10_000.0, 300.0, 1.5, 600.0
+
+
+def _v(last_motion=None, last_direct=None, **kw):
+    return verdict(RoomInputs(ready=True, **kw), T, last_motion, last_direct, HOLD, THR, LINK)
+
+
+def test_strong_wifi_moves_a_room():
+    v = _v(wifi_hits=1)
+    assert v["state"] == "movement" and v["rules"] == ["wifi"] and v["last_motion"] == T
+
+
+def test_a_weak_device_alone_does_not():
+    v = _v(weak_hits=1)
+    assert v["state"] == "empty" and v["rules"] == ["weak_alone"]
+
+
+def test_a_weak_device_backs_up_a_room_a_sensor_just_flagged():
+    v = _v(weak_hits=1, last_motion=T - 60, last_direct=T - 60)
+    assert v["state"] == "movement" and v["rules"] == ["weak"]
+
+
+def test_wifi_sensing_backs_up_but_never_starts():
+    assert _v(wifi_sensing=True)["rules"] == ["link_alone"]
+    assert _v(wifi_sensing=True, sensor_presence=True)["rules"] == ["link"]
+
+
+def test_held_needs_a_direct_source_lately():
+    """Wi-Fi sensing alone keeps a room occupied at most LINK after a direct source last agreed."""
+    assert _v(wifi_sensing=True, last_motion=T - 30, last_direct=T - LINK - 1)["rules"] == ["link_alone"]
+
+
+def test_a_room_being_calibrated_ignores_its_devices():
+    assert _v(learning=True, wifi_hits=3, weak_hits=2)["motion"] is False
+
+
+def test_every_movement_rule_has_its_sentence():
+    """No room shows movement without a reason (it used to, when a weak device backed one up)."""
+    for kw in ({"wifi_hits": 1}, {"sensor_moving": True}, {"wifi_sensing": True, "sensor_presence": True},
+               {"weak_hits": 1, "last_motion": T - 60, "last_direct": T - 60}):
+        v = _v(**kw)
+        assert v["state"] == "movement"
+        zone = {**v, "wifi_score": 2.0, "score": 2.0}
+        state = {"zones": {"Garden": zone}, "threshold": THR, "detector": {"hold_s": HOLD},
+                 "anchors": {"m": {"name": "Pump relay", "zone": "Garden", "score": 2.0, "weak": True}},
+                 "csi": {"Gate": {"zone": "Garden", "online": True, "kind": "radar", "moving": True,
+                                  "wifi_motion": True, "now": "senses movement"}}}
+        why = explain("Garden", state, T)
+        assert why, kw
+        if "weak" in v["rules"]:
+            assert any(s.startswith("Pump relay moved, backing up") for s in why)
+
+
+def test_the_rain_sentence_uses_the_detectors_factor():
+    zone = {**_v(wet=True), "wifi_score": 0.5}
+    state = {"zones": {"Garden": zone}, "threshold": THR, "detector": {"rain_factor": 3}}
+    assert any("3 times the usual change" in s for s in explain("Garden", state, T))
