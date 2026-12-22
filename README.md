@@ -385,7 +385,8 @@ the room's Wi-Fi score goes over the threshold. Staying on for 20 seconds
 counts too (someone standing in view), on top of the sensor's own shortest
 "on": many motion sensors hold on 30 s for any blip, and MIRA learns that.
 A sensor that keeps firing with nothing else agreeing (on 10 of the last 30
-minutes, or 8 times) is chattering: until it quiets down it counts only
+minutes, or 8 times) is chattering: until it quiets down
+(and for 6 hours more if the room has another sensor) it counts only
 while another sensor or the Wi-Fi agrees, and its card says so.
 
 A motion entity can also be a Home Assistant **event entity** (`event.…`),
@@ -488,6 +489,10 @@ The traffic is negligible.
   humidity), so it only supports a room another source flagged (a camera, a
   sensor, a device with a strong signal); it never flags a room alone. The
   room's explanation says when only weak devices moved.
+* **One device alone**: with the API source, a single device that moves a room must
+  change clearly more (`alone_factor: 2` under `detector:`, which doubles the smallest
+  change in dB that counts) unless another sign in the room agrees: a sensor, a second
+  strong device, or movement in the last minutes. 1 turns this off.
 * **Rain** (Settings → Detection): pick a rain sensor (a binary sensor, a
   weather entity, or a rain rate) and tick the outdoor rooms. While it rains,
   the Wi-Fi devices of those rooms need twice the usual change to count;

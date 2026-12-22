@@ -58,6 +58,7 @@ class DetectorConfig:
     mean_floor_db: float = 1.5      # minimum mean deviation scale
     mean_weight: float = 0.5        # weight of mean shift (static person) vs variance
     min_anchors: int = 1            # anchors over threshold needed to flag a zone
+    alone_factor: float = 1.0       # one device with no other sign: the dB floors below count this many times
     auto_baseline: bool = True      # learn baseline when no calibration exists
     auto_baseline_hours: float = 12.0
     weak_dbm: float = opt("weak_dbm")             # calibrated this weak or weaker: supports, never starts a room
@@ -117,8 +118,10 @@ def _norm_mac(mac: str) -> str:
 
 # std_floor_db 0.7: the API gives whole dB, ~6 readings a window; a 0.35 dB floor let a rise of
 # 0.5 dB (one reading a step off) cross the threshold in an empty home (LYS House, 2026-12-20)
+# alone_factor 2: one camera's signal turned restless for a whole evening in an empty room (LYS House,
+# 2026-12-22: 13 false visits in 12 h, none with 2); a person walking in a room moves it far more
 API_PRESET = {"window_s": 180.0, "min_samples": 3, "motion_threshold": 1.5, "std_floor_db": 0.7,
-              "mean_floor_db": 1.0, "mean_weight": 1.0, "min_anchors": 1}
+              "mean_floor_db": 1.0, "mean_weight": 1.0, "min_anchors": 1, "alone_factor": 2.0}
 
 
 SENSOR_KEYS = ("kind", "motion_entity", "moving_entity", "score_entity", "score_threshold",

@@ -53,6 +53,8 @@ class RoomInputs:
     sensor_moving: bool = False    # a radar's moving flag or a sensor's score
     sensor_presence: bool = False  # a radar sees someone, maybe still
     wifi_sensing: bool = False     # Wi-Fi sensing on a sensor board (support only)
+    lone: bool = False             # those hits are one device, not disturbed enough to count by itself
+    other_score: float = 0.0       # ... and the highest score among the room's other strong devices
     wet: bool = False              # raining, and the room is outdoor
 
 
@@ -60,26 +62,33 @@ def verdict(i: RoomInputs, t: float, last_motion: float | None, last_direct: flo
             hold_s: float, threshold: float, link_hold_s: float) -> dict:
     """A room's state now and the rules that decided it, in `rules` (each has its sentence in
     `explain`): movement from "wifi", "sensor", "link" (Wi-Fi sensing backing up a flagged
-    room) or "weak" (a weak device backing it up); "link_alone" / "weak_alone" when those
-    moved with nothing to back up; "rain". Returns the new last_motion / last_direct too."""
-    wifi = not i.learning and i.wifi_hits >= i.wifi_need and i.wifi_hits > 0
+    room), "weak" (a weak device backing it up) or "lone" (one device, moderately disturbed,
+    that another sign agrees with); "link_alone" / "weak_alone" / "lone_alone" when those
+    moved with nothing to agree; "rain". Returns the new last_motion / last_direct too."""
+    over = not i.learning and i.wifi_hits >= i.wifi_need and i.wifi_hits > 0
+    wifi = over and not i.lone
     if wifi or i.sensor_moving or i.sensor_presence:
         last_direct = t
     held = (last_motion is not None and t - last_motion <= hold_s
             and last_direct is not None and t - last_direct <= link_hold_s)
+    sensed = held or i.sensor_presence or i.sensor_moving
+    lone = over and i.lone and (sensed or i.wifi_sensing or i.other_score >= FLAG_SHARE * threshold)
     flagged = held or i.sensor_presence or i.strong_score >= FLAG_SHARE * threshold
     link = i.wifi_sensing and flagged
-    weak = not i.learning and i.weak_hits > 0 and (flagged or wifi or i.sensor_moving)
-    rules = [r for r, on in (("wifi", wifi), ("sensor", i.sensor_moving), ("link", link), ("weak", weak),
+    # a lone device that doesn't count can't be what a weak one backs up
+    weak = not i.learning and i.weak_hits > 0 and (sensed or wifi or lone or (flagged and not i.lone))
+    rules = [r for r, on in (("wifi", wifi), ("sensor", i.sensor_moving), ("link", link), ("weak", weak), ("lone", lone),
                              ("link_alone", i.wifi_sensing and not flagged),
-                             ("weak_alone", i.weak_hits > 0 and not weak), ("rain", i.wet)) if on]
-    motion = wifi or i.sensor_moving or link or weak
+                             ("weak_alone", i.weak_hits > 0 and not weak),
+                             ("lone_alone", over and i.lone and not lone), ("rain", i.wet)) if on]
+    motion = wifi or i.sensor_moving or link or weak or lone
     if motion:
         last_motion = t
     occupied = (last_motion is not None and t - last_motion <= hold_s) or i.sensor_presence
     out = {"motion": motion, "occupied": occupied, "ready": i.ready, "last_motion": last_motion,
-           "last_direct": last_direct, "wifi_motion": wifi, "link_motion": link, "rules": rules,
-           "link_alone": "link_alone" in rules, "weak_alone": "weak_alone" in rules, "rain": i.wet}
+           "last_direct": last_direct, "wifi_motion": wifi or lone, "link_motion": link, "rules": rules,
+           "link_alone": "link_alone" in rules, "weak_alone": "weak_alone" in rules,
+           "lone_alone": "lone_alone" in rules, "rain": i.wet}
     out["state"] = state_of(out)
     return out
 
@@ -154,6 +163,8 @@ def explain(zone: str, state: dict, now: float) -> list[str]:
             weak = [a["name"] for a in devs if a.get("weak") and a["score"] >= thr]
             out.append(f"{', '.join(weak) or 'A device with a weak signal'} moved, backing up a room "
                        "something else flagged in the last minutes (weak devices only ever back one up).")
+        if "lone" in rules:
+            out.append(f"The Wi-Fi around {top['name'] if top else 'one device'} is disturbed, and another sign in this room agrees.")
     elif st == "occupied":
         seen = [(name, n) for name, n in sens if n.get("motion")]
         out += [say(name, n) for name, n in seen]
@@ -171,6 +182,9 @@ def explain(zone: str, state: dict, now: float) -> list[str]:
     if zs.get("weak_alone"):
         out.append("A device with a weak signal moved, but nothing else in this room agrees, so it isn't counted "
                    "(weak signals drift on their own, with rain or humidity).")
+    if zs.get("lone_alone"):
+        out.append(f"The Wi-Fi moved around one device only ({top['name'] if top else 'unknown'}), and nothing else in this room "
+                   "agrees. One device must move more than that to count by itself.")
     if zs.get("rain"):
         f = det.get("rain_factor") or 2
         out.append(f"It's raining: the Wi-Fi devices of this outdoor room need {'twice' if f == 2 else f'{f:g} times'} "

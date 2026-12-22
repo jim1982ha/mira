@@ -381,9 +381,12 @@ dialog.setdlg[open] { display: flex; flex-direction: column;
 body.wall { height: 100dvh; display: flex; flex-direction: column; overflow: hidden; }
 body.wall > .top, body.wall .panel, body.wall .timeline, body.wall .split, body.wall .dispwrap, body.wall #infoBtn { display: none; }
 body.wall .app { flex: 1; min-height: 0; display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr); grid-template-areas: "say" "stage"; }
-body.wall .say { display: flex; justify-content: space-between; align-items: baseline; gap: 32px; padding: 24px 32px 4px; }
-body.wall .say h1, body.wall #wallClock { font-size: clamp(28px, 4.2vw, 64px); line-height: 1.08; letter-spacing: -.02em; }
-body.wall .say p { font-size: clamp(16px, 1.6vw, 24px); }
+body.wall .say { --big: clamp(28px, 4.2vw, 64px); display: flex; justify-content: space-between; align-items: flex-start; gap: 32px; padding: 24px 32px 4px; }
+body.wall .say > div { flex: 1; min-width: 0; }
+body.wall .say h1, body.wall #wallClock { font-size: var(--big); line-height: 1.08; letter-spacing: -.02em; }
+/* a fixed space whatever the sentence, so the plan below never moves: long ones get smaller letters (app.js fitSay) */
+body.wall .say h1 { display: grid; align-content: end; max-width: none; height: calc(var(--big) * 1.08); font-size: calc(var(--big) * var(--fit, 1)); }
+body.wall .say p { font-size: clamp(16px, 1.6vw, 24px); height: 1.45em; line-height: 1.45; min-height: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 body.wall #wallClock { display: block; color: var(--mut); white-space: nowrap; }
 body.wall .tools { padding-inline: 32px 20px; min-height: 60px; }
 /* its replay: one quiet button; while replaying, the controls fill the row's empty part and the
@@ -421,6 +424,7 @@ body.wall .tools .btn { min-height: 44px; } body.wall .tools .btn.icon { width: 
   .tools { padding: 4px 8px 4px 16px; }
   .ptabs, .pbody, .timeline { padding-inline: 16px; }
   body.wall .say { padding: 16px 16px 0; display: block; }
+  body.wall .say h1 { height: calc(var(--big) * 2.16); }                      /* narrow: two lines at full size */
   body.wall .tools { padding-inline: 16px 8px; }
   .wallbar { order: 1; flex: 1 0 100%; margin: 0 0 0 -12px; }                /* a phone: a row of its own */
   body.wall .tools:has(#wallBar:not([hidden])) .grow { display: block; }

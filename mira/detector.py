@@ -57,6 +57,7 @@ class AnchorState:
 
 
 RATE_WINDOW_S = 600.0
+RECENT_S = 1800.0         # a lone device's level is also compared with its own last half hour
 LEVEL_SETTLE_S = 300.0    # a new level held this long with no swings becomes the normal one
 
 
@@ -77,6 +78,8 @@ CONFIRM_HOLD_S = 20.0     # ... or how long the sensor stays on by itself (someo
 CHATTER_WINDOW_S = 1800.0  # ... a sensor that, over this window, keeps firing with nothing else agreeing
 CHATTER_ON_S = 600.0       #     (on this long in all, or
 CHATTER_EDGES = 8          #      turned on this often) confirms nothing by itself
+CHATTER_MEMORY_S = 6 * 3600.0   # ... nor this long after, unless another sign agreed since; only where the
+                                #     room has another sensor that could agree
 LINK_HOLD_MAX_S = 600.0   # Wi-Fi sensing alone keeps a room occupied at most this long after another source last agreed
 
 
@@ -128,6 +131,7 @@ class SecondSign:
         self.evidence: dict[str, float] = {}          # zone -> last time something else saw movement
         self.spells: dict[str, list[list[float]]] = {}  # sensor -> [on, off] spells in CHATTER_WINDOW_S
         self.chatter: dict[str, bool] = {}
+        self.chattered: dict[str, float] = {}         # sensor -> when it last kept firing alone
         self.lengths: dict[str, list[float]] = {}     # sensor -> its last finished spells, seconds
 
     def _blip_s(self, name: str) -> float:
@@ -135,12 +139,18 @@ class SecondSign:
         ls = sorted(self.lengths.get(name, []))
         return ls[len(ls) // 4] if len(ls) >= 4 else 0.0
 
-    def _chattering(self, name: str, t: float, z: str) -> bool:
+    def _chattering(self, name: str, t: float, z: str, company: bool) -> bool:
+        """`company`: the room has another sensor online, so a real visit has a second way to show."""
         lo = t - CHATTER_WINDOW_S
         sp = self.spells[name] = [x for x in self.spells.get(name, []) if x[1] >= lo]
         on_s = sum(min(b, t) - max(a, lo) for a, b in sp)
         busy = on_s >= CHATTER_ON_S or sum(a >= lo for a, _ in sp) >= CHATTER_EDGES
-        return busy and t - self.evidence.get(z, -1e18) > CHATTER_WINDOW_S
+        agreed = self.evidence.get(z, -1e18)
+        if busy and t - agreed > CHATTER_WINDOW_S:
+            self.chattered[name] = t
+            return True
+        since = self.chattered.get(name)
+        return company and since is not None and agreed < since and t - since <= CHATTER_MEMORY_S
 
     def _ended(self, k: str, length: float) -> None:
         ls = self.lengths.setdefault(k, [])
@@ -198,7 +208,8 @@ class SecondSign:
             others = any(m is not n and m.get("zone") == z and m.get("confirm") and not self.chatter.get(key[o])
                          and any(t - e <= CONFIRM_S for e in self.edges.get(key[o], [])) for o, m in csi.items())
             agreed = others or t - self.evidence.get(z, -1e18) <= CONFIRM_S
-            chatter = self.chatter[k] = self._chattering(k, t, z)
+            chatter = self.chatter[k] = self._chattering(
+                k, t, z, any(m is not n and m.get("zone") == z and m.get("online") for m in csi.values()))
             if chatter:
                 own = False                              # only another sign counts, even while it stays on
             else:
@@ -452,6 +463,16 @@ class Detector:
         b_mean = statistics.median(quiet) if quiet else statistics.median(means)
         return (b_std, b_mean) + _noise(stds, means, b_std, b_mean)
 
+    @staticmethod
+    def _recent_level(st: AnchorState, t: float) -> float | None:
+        """The device's usual level over the last RECENT_S (None until most of that is known)."""
+        rows = []
+        for h in reversed(st.history):
+            if h.t < t - RECENT_S:
+                break
+            rows.append(h)
+        return statistics.median(h.mean for h in rows) if rows and t - rows[-1].t >= 0.8 * RECENT_S else None
+
     def _is_flat(self, st: AnchorState) -> bool:
         """An hour or more of history in which the signal never moved: nobody crosses its path
         (often a device right next to the router), so it can never show motion."""
@@ -465,7 +486,7 @@ class Detector:
         c = self.cfg
         zone_hits: dict[str, int] = {z: 0 for z in self.zones}
         weak_hits: dict[str, int] = {z: 0 for z in self.zones}   # weak devices: support only
-        strong_score: dict[str, float] = {z: 0.0 for z in self.zones}
+        strong: dict[str, list[tuple[float, float]]] = {z: [] for z in self.zones}   # (score, score if alone) per strong device
         zone_score: dict[str, float] = {z: 0.0 for z in self.zones}
         wet = set(c.outdoor_rooms or ()) if self.raining else set()
         zone_ready: dict[str, bool] = {z: False for z in self.zones}
@@ -526,7 +547,14 @@ class Detector:
             # confirm a room something else flagged, never flag one alone
             st.weak = (b_mean - st.level.get(st.ap, 0.0)) <= c.weak_dbm
             if not st.weak:
-                strong_score[zone] = max(strong_score[zone], st.score)
+                # by itself, a device is also measured against its own last half hour: a level that
+                # slowly moved since the calibration is not someone. And it takes a larger change in
+                # dB (alone_factor): a device calibrated in a calm hour can turn restless by 1 or 2 dB
+                recent, f = self._recent_level(st, t), max(1.0, c.alone_factor)
+                shift = min(abs(st.mean - x) for x in (b_mean, recent) if x is not None)
+                own = (max(0.0, st.std - b_std) / max(scale, f * c.std_floor_db)
+                       + c.mean_weight * max(0.0, shift / max(m_scale, f * c.mean_floor_db) - 1.0))
+                strong[zone].append((st.score, own / RAIN_FACTOR if zone in wet else own))
             if st.score >= c.motion_threshold:
                 if st.weak:
                     weak_hits[zone] += 1
@@ -536,6 +564,12 @@ class Detector:
         if self.calibrating and t >= self._calib_until:
             self._finish_calibration()
 
+        strong_score, other_score, lone = {}, {}, {}
+        for z, rows in strong.items():
+            rows.sort(reverse=True)
+            strong_score[z] = rows[0][0] if rows else 0.0
+            other_score[z] = rows[1][0] if len(rows) > 1 else 0.0
+            lone[z] = zone_hits[z] == 1 and c.alone_factor > 1 and rows[0][1] < c.motion_threshold
         wifi_score = dict(zone_score)                 # before the sensors are fused in
         csi = self._second.apply(t, csi, {z: s >= c.motion_threshold for z, s in strong_score.items()})
         sensors = fuse_sensors(csi, self.zones, c.motion_threshold)
@@ -556,7 +590,7 @@ class Detector:
                 learning=z in learning, ready=zone_ready[z],
                 wifi_hits=zone_hits[z] if zone_ready[z] and zone_with_data[z] > 0 else 0,
                 wifi_need=max(1, min(c.min_anchors, zone_with_data[z])),
-                strong_score=strong_score[z], weak_hits=weak_hits[z],
+                strong_score=strong_score[z], weak_hits=weak_hits[z], lone=lone[z], other_score=other_score[z],
                 sensor_moving=csi_motion.get(z, False), sensor_presence=radar_presence.get(z, False),
                 wifi_sensing=link_wifi.get(z, False), wet=z in wet),
                 t, self.last_motion.get(z), self.last_direct.get(z), c.hold_s, c.motion_threshold, LINK_HOLD_MAX_S)
@@ -575,6 +609,7 @@ class Detector:
                 "link_motion": v["link_motion"],                         # Wi-Fi sensing kept it going
                 "link_alone": v["link_alone"],                           # ... sensed, but nothing else agreed
                 "weak_alone": v["weak_alone"],                           # only weak devices moved: not enough
+                "lone_alone": v["lone_alone"],                           # only one device moved, moderately
                 "rain": v["rain"],
                 "wifi_issue": sensors[z]["wifi_issue"] if z in sensors else "",
             }

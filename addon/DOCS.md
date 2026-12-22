@@ -26,7 +26,10 @@ rain, headlights) can be set to **Needs a second sign** in its settings: a
 blip then counts only if, within 2 minutes, it fires again, another sensor
 of the room fires, or the room's Wi-Fi goes over its threshold. One that
 keeps firing alone (plants or traffic in view) then counts only with another
-sign until it quiets down.
+sign, for the next 6 hours too if the room has another sensor.
+
+A single Wi-Fi device needs a clear change to fill a room by itself; a smaller one
+counts when a sensor or a second device in the room agrees.
 
 In Settings → Detection, **Weak devices** keeps devices with a weak signal
 (−67 dBm or weaker by default) from flagging a room alone, and **Rain** (a

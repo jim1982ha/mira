@@ -225,6 +225,24 @@ function renderSay(d) {
   if ($("sayDetail").textContent !== detail) $("sayDetail").textContent = detail || "";
   $("sayTitle").setAttribute("aria-live", replay == null ? "polite" : "off");      // a replay doesn't read itself aloud
   $("wallClock").textContent = fmtTime(replay ?? now());
+  fitSay();
+}
+/* Wall view: the sentence has a fixed space, so the plan under it never moves. A long one gets
+ * the largest letters that fit there (on one line, or on two small ones). */
+function fitSay() {
+  const h = $("sayTitle"), wall = document.body.classList.contains("wall");
+  const key = wall ? [h.textContent, h.clientWidth, innerWidth, innerHeight].join("|") : "";
+  if (fitSay.key === key) return;
+  fitSay.key = key; h.style.removeProperty("--fit");
+  if (!wall) return;
+  const room = h.clientHeight + 1, fits = (f) => { h.style.setProperty("--fit", f); return h.offsetHeight <= room; };
+  h.style.height = "auto";
+  if (!fits(1)) {
+    let lo = 0.3, hi = 1;
+    for (let i = 0; i < 7; i++) { const mid = (lo + hi) / 2; if (fits(mid)) lo = mid; else hi = mid; }
+    fits(lo);
+  }
+  h.style.height = "";
 }
 
 /* Replace a list's HTML only when it changed, keeping what is folded open in it. */
@@ -681,6 +699,7 @@ function applyWall() {
   $("wallBtn").innerHTML = SVG(on ? WALL_OUT : WALL_IN);
   $("wallBtn").setAttribute("aria-label", on ? "Leave the wall view" : "Wall view");
   $("wallBtn").title = on ? "Leave the wall view (Esc)" : "Wall view: who is where and the plan, full screen (for a wall tablet). Esc to leave.";
+  fitSay();
   setTimeout(() => { drawLanes(); if (last) emit(shown()); }, 50);
 }
 /* Resize the side panel and the timeline by dragging the bars between them and the plan.
@@ -1061,7 +1080,7 @@ document.addEventListener("keydown", (e) => {        // space = play / pause
 });
 
 setInterval(() => { if (replay == null) $("wallClock").textContent = fmtTime(now()); }, 5000);
-if (document.fonts) document.fonts.load(`500 14px ${FONT}`).then(() => drawLanes()).catch(() => {});   // the canvases wait for the lettering
+if (document.fonts) document.fonts.load(`500 14px ${FONT}`).then(() => { drawLanes(); fitSay.key = null; fitSay(); }).catch(() => {});   // the canvases wait for the lettering
 
 /* ---------------- start ---------------- */
 applyTheme(document.documentElement.dataset.theme || "auto");

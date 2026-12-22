@@ -78,3 +78,27 @@ def test_diag_rooms_is_small_and_says_why():
     assert body["sensors"]["Cam 3"]["chatter"] is True and "missing" not in body["sensors"]["Cam 3"]
     one = json.loads(handle(Deps(shared, None, None, None, ""), Request("GET", "/api/diag", {"rooms": "1", "room": "Room 3"})).body)
     assert list(one["rooms"]) == ["Room 3"] and set(one["sensors"]) == {"Cam 3", "Cam 28"}
+
+
+def test_one_moderate_device_needs_another_sign():
+    lone = dict(wifi_hits=1, strong_score=1.8, lone=True)
+    v = _v(**lone)
+    assert v["state"] == "empty" and v["rules"] == ["lone_alone"] and not v["wifi_motion"]
+    assert _v(**lone, weak_hits=1)["state"] == "empty"                       # a weak device is not a second sign
+    for sign in ({"sensor_moving": True}, {"sensor_presence": True}, {"wifi_sensing": True}, {"other_score": 0.8},
+                 {"last_motion": T - 60, "last_direct": T - 60}):
+        v = _v(**lone, **sign)
+        assert v["state"] == "movement" and "lone" in v["rules"] and "lone_alone" not in v["rules"], sign
+
+
+def test_a_lone_device_keeps_a_room_going_at_most_ten_minutes():
+    v = _v(wifi_hits=1, strong_score=1.8, lone=True, last_motion=T - 5, last_direct=T - LINK - 1)
+    assert not v["motion"]
+
+
+def test_the_lone_rules_have_their_sentences():
+    for kw, words in (({}, "nothing else"), ({"sensor_presence": True}, "another sign")):
+        v = _v(wifi_hits=1, strong_score=1.8, lone=True, **kw)
+        state = {"zones": {"Den": {**v, "wifi_score": 1.8, "score": 1.8}}, "threshold": THR,
+                 "anchors": {"m": {"name": "Cam", "zone": "Den", "score": 1.8}}, "csi": {}}
+        assert any(words in x and "Cam" in x for x in explain("Den", state, T))

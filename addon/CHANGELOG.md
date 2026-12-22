@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.2.3
+
+Fewer false detections:
+
+- **One Wi-Fi device alone needs a larger change to fill a room.** A device calibrated in
+  a calm hour can turn restless by 1 or 2 dB for a whole evening, with nobody there. It
+  now counts when it moves clearly more than that, or when another sign in the room
+  agrees: a sensor, a second device, or movement in the last minutes. The room's
+  explanation says so. Replayed on 12 recorded hours of an empty store room: 13 false
+  visits before, none now. (`alone_factor`, 2 by default with the API source; 1 = as before.)
+  In a room with one device and no sensor, small movements are seen less.
+- **A "Needs a second sign" sensor that kept firing alone** stays untrusted for 6 hours,
+  until another sign in its room agrees. It used to be trusted again after a quiet half
+  hour. A room where it is the only sensor is not affected.
+- After a slow change of a device's level, its last half hour is taken into account too.
+
+Wall view:
+
+- The plan no longer jumps when the sentence gets longer. The sentence has a
+  fixed space, and one that names many rooms gets smaller letters instead of a second line.
+
 ## 0.2.2
 
 - The wall view can replay. **Replay** opens rewind, play / pause and the last 6 or 24 hours
