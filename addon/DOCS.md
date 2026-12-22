@@ -22,7 +22,9 @@ already measures, with a live 2D / 3D floor plan, a timeline and replay.
 A camera or motion sensor that false alarms on its own (outdoors: plants,
 rain, headlights) can be set to **Needs a second sign** under its card: a
 blip then counts only if, within 2 minutes, it fires again, another sensor
-of the room fires, or the room's Wi-Fi goes over its threshold.
+of the room fires, or the room's Wi-Fi goes over its threshold. One that
+keeps firing alone (plants or traffic in view) then counts only with another
+sign until it quiets down.
 
 In Settings → Detection, **Weak devices** keeps devices with a weak signal
 (−67 dBm or weaker by default) from flagging a room alone, and **Rain** (a

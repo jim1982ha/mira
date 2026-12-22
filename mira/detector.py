@@ -71,7 +71,11 @@ def _steady(vals: list[float]) -> list[float]:
     return vals[:i] + vals[i + 1:]
 CONFIRM_S = 120.0         # "needs a second sign": how close in time the confirming sign must be
 RAIN_FACTOR = 2.0         # while it rains, an outdoor room's Wi-Fi devices need this much more change
-CONFIRM_HOLD_S = 20.0     # ... or how long the sensor stays on by itself (someone standing in view)
+CONFIRM_HOLD_S = 20.0     # ... or how long the sensor stays on by itself (someone standing in view),
+                          #     beyond its own shortest "on" (many motion sensors hold on 30 s for any blip)
+CHATTER_WINDOW_S = 1800.0  # ... a sensor that, over this window, keeps firing with nothing else agreeing
+CHATTER_ON_S = 600.0       #     (on this long in all, or
+CHATTER_EDGES = 8          #      turned on this often) confirms nothing by itself
 LINK_HOLD_MAX_S = 600.0   # Wi-Fi sensing alone keeps a room occupied at most this long after another source last agreed
 
 
@@ -106,8 +110,14 @@ class SecondSign:
     """Sensors set to "needs a second sign" (e.g. an outdoor camera's motion, which plants,
     rain or headlights set off): a blip counts only when, within CONFIRM_S, the same sensor
     fires again, another sensor of the room fires, or the room's Wi-Fi score crosses the
-    threshold; or when it stays on CONFIRM_HOLD_S (a lone blip lasts a few seconds).
-    Unconfirmed, it is passed on as off, with `waiting` set."""
+    threshold; or when it stays on CONFIRM_HOLD_S longer than its usual shortest spell (a
+    lone blip lasts that long: a few seconds, or the 30 s many motion sensors hold on for).
+    Unconfirmed, it is passed on as off, with `waiting` set.
+
+    A sensor that keeps firing alone (over CHATTER_WINDOW_S: on CHATTER_ON_S in all, or
+    CHATTER_EDGES times, and no other sign in its room) is chattering: plants, water or
+    traffic in view. It then counts only while another sensor or the Wi-Fi agrees, even
+    while it stays on; its own repeats and long "on" spells no longer confirm it."""
 
     def __init__(self):
         self.edges: dict[str, list[float]] = {}      # sensor -> times it turned on
@@ -115,6 +125,21 @@ class SecondSign:
         self.on_since: dict[str, float] = {}
         self.ok: dict[str, bool] = {}                 # confirmed for its current blip
         self.evidence: dict[str, float] = {}          # zone -> last time something else saw movement
+        self.spells: dict[str, list[list[float]]] = {}  # sensor -> [on, off] spells in CHATTER_WINDOW_S
+        self.chatter: dict[str, bool] = {}
+        self.lengths: dict[str, list[float]] = {}     # sensor -> its last finished spells, seconds
+
+    def _blip_s(self, name: str) -> float:
+        """How long this sensor stays on for a mere blip: the lower quartile of its last spells."""
+        ls = sorted(self.lengths.get(name, []))
+        return ls[len(ls) // 4] if len(ls) >= 4 else 0.0
+
+    def _chattering(self, name: str, t: float, z: str) -> bool:
+        lo = t - CHATTER_WINDOW_S
+        sp = self.spells[name] = [x for x in self.spells.get(name, []) if x[1] >= lo]
+        on_s = sum(min(b, t) - max(a, lo) for a, b in sp)
+        busy = on_s >= CHATTER_ON_S or sum(a >= lo for a, _ in sp) >= CHATTER_EDGES
+        return busy and t - self.evidence.get(z, -1e18) > CHATTER_WINDOW_S
 
     @staticmethod
     def _on(node: dict) -> bool:
@@ -138,6 +163,13 @@ class SecondSign:
             if on and not self.was_on.get(name):
                 self.edges.setdefault(name, []).append(t)
                 self.on_since[name] = t
+                self.spells.setdefault(name, []).append([t, t])
+            if on:
+                self.spells[name][-1][1] = t
+            elif self.was_on.get(name):
+                ls = self.lengths.setdefault(name, [])
+                ls.append(t - self.on_since.get(name, t))
+                del ls[:-20]
             self.was_on[name] = on
             self.edges[name] = [e for e in self.edges.get(name, []) if t - e <= CONFIRM_S]
             if not on:
@@ -145,15 +177,21 @@ class SecondSign:
                 out[name] = n
                 continue
             z = n["zone"]
-            others = any(m is not n and m.get("zone") == z and m.get("confirm")
+            others = any(m is not n and m.get("zone") == z and m.get("confirm") and not self.chatter.get(k)
                          and any(t - e <= CONFIRM_S for e in self.edges.get(k, [])) for k, m in csi.items())
-            if (self.ok.get(name) or len(self.edges[name]) >= 2 or others
-                    or t - self.on_since.get(name, t) >= CONFIRM_HOLD_S
-                    or t - self.evidence.get(z, -1e18) <= CONFIRM_S):
+            agreed = others or t - self.evidence.get(z, -1e18) <= CONFIRM_S
+            chatter = self.chatter[name] = self._chattering(name, t, z)
+            if chatter:
+                own = False                              # only another sign counts, even while it stays on
+            else:
+                own = (self.ok.get(name) or len(self.edges[name]) >= 2
+                       or t - self.on_since.get(name, t) >= CONFIRM_HOLD_S + self._blip_s(name))
+            if own or agreed:
                 self.ok[name] = True
                 out[name] = n
             else:
-                out[name] = {**n, "moving": False, "motion": False, "norm": None, "waiting": True}
+                self.ok[name] = False
+                out[name] = {**n, "moving": False, "motion": False, "norm": None, "waiting": True, "chatter": chatter}
         return out
 
 

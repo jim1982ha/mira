@@ -94,3 +94,69 @@ def test_a_doorbell_visit_is_caught_from_its_motion_events():
         if det.evaluate(t0 + s, {"Door cam": _cam(on)})["zones"]["Garden"]["motion"] and caught is None:
             caught = s
     assert caught is not None and caught <= 30
+
+
+def _run(det, spells, until, step=5.0, zone="Garden", others=None, start=0.0):
+    """Feed a sensor that is on during `spells` [(on, off) seconds]; the times its room showed movement."""
+    moved = []
+    t = start
+    while t < until:
+        on = any(a <= t < b for a, b in spells)
+        nodes = {"Cam": _cam(on, zone)}
+        if others:
+            nodes.update(others(t))
+        if det.evaluate(1_800_000_000.0 + t, nodes)["zones"][zone]["motion"]:
+            moved.append(t)
+        t += step
+    return moved
+
+
+def test_a_motion_sensor_that_holds_on_30s_for_any_blip_needs_more_than_that():
+    """Many motion sensors stay on 30 s for the slightest blip: once MIRA has seen that, a
+    30 s spell is a blip, not someone standing there."""
+    det = _det()
+    spells = [(i * 600.0, i * 600.0 + 30) for i in range(8)]       # one 30 s blip every 10 minutes
+    moved = _run(det, spells, 8 * 600.0)
+    assert not [t for t in moved if t >= 4 * 600.0]                  # learnt after 4 blips
+    assert _run(det, [(5000.0, 5100.0)], 5200.0, start=4800.0)       # but 100 s on still counts
+
+
+def test_a_sensor_that_keeps_firing_alone_stops_counting():
+    """A doorbell camera seeing traffic: on 10 s every 45 s for an hour, nothing else agreeing."""
+    det = _det()
+    spells = [(i * 45.0, i * 45.0 + 10) for i in range(80)]
+    moved = _run(det, spells, 3600.0)
+    assert moved and max(moved) < 600                                 # counted at first, then not
+
+
+def test_a_sensor_on_for_an_hour_alone_stops_counting():
+    """An outdoor sensor stuck on (plants, water in view): it counts at first, not for the hour."""
+    det = _det()
+    moved = _run(det, [(0.0, 3700.0)], 3700.0)
+    assert moved and max(moved) <= 700
+
+
+def test_a_chattering_sensor_still_counts_with_another_sign():
+    det = _det()
+    spells = [(i * 45.0, i * 45.0 + 10) for i in range(80)]
+    other = lambda t: {"PIR": _cam(3000 <= t < 3010, confirm=False)}   # noqa: E731
+    moved = _run(det, spells, 3600.0, others=other)
+    assert any(3000 <= t <= 3130 for t in moved)
+
+
+def test_a_chattering_sensor_counts_again_once_quiet():
+    det = _det()
+    spells = [(i * 45.0, i * 45.0 + 10) for i in range(40)]          # 30 minutes of chatter
+    spells += [(4000.0 + i * 20, 4000.0 + i * 20 + 10) for i in range(4)]   # a visit after 20 quiet minutes
+    moved = _run(det, spells, 4200.0)
+    assert any(t >= 4000 for t in moved)
+
+
+def test_the_room_says_why_the_sensor_is_ignored():
+    from mira.devicestate import sensor_now
+    det = _det()
+    out = None
+    for i in range(80):
+        out = det.evaluate(1_800_000_000.0 + i * 45.0, {"Cam": _cam(True)})
+        det.evaluate(1_800_000_000.0 + i * 45.0 + 10, {"Cam": _cam(False)})
+    assert out["csi"]["Cam"]["chatter"] and "nothing else agreeing" in sensor_now(out["csi"]["Cam"])

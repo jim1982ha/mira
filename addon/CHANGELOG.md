@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.1.50
+
+- **Needs a second sign** is stricter with sensors that keep firing alone.
+  One that was on for 10 of the last 30 minutes, or turned on 8 times, with
+  nothing else in its room agreeing, counts only while another sensor or
+  the Wi-Fi agrees, even while it stays on. A real visit after a quiet spell
+  still counts at once.
+- "Stays on 20 s" now means 20 s beyond the sensor's own shortest spell:
+  many motion sensors stay on 30 s for any blip, which used to confirm every
+  blip.
+- Replayed on a morning with nobody home: an outdoor motion sensor on for
+  170 minutes and a doorbell camera seeing traffic now count for none of it.
+
 ## 0.1.49
 
 - A presence sensor's **people positions** are now one X box and one Y box

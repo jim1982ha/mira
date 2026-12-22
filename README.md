@@ -357,7 +357,11 @@ plants, rain or headlights) can be set to **Needs a second sign** in
 Settings (`confirm: true` in the sensor): a blip then counts only if, within
 2 minutes, the same sensor fires again, another sensor of the room fires, or
 the room's Wi-Fi score goes over the threshold. Staying on for 20 seconds
-counts too (someone standing in view; a lone blip lasts a few seconds).
+counts too (someone standing in view), on top of the sensor's own shortest
+"on": many motion sensors hold on 30 s for any blip, and MIRA learns that.
+A sensor that keeps firing with nothing else agreeing (on 10 of the last 30
+minutes, or 8 times) is chattering: until it quiets down it counts only
+while another sensor or the Wi-Fi agrees, and its card says so.
 
 A motion entity can also be a Home Assistant **event entity** (`event.…`),
 as some doorbells and cameras report their ring or motion: each new event

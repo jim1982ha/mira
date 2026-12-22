@@ -53,6 +53,8 @@ def sensor_now(n: dict) -> str:
         return "entity not found in Home Assistant"
     if not n.get("online"):
         return "offline"
+    if n.get("waiting") and n.get("chatter"):
+        return "keeps firing with nothing else agreeing: counts only with another sign"
     if n.get("waiting"):
         return "a blip, waiting for a second sign"
     if n.get("moving"):
