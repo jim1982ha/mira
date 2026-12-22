@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.53
+
+- A device moved to another floor in the floor plan editor keeps its real
+  height when that height came from the 3D model. It used to keep the number
+  measured from its old floor, and was drawn a storey too high (or low).
+  A height typed by hand still means "above this floor".
+- Placing from the 3D model: an entity a storey above its room's floor (a
+  staircase spans two floors) goes on the floor its height says.
+
 ## 0.1.52
 
 - **Saving settings no longer cancels a calibration.** A Save used to build

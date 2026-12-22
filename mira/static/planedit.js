@@ -36,7 +36,7 @@
     const e = {
       size: [...size],
       // floors: [] for a single floor; pics[i]: floor i's picture {url, el (loaded), file (new, to upload)}
-      floors: FL.list.map((f) => ({ name: f.name, y: f.y })), floor: 0, apFloors: clone(lay.ap_floors || {}), devFloors: clone(lay.dev_floors || {}), byHand: new Set(lay.by_hand || []), modelIds: new Set(),
+      floors: FL.list.map((f) => ({ name: f.name, y: f.y })), floor: 0, apFloors: clone(lay.ap_floors || {}), devFloors: clone(lay.dev_floors || {}), byHand: new Set(lay.by_hand || []), modelIds: new Set(), typedZ: new Set(),
       pics: (FL.list.length ? FL.list.map((f) => f.image_url) : [lay.image_url]).map((url) => ({ url: url || null, el: null, file: null })),
       rooms: Object.entries(lay.rooms || {}).map(([name, r]) => ({ name, x: r[0], y: r[1], w: r[2], h: r[3], pts: Array.isArray(r[4]) ? clone(r[4]) : null, floor: FL.room(name) })),
       udr: lay.udr ? [...lay.udr] : null, anchors: clone(lay.anchors || {}), csi: clone(lay.csi || {}), aps: clone(lay.aps || {}),
@@ -285,8 +285,7 @@
       const c = clampPt(pt), p = drag.p;
       ed[p.kind][p.key] = [c.x, c.y]; ed.byHand.add(p.kind + ":" + p.key); ed.autoIds.delete(p.kind + ":" + p.key);
       if (srcFor === p.kind + ":" + p.key) fillHand(srcFor);
-      if (p.kind === "aps" && ed.floors.length) { if (ed.floor) ed.apFloors[p.key] = ed.floor; else delete ed.apFloors[p.key]; p.away = false; }
-      if (p.kind !== "aps" && ed.floors.length) { ed.devFloors[p.key] = ed.floor; p.away = false; }
+      if (ed.floors.length) { putOnFloor(p.kind, p.key, ed.floor, p.zone); p.away = false; }
       if (p.kind === "aps") recalcAuto();          // other radios may follow (e.g. the gateway's own Wi-Fi)
     } else if (drag.type === "move") {
       const r = ed.rooms[drag.i], r0 = drag.r0;
@@ -401,6 +400,18 @@
   const AUTO = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v3M12 18v3M3 12h3M18 12h3"/><circle cx="12" cy="12" r="4"/></svg>';
   const KIND_LABEL = { aps: "Access point", anchors: "Wi-Fi device", csi: "Sensor" };
   const ptFloor = (p) => (p.kind === "aps" ? apFloor(p.key) : devFloor(p.key, p.zone));
+  /* Put a device on floor f. A height that came from the 3D model is a height in the house, so
+   * it is kept there: its metres above the floor change by the floors' difference (a device the
+   * model put on the wrong floor, moved to the right one, kept the old number and floated a
+   * storey too high). A height typed by hand means "above this floor" and stays as typed. */
+  function putOnFloor(kind, key, f, zone) {
+    const id = kind + ":" + key, was = kind === "aps" ? apFloor(key) : devFloor(key, zone);
+    if (kind === "aps") { if (f) ed.apFloors[key] = f; else delete ed.apFloors[key]; } else ed.devFloors[key] = f;
+    const h = ed.heights[id], a = ed.floors[was], b = ed.floors[f];
+    if (h == null || was === f || !ed.frame || !a || !b || !ed.modelIds.has(id) || ed.typedZ.has(id)) return;
+    const unit = ed.frame[2] > 200 ? 100 : 1;
+    ed.heights[id] = Math.round(Math.min(50, Math.max(0, h + (a.y - b.y) / unit)) * 100) / 100;
+  }
   function renderDevs() {
     const all = allPoints(), many = ed.floors.length > 1;
     const nameOf = (p) => p.label.split(" · ")[0];
@@ -454,7 +465,7 @@
     if (!p) return;
     if (!ed[kind][key]) { const c = clampPt(p); ed[kind][key] = [c.x, c.y]; }
     ed.byHand.add(kind + ":" + key);   // keep it where it stands (inside the plan): its room may not be on that floor
-    if (kind === "aps") { if (f) ed.apFloors[key] = f; else delete ed.apFloors[key]; } else ed.devFloors[key] = f;
+    putOnFloor(kind, key, f, p.zone);
     recalcAuto(); renderDevs(); draw();
   });
   /* Display menu */
@@ -562,6 +573,7 @@
     if (!srcFor) return;
     const v = parseFloat(q("peZ").value);
     if (q("peZ").value === "" || !isFinite(v)) delete ed.heights[srcFor]; else ed.heights[srcFor] = Math.min(50, Math.max(0, v));
+    ed.typedZ.add(srcFor);                                     // typed: metres above its floor, whatever floor it moves to
   });
   q("peSrcMenu").addEventListener("click", (e) => { const b = e.target.closest("[data-src]"); if (b && !b.disabled && srcFor) setSource(srcFor, b.dataset.src); });
   for (const [c, svg] of [["auto", AUTO], ["model", CUBE], ["hand", HAND]]) q("peSrcMenu").querySelector(`.pe-src.${c}`).innerHTML = svg;
@@ -577,9 +589,9 @@
     const id = placing, [kind, key] = splitId(id), c = clampPt(pt);
     placing = null; cv.style.cursor = "";
     ed[kind][key] = [c.x, c.y]; ed.byHand.add(id); ed.autoIds.delete(id);
-    if (ed.floors.length) { if (kind === "aps") { if (ed.floor) ed.apFloors[key] = ed.floor; else delete ed.apFloors[key]; } else ed.devFloors[key] = ed.floor; }
-    recalcAuto(); updatePanel();
-    const p = pointOf(id); say(`${p ? p.label.split(" · ")[0] : key} placed. Save to keep.`);
+    const p = pointOf(id);
+    if (ed.floors.length) putOnFloor(kind, key, ed.floor, p && p.zone);
+    recalcAuto(); updatePanel(); say(`${p ? p.label.split(" · ")[0] : key} placed. Save to keep.`);
   }
   q("peDevsAll").addEventListener("click", () => { ed.hidden.clear(); renderDevs(); draw(); });
   q("peDevsNone").addEventListener("click", () => { for (const p of allPoints()) if (p.key !== picked) ed.hidden.add(p.kind + ":" + p.key); renderDevs(); draw(); });
@@ -767,7 +779,8 @@
     const floorAt = (e, p, zone) => {
       if (ed.floors.length < 2) return 0;
       const fz = [...new Set(ed.rooms.filter((r) => zone && (r.name === zone || r.name.startsWith(zone + " ("))).map((r) => r.floor || 0))];
-      if (fz.length === 1) return fz[0];
+      const up = fz.length === 1 && ed.floors[fz[0] + 1];   // the room's one floor, unless the entity stands a storey above it (a staircase)
+      if (fz.length === 1 && !(e.y != null && up && e.y >= up.y + 0.6 * unit)) return fz[0];
       if (e.y != null) { let f = 0; ed.floors.forEach((x, i) => { if (!i || e.y >= x.y + 0.6 * unit) f = i; }); return f; }
       const r = ed.rooms.find((r) => p[0] >= r.x && p[0] <= r.x + r.w && p[1] >= r.y && p[1] <= r.y + r.h && (!r.pts || window.PresenceInPoly({ x: p[0], y: p[1] }, polyPts(r))));
       return r ? r.floor || 0 : 0;
