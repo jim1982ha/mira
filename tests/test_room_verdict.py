@@ -58,3 +58,23 @@ def test_the_rain_sentence_uses_the_detectors_factor():
     zone = {**_v(wet=True), "wifi_score": 0.5}
     state = {"zones": {"Garden": zone}, "threshold": THR, "detector": {"rain_factor": 3}}
     assert any("3 times the usual change" in s for s in explain("Garden", state, T))
+
+
+def test_diag_rooms_is_small_and_says_why():
+    """api/diag?rooms=1: what a remote check needs, well under a 50 KB proxy answer."""
+    import json
+
+    from mira.web import Request, Shared, handle, Deps
+    zones = {f"Room {i}": {**_v(wifi_hits=1), "score": 2.0, "wifi_score": 2.0, "why": ["Wi-Fi: score 2.0 is over the threshold 1.5."]}
+             for i in range(25)}
+    csi = {f"Cam {i}": {"zone": f"Room {i % 25}", "type": "motion", "online": True, "confirm": True, "waiting": True,
+                        "chatter": True, "now": "keeps firing with nothing else agreeing", "missing": [], "score": None}
+           for i in range(40)}
+    shared = Shared()
+    shared.update({"t": T, "zones": zones, "csi": csi, "threshold": THR, "calibrating": False, "anchors": {}})
+    r = handle(Deps(shared, None, None, None, ""), Request("GET", "/api/diag", {"rooms": "1"}))
+    body = json.loads(r.body)
+    assert len(r.body) < 20_000 and body["rooms"]["Room 3"]["rules"] == ["wifi"]
+    assert body["sensors"]["Cam 3"]["chatter"] is True and "missing" not in body["sensors"]["Cam 3"]
+    one = json.loads(handle(Deps(shared, None, None, None, ""), Request("GET", "/api/diag", {"rooms": "1", "room": "Room 3"})).body)
+    assert list(one["rooms"]) == ["Room 3"] and set(one["sensors"]) == {"Cam 3", "Cam 28"}

@@ -99,6 +99,11 @@ Settings screen saves `config.yaml` there. Secrets come from `.env`, never from
    1 hour when the home can stay empty that long). Use the **▾** next to it to calibrate one room while you are in
    another. Without a calibration MIRA learns a baseline on its own, but a
    deliberate one is better. Calibrate again after moving furniture or devices.
+   **What stops a calibration:** restarting MIRA (an add-on update or restart,
+   a container rebuild), importing a backup, starting another calibration, or
+   a Save in Settings that removes every room being calibrated. A stopped
+   calibration learns nothing and keeps the previous one. Anything else,
+   including saving other settings or the floor plan, lets it run to its end.
 
 ### Command line checks (Docker)
 
@@ -473,7 +478,9 @@ The traffic is negligible.
   rain, headlights) → tick **Needs a second sign** on it (see CSI and radar
   sensors).
 * Troubleshooting, read-only: `api/explain?zone=<room>&t=<unix time>` says
-  why a room was flagged; `api/diag` gives each device's calibration and
+  why a room was flagged; `api/diag?rooms=1` (`&room=<room>` for one) says
+  why each room shows its state now, with each sensor's verdict, in a few KB;
+  `api/diag` gives each device's calibration and
   recent signal windows; `api/diag?aps=1` shows how the access points hear
   each other in UniFi's neighbour scans, with a summary of what those scans
   hold.

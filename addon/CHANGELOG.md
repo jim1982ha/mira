@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.54
+
+- `api/diag?rooms=1` (read-only; `&room=<room>` for one): why each room shows
+  its state now, with the rules that decided it and each sensor's verdict
+  ("waiting for a second sign", "keeps firing alone"), in a few KB.
+- The README and the Documentation tab say what stops a calibration: an
+  add-on update or restart, importing a backup, or starting another one.
+  Saving settings doesn't.
+
 ## 0.1.53
 
 - A device moved to another floor in the floor plan editor keeps its real

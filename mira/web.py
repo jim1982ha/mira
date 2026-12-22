@@ -446,6 +446,8 @@ def _diag(d: Deps, req: Request):
         keep = ("source", "size", "floors", "model_url", "model_frame", "udr", "anchors", "csi", "aps",
                 "dev_floors", "ap_floors", "room_floors", "by_hand", "auto_ids", "heights")
         return ok({k: lay[k] for k in keep if k in lay} | {"rooms": sorted(lay.get("rooms") or {})})
+    if req.query.get("rooms"):
+        return ok(rooms_now(d.shared.read("state") or {}, req.query.get("room", "")))
     if req.query.get("aps"):
         try:
             links, summary = d.discovery.ap_links()
@@ -471,6 +473,21 @@ def _diag(d: Deps, req: Request):
         out[ap] = keep
     return ok({"mac": mac, "name": (anchors.get(mac) or {}).get("name", ""), "zone": (anchors.get(mac) or {}).get("zone", ""),
                "calibration": {k.partition("@")[2]: v for k, v in cal.items() if k.split("@")[0] == mac}, "windows": out})
+
+
+def rooms_now(state: dict, room: str = "") -> dict:
+    """Why each room shows what it shows, small enough for a remote check (api/diag?rooms=1,
+    `&room=` for one): each room's state, the rules that decided it and their sentences, and
+    each sensor's verdict ("waiting for a second sign", "keeps firing alone")."""
+    zones = {z: v for z, v in (state.get("zones") or {}).items() if not room or z == room}
+    sens = {name: {k: n.get(k) for k in ("zone", "type", "online", "confirm", "waiting", "chatter", "now") if n.get(k) is not None}
+            for name, n in (state.get("csi") or {}).items() if n.get("zone") in zones}
+    return {"t": state.get("t"), "calibrating": state.get("calibrating"), "calib_until": state.get("calib_until"),
+            "threshold": state.get("threshold"),
+            "rooms": {z: {"state": v.get("state"), "rules": v.get("rules") or [], "why": v.get("why") or [],
+                          "wifi_score": v.get("wifi_score"), "last_motion": v.get("last_motion"), "rain": v.get("rain")}
+                      for z, v in zones.items()},
+            "sensors": sens}
 
 
 AGREEMENT_THRESHOLDS = (1.0, 1.5, 2.0, 3.0, 4.0)   # what the Wi-Fi vs sensor table compares, plus the current one

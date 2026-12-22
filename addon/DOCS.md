@@ -17,7 +17,9 @@ already measures, with a live 2D / 3D floor plan, a timeline and replay.
      home, draw the rooms and place the devices (from the model, by MIRA,
      or by hand with X, Y and height).
 4. Leave the rooms empty and press **Calibrate** (5 minutes to 1 hour; the
-   longer, the steadier).
+   longer, the steadier). Don't update or restart the add-on, or import a
+   backup, while it runs: that stops it (the previous calibration stays).
+   Saving settings is fine.
 
 A camera or motion sensor that false alarms on its own (outdoors: plants,
 rain, headlights) can be set to **Needs a second sign** under its card: a
