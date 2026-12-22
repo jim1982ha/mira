@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.49
+
+- A presence sensor's **people positions** are now one X box and one Y box
+  per person (up to 3), each picked from Home Assistant's list and checked
+  like the other fields. Picking person 1's X fills in its Y, and persons 2
+  and 3 when the board has them.
+
 ## 0.1.48
 
 - **Weak devices** (Settings → Detection, −67 dBm by default): a device whose

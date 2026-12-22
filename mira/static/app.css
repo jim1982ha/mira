@@ -444,6 +444,11 @@ select.open { outline: 2px solid var(--accent); outline-offset: 1px; }
 .st-more > summary { cursor: pointer; font-size: 12.5px; color: var(--mut); padding: 2px 0; }
 .st-more-body { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 12px; margin-top: 8px; }
 .st-more-body .st-wide { grid-column: 1 / -1; }
+.st-pos { display: grid; gap: 8px; }
+.st-pos-h { display: grid; gap: 2px; font-size: 12.5px; color: var(--mut); }
+.st-pos-rows { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 12px; }
+.st-pos [data-posadd] { justify-self: start; }
+@media (max-width: 720px) { .st-pos-rows { grid-template-columns: 1fr; } }
 @media (max-width: 720px) { .st-more-body { grid-template-columns: 1fr; } }
 /* floor plan editor: zoom controls on the plan, and the device list */
 .pe-stage { position: relative; min-width: 0; min-height: 0; }

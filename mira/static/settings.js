@@ -28,6 +28,47 @@
   /* Set up enough to fold away: its main entity is filled in. */
   const entField = (k, label, v, ph, list = "stEntBin", wide = false, hint = "") =>
     `<label${wide ? ' class="st-wide"' : ""}>${label}<input data-k="${k}" value="${esc(v)}" placeholder="${ph}" pattern="${ENT}" spellcheck="false" list="${list}"><small class="ent-chk"></small>${hint ? `<small class="st-hint">${hint}</small>` : ""}</label>`;
+  /* People positions: one X and one Y entity per tracked person (the radar tracks up to 3),
+   * stored as one "x1 y1 x2 y2" string. */
+  const MAX_PEOPLE = 3;
+  const posRow = (n, x = "", y = "") =>
+    `<label>Person ${n} X<input data-pos="x" value="${esc(x)}" placeholder="sensor.…_target_${n}_x" pattern="${ENT}" spellcheck="false" list="stEntX"><small class="ent-chk"></small></label>` +
+    `<label>Person ${n} Y<input data-pos="y" value="${esc(y)}" placeholder="sensor.…_target_${n}_y" pattern="${ENT}" spellcheck="false" list="stEntY"><small class="ent-chk"></small></label>`;
+  function posFields(spec) {
+    const ids = String(spec || "").replace(/,/g, " ").split(/\s+/).filter(Boolean);
+    const pairs = [];
+    for (let i = 0; i + 1 < ids.length && pairs.length < MAX_PEOPLE; i += 2) pairs.push([ids[i], ids[i + 1]]);
+    if (!pairs.length) pairs.push(["", ""]);
+    return `<div class="st-wide st-pos" data-posbox><div class="st-pos-h">People positions<small class="st-hint">Each person's X and Y in mm. The plan then draws people where the radar sees them.</small></div>
+      <div class="st-pos-rows">${pairs.map((p, i) => posRow(i + 1, p[0], p[1])).join("")}</div>
+      <button type="button" class="btn small ghost" data-posadd${pairs.length >= MAX_PEOPLE ? " hidden" : ""}>+ Another person</button></div>`;
+  }
+  function addPosRow(box, x = "", y = "") {
+    const rows = box.querySelector(".st-pos-rows"), n = rows.querySelectorAll('[data-pos="x"]').length + 1;
+    if (n > MAX_PEOPLE) return null;
+    rows.insertAdjacentHTML("beforeend", posRow(n, x, y));
+    box.querySelector("[data-posadd]").hidden = n >= MAX_PEOPLE;
+    return rows;
+  }
+  /* X picked: fill its Y, and the other people when the board names them the same way (…_target_1_x → _2_, _3_) */
+  function fillPos(inp) {
+    if (!ents) return;
+    const v = inp.value.trim(), has = (id) => ents.some((e) => e.id === id);
+    const yOf = (x) => x.replace(/x(?=[^x]*$)/, "y");
+    const yIn = inp.closest("label").nextElementSibling.querySelector("input");
+    const free = (i) => !i.value.trim() || !has(i.value.trim());   // empty, or not an entity Home Assistant knows
+    if (free(yIn) && has(yOf(v))) { yIn.value = yOf(v); checkOne(yIn); }
+    const m = v.match(/^(.*\D)1(\D*x\D*)$/);
+    if (!m || inp !== inp.closest("[data-posbox]").querySelector('[data-pos="x"]')) return;
+    const box = inp.closest("[data-posbox]");
+    for (let n = 2; n <= MAX_PEOPLE; n++) {
+      const x = m[1] + n + m[2]; if (!has(x) || !has(yOf(x))) break;
+      const xs = box.querySelectorAll('[data-pos="x"]');
+      if (xs[n - 1]) { if (free(xs[n - 1])) { xs[n - 1].value = x; const yy = xs[n - 1].closest("label").nextElementSibling.querySelector("input"); if (free(yy)) yy.value = yOf(x); } }
+      else addPosRow(box, x, yOf(x));
+    }
+    box.querySelectorAll("[data-pos]").forEach(checkOne);
+  }
   /* A sensor's settings: only the fields of its type, the rarely needed ones under "More". */
   function sensorBox(sn, standalone, open = null, type = null) {
     sn = sn || {};
@@ -44,7 +85,7 @@
         entField("moving_entity", "Moving entity · optional", sn.moving_entity, "binary_sensor.…_moving", "stEntBin", false, "On while they move.");
       more = entField("score_entity", "Movement score entity", sn.score_entity, "sensor.…_movement", "stEntNum") +
         `<label>Score that counts as movement<input data-k="score_threshold" type="number" step="any" min="0" value="${esc(sn.score_threshold ?? "")}" placeholder="1"></label>` +
-        `<label class="st-wide" title="Each tracked person's X and Y in mm, as pairs: target 1 X, target 1 Y, target 2 X…">People positions X Y<input data-k="target_entities" value="${esc(sn.target_entities)}" placeholder="sensor.…_target_1_x sensor.…_target_1_y" spellcheck="false"><small class="st-hint">The plan then draws people where the radar sees them.</small></label>` +
+        posFields(sn.target_entities) +
         entField("wifi_motion_entity", "Wi-Fi sensing on the same board", sn.wifi_motion_entity, "binary_sensor.…_wifi_motion", "stEntBin", false,
           "Supports a room already flagged, never starts presence alone.") +
         entField("wifi_rate_entity", "Its Wi-Fi reading rate", sn.wifi_rate_entity, "sensor.…_csi_rate", "stEntNum", false, "Ignored below 10 readings a second.") +
@@ -114,6 +155,9 @@
     const o = { kind: KIND[box.dataset.type] || "radar" };
     box.querySelectorAll("[data-k]").forEach((i) => { const v = i.value.trim(); if (v !== "") o[i.dataset.k] = i.dataset.k === "score_threshold" ? Number(v) : v; });
     box.querySelectorAll("[data-c]").forEach((i) => { if (i.checked) o[i.dataset.c] = true; });
+    const xs = [...box.querySelectorAll('[data-pos="x"]')], ys = [...box.querySelectorAll('[data-pos="y"]')];
+    const pos = xs.map((x, i) => [x.value.trim(), (ys[i] && ys[i].value.trim()) || ""]).filter(([x, y]) => x && y).flat();
+    if (pos.length) o.target_entities = pos.join(" ");
     return o;
   }
   function collect() {
@@ -205,10 +249,13 @@
       if (!r.ok) throw new Error(j.error || r.statusText);
       ents = j.entities; entErr = "";
     } catch (e) { ents = null; entErr = e.message; }
-    if (!$("stEntBin")) dlg.insertAdjacentHTML("beforeend", '<datalist id="stEntBin"></datalist><datalist id="stEntNum"></datalist><datalist id="stEntAll"></datalist>');
+    if (!$("stEntBin")) dlg.insertAdjacentHTML("beforeend", '<datalist id="stEntBin"></datalist><datalist id="stEntNum"></datalist><datalist id="stEntAll"></datalist><datalist id="stEntX"></datalist><datalist id="stEntY"></datalist>');
     const opt = (e) => `<option value="${esc(e.id)}">${esc(e.name)}</option>`;
     $("stEntBin").innerHTML = (ents || []).filter((e) => /^(binary_sensor|event)\./.test(e.id)).map(opt).join("");   // event: a doorbell's ring or motion
     $("stEntNum").innerHTML = (ents || []).filter((e) => e.id.startsWith("sensor.")).map(opt).join("");
+    const nums = (ents || []).filter((e) => e.id.startsWith("sensor."));
+    const axis = (a) => { const hit = nums.filter((e) => new RegExp(`(^|_)${a}($|_)`).test(e.id.split(".")[1])); return (hit.length ? hit : nums).map(opt).join(""); };
+    $("stEntX").innerHTML = axis("x"); $("stEntY").innerHTML = axis("y");   // a radar's target_1_x…, else every sensor
     $("stEntAll").innerHTML = (ents || []).filter((e) => /rain|weather|precip/.test(e.id) || e.id.startsWith("weather.")).map(opt).join("");
     checkAll();
   }
@@ -234,9 +281,13 @@
     out.classList.add("bad");
     out.innerHTML = "Not found in Home Assistant." + (sug.length ? " Did you mean " + sug.map((id) => `<button type="button" class="link" data-use="${esc(id)}">${esc(id)}</button>`).join(" or ") + "?" : "");
   }
-  function checkAll() { dlg.querySelectorAll('[data-k$="_entity"]').forEach(checkOne); }
-  dlg.addEventListener("focusout", (e) => { if (e.target.matches && e.target.matches('[data-k$="_entity"]')) checkOne(e.target); });
+  const ENT_IN = '[data-k$="_entity"], [data-pos]';
+  function checkAll() { dlg.querySelectorAll(ENT_IN).forEach(checkOne); }
+  dlg.addEventListener("focusout", (e) => { if (e.target.matches && e.target.matches(ENT_IN)) checkOne(e.target); });
+  dlg.addEventListener("change", (e) => { if (e.target.matches && e.target.matches('[data-pos="x"]')) fillPos(e.target); });
   dlg.addEventListener("click", (e) => {
+    const pa = e.target.closest("[data-posadd]");
+    if (pa) { addPosRow(pa.closest("[data-posbox]")); dirty = true; return; }
     const b = e.target.closest("[data-use]"); if (!b) return;
     const inp = b.closest("label").querySelector("input"); inp.value = b.dataset.use; dirty = true; checkOne(inp);
   });
