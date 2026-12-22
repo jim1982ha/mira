@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.1.55
+
+- Floors of a 3D model that tags its levels (`vk_level`) are now where one
+  walks: each upper level's largest floor surface in its first metre. MIRA
+  used the level's lowest piece, which can hang below the slab (in one villa
+  20 cm under it, 2.80 m instead of 3.10 m), so the floors were split at the
+  wrong height in 3D.
+- Opening the floor plan editor brings saved floor heights up to date with
+  the model, and places the model's devices again from them (saved at once
+  when nothing else was edited). No need to upload the model again.
+
 ## 0.1.54
 
 - `api/diag?rooms=1` (read-only; `&room=<room>` for one): why each room shows

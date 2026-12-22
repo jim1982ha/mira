@@ -137,7 +137,7 @@ function placedEntities(root, data, W) {
  * large surfaces face up, at least 2.2 m apart and with room for a storey above. */
 export function findFloors(root, box) {
   const unit = box.maxX - box.minX > 200 ? 100 : 1;             // the same rule as the plan scale: > 200 wide is in cm
-  const levels = {};
+  const levels = {}, parts = {};
   root.traverse((o) => {
     const u = o.userData || {};
     if (u.vk_level == null || u.vk_role !== "structure" || String(u.vk_exterior) === "True") return;
@@ -145,14 +145,20 @@ export function findFloors(root, box) {
     if (b.isEmpty()) return;
     const k = String(u.vk_level);
     levels[k] = Math.min(levels[k] ?? Infinity, b.min.y);
+    (parts[k] = parts[k] || []).push(o);
   });
-  let ys = Object.keys(levels).sort((a, b) => +a - +b).map((k) => levels[k]);
+  const keys = Object.keys(levels).sort((a, b) => +a - +b);
+  // a level's floor is where one walks: its largest upward surface in its first metre. Its
+  // lowest point can be a piece hanging below the slab (a stair, a beam, a window frame), 20 cm
+  // under the floor in one exported villa, which cut its storeys at the wrong height.
+  let ys = keys.map((k, i) => (i ? walkOn(parts[k], levels[k], levels[k] + 1.0 * unit, unit) ?? levels[k] : levels[k]));
   if (ys.length < 2) ys = flatFloors(root, box, unit);
   return ys.length < 2 ? [] : ys.map((y, i) => ({ name: `Floor ${i + 1}`, y: Math.round(y * 1000) / 1000 }));
 }
-function flatFloors(root, box, unit) {
+/* Upward-facing area per 10 cm of height, over the meshes under `roots` (all meshes: root). */
+function upAreas(roots, unit) {
   const bin = 0.1 * unit, bins = new Map(), a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), n = new THREE.Vector3();
-  root.traverse((o) => {
+  for (const root of roots) root.traverse((o) => {
     if (!o.isMesh || !o.geometry || !o.geometry.attributes.position || !visibleInTree(o)) return;
     const pos = o.geometry.attributes.position, idx = o.geometry.index, m = o.matrixWorld;
     const tri = idx ? idx.count / 3 : pos.count / 3, step = Math.max(1, Math.floor(tri / 20000));   // big meshes: a sample is enough
@@ -166,6 +172,17 @@ function flatFloors(root, box, unit) {
       bins.set(k, (bins.get(k) || 0) + area * step);
     }
   });
+  return { bins, bin };
+}
+/* The height of the largest upward surface between lo and hi, or null. */
+function walkOn(objs, lo, hi, unit) {
+  const { bins, bin } = upAreas(objs, unit);
+  let best = null, top = 0;
+  for (const [k, v] of bins) { const y = k * bin; if (y >= lo - bin && y <= hi && v > top) { top = v; best = y; } }
+  return best;
+}
+function flatFloors(root, box, unit) {
+  const { bins, bin } = upAreas([root], unit);
   const top = Math.max(...bins.values(), 0), peaks = [];
   for (const [k, v] of [...bins].sort((x, y) => x[0] - y[0])) {
     if (v < top * 0.15) continue;

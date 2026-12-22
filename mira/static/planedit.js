@@ -89,11 +89,19 @@
       const info = await loadedModelInfo();
       if (ed !== mine) return;                                        // closed or reopened meanwhile
       const untouched = JSON.stringify(layoutBody()) === base;          // nothing edited by hand since opening
+      // floor heights as the model gives them now (an older MIRA read a level's lowest piece,
+      // not where one walks): the same floors, their heights brought up to date
+      const fl = info.floors || [], unit = ed.frame[2] > 200 ? 100 : 1;
+      const floorsMoved = fl.length > 1 && fl.length === ed.floors.length
+        && fl.some((f, i) => Math.abs(f.y - ed.floors[i].y) > 0.02 * unit);
+      if (floorsMoved) fl.forEach((f, i) => { ed.floors[i].y = f.y; });
       const got = await placeFromModel(info);
       if (ed === mine) renderDevs();                                  // the rows' "from the 3D model" marks
-      if (ed !== mine || !got.moved || !got.moved.length) return;
+      if (ed !== mine || ((!got.moved || !got.moved.length) && !floorsMoved)) return;
       recalcAuto(); updatePanel();
-      const what = `${got.moved.length} device${got.moved.length === 1 ? "" : "s"} placed where the 3D model puts ${got.moved.length === 1 ? "it" : "them"} (${list4(got.moved)})`;
+      const n = (got.moved || []).length;
+      const what = (floorsMoved ? "Floor heights updated from the 3D model" + (n ? "; " : "") : "")
+        + (n ? `${n} device${n === 1 ? "" : "s"} placed where the 3D model puts ${n === 1 ? "it" : "them"} (${list4(got.moved)})` : "");
       // the model is the reference: its positions are saved at once, unless other edits wait for Save
       if (untouched && await save()) say(`${what}, and saved.`);
       else say(`${what}. Save to keep.`);
