@@ -37,7 +37,7 @@ The Live view says who is where in one sentence, beside a 2D / 3D plan, a
 timeline with replay, and side tabs (Rooms, Devices, Events, Week). Orange is
 movement, green a room in use, red a fault. The button right of ⓘ opens the
 **wall view**: the sentence, the time and the plan in full screen, for a wall
-tablet (Esc leaves it). On a phone, Calibrate is in Settings → Detection.
+tablet (Esc leaves it); its **Replay** button plays, pauses and rewinds the day. On a phone, Calibrate is in Settings → Detection.
 
 ## Options
 

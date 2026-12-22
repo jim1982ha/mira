@@ -88,6 +88,14 @@ try{const t=localStorage.getItem('mira.theme');if(['auto','light','dark'].includ
       </div>
       <div class="seg" id="floorSeg" role="group" aria-label="Floor" hidden></div>
       <span class="grow"></span>
+      <button id="wallReplay" class="btn bare"></button>
+      <div id="wallBar" class="wallbar" role="group" aria-label="Replay" hidden>
+        <button id="wallRew" class="btn bare icon"></button>
+        <button id="wallPlay" class="btn bare icon"></button>
+        <canvas id="wallStrip" tabindex="0" role="slider" aria-label="Replay time. Left and right arrows move by 5 minutes."></canvas>
+        <span id="wallAgo" class="mut"></span>
+        <button id="wallLive" class="btn">Back to live</button>
+      </div>
       <div class="dispwrap">
         <button id="dispBtn" class="btn" aria-expanded="false" aria-controls="dispMenu" title="What the floor plan shows">Display ▾</button>
         <div id="dispMenu" class="menu right" hidden>

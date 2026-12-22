@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.2.2
+
+- The wall view can replay. **Replay** opens rewind, play / pause and the last 6 or 24 hours
+  on one line, in the row of the 2D / 3D switch: drag along the line to pick a moment.
+  The plan keeps its size and nothing covers it. **Back to live** returns to now, and
+  so does a replay left paused for 5 minutes.
+- The space key also starts a replay when MIRA was opened directly in the wall view.
+- Moving through the timeline with the arrow keys no longer pans the 3D view too.
+
 ## 0.2.1
 
 - The 3D view zooms as close in a large home as in a small one: down to 2 m from

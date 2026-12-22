@@ -385,7 +385,16 @@ body.wall .say { display: flex; justify-content: space-between; align-items: bas
 body.wall .say h1, body.wall #wallClock { font-size: clamp(28px, 4.2vw, 64px); line-height: 1.08; letter-spacing: -.02em; }
 body.wall .say p { font-size: clamp(16px, 1.6vw, 24px); }
 body.wall #wallClock { display: block; color: var(--mut); white-space: nowrap; }
-body.wall .tools { padding-inline: 32px 20px; }
+body.wall .tools { padding-inline: 32px 20px; min-height: 60px; }
+/* its replay: one quiet button; while replaying, the controls fill the row's empty part and the
+ * sentence and the clock say the rest (the plan keeps its size, nothing covers it) */
+body:not(.wall) :is(#wallReplay, #wallBar), body.wall .replaytag { display: none; }
+body.wall .tools:has(#wallBar:not([hidden])) .grow { display: none; }
+body.wall .tools .btn { min-height: 44px; } body.wall .tools .btn.icon { width: 44px; }
+#wallRew[aria-pressed="true"] { border-color: transparent; box-shadow: none; background: var(--chip); }
+.wallbar { flex: 1; min-width: 0; display: flex; align-items: center; gap: 4px; margin-left: 24px; }
+#wallStrip { flex: 1; min-width: 0; width: 0; height: 44px; margin: 0 16px 0 12px; cursor: ew-resize; touch-action: none; }
+#wallAgo { min-width: 9em; margin-right: 12px; text-align: right; white-space: nowrap; }
 
 /* ---------- tablets and phones: one column, the sentence first ---------- */
 @media (max-width: 999px) {
@@ -412,6 +421,10 @@ body.wall .tools { padding-inline: 32px 20px; }
   .tools { padding: 4px 8px 4px 16px; }
   .ptabs, .pbody, .timeline { padding-inline: 16px; }
   body.wall .say { padding: 16px 16px 0; display: block; }
+  body.wall .tools { padding-inline: 16px 8px; }
+  .wallbar { order: 1; flex: 1 0 100%; margin: 0 0 0 -12px; }                /* a phone: a row of its own */
+  body.wall .tools:has(#wallBar:not([hidden])) .grow { display: block; }
+  #wallStrip { margin-inline: 8px 12px; } #wallAgo { display: none; }
   .l3-dev { display: none; }
   input:not([type="checkbox"], [type="radio"], [type="range"]), select, .st-edit input, .st-edit select { font-size: 16px; }   /* iOS zooms into smaller fields */
   .st-body { padding: 18px 16px 40px; }

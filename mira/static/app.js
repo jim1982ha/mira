@@ -815,16 +815,19 @@ function replayState(t) {
   return { ...live, scores: {}, state: { ...live.state, zones, anchors, csi, calibrating: false } };
 }
 
-function fmtReplay(t) {
+function agoText(t) {
   const m = Math.round((now() - t) / 60);
-  const rel = m < 60 ? `${m} min ago` : `${Math.floor(m / 60)} h ${m % 60} min ago`;
-  return `${when(t)}, ${rel}`;
+  return m < 60 ? `${m} min ago` : `${Math.floor(m / 60)} h ${m % 60} min ago`;
 }
+const fmtReplay = (t) => `${when(t)}, ${agoText(t)}`;
 function setReplay(t, ff = false) {
   replay = t;
   const isLive = t == null;
   $("replayTag").hidden = isLive;
   $("liveBtn").hidden = isLive;
+  const hadFocus = $("wallBar").contains(document.activeElement);
+  $("wallBar").hidden = isLive; $("wallReplay").hidden = !isLive;
+  if (isLive && hadFocus) $("wallReplay").focus();
   $("tlTime").textContent = isLive ? "Live" : fmtReplay(t) + (ff ? ", skipping a quiet stretch" : "");
   $("lanes").setAttribute("aria-valuetext", isLive ? "Live" : fmtReplay(t));
   if (isLive) { stopPlay(); setReplay.lastMinute = null; if (last) emit(last); renderAll(); drawLanes(); return; }
@@ -852,9 +855,24 @@ function jumpTo(t) {
 }
 $("liveBtn").onclick = () => setReplay(null);
 
+/* the stretch of time the timeline covers */
+function tlSpan() { const end = tl ? tl.end : now(); return { start: end - tlHours * 3600, end }; }
+
+/* a room's minutes (the same states the replay shows); those in the same state are one bar: no hairlines between them */
+function stateRuns(z, start, end) {
+  const out = []; let run = null;
+  for (const row of (tl && tl.zones[z]) || []) {
+    if (row.t < start) continue;
+    if (run && run.state === row.state && row.t - run.b < 1) run.b = row.t + 60;
+    else out.push(run = { state: row.state, a: row.t, b: Math.min(end, row.t + 60) });
+  }
+  return out;
+}
+
 /* lanes: one row per room, a bar per minute of movement (tall) or use (low); the home on top */
 let lanesGeo = null;
 function drawLanes() {
+  drawStrip();
   const cv = $("lanes"), w = cv.clientWidth;
   if (!w || !last) return;
   const r = devicePixelRatio || 1, live = Object.keys(last.state.zones);
@@ -867,7 +885,7 @@ function drawLanes() {
   c.font = `400 14px ${FONT}`; c.textBaseline = "alphabetic";
   const left = Math.min(w * 0.3, 150, Math.max(...lanes.map((z) => c.measureText(z).width)) + 16);
   const fit = (z) => { if (c.measureText(z).width <= left - 10) return z; let t = z; while (t && c.measureText(t + "…").width > left - 10) t = t.slice(0, -1); return t + "…"; };
-  const end = tl ? tl.end : now(), start = end - tlHours * 3600;
+  const { start, end } = tlSpan();
   const X = (t) => left + ((t - start) / (end - start)) * (w - left - 2);
   lanesGeo = { left, w, start, end, top, lane, lanes, X, laneY };
   const mut = css("--mut"), fg = css("--fg"), line = css("--line"), acc = css("--accent");
@@ -887,14 +905,7 @@ function drawLanes() {
       if (tl) for (const [a, b] of spans.concat([[end, end]])) { if (X(a) - X(from) > said) c.fillText("away", X(from) + 5, y - 5); from = b; }
       return;
     }
-    // minutes in the same state are one bar: no hairlines between them
-    let run = null; const flush = () => { if (run) laneBar(c, run.state, X(run.a), Math.max(1, X(run.b) - X(run.a)), y); run = null; };
-    for (const row of (tl && tl.zones[z]) || []) {                 // the same state the replay shows
-      if (row.t < start) continue;
-      if (run && run.state === row.state && row.t - run.b < 1) run.b = row.t + 60;
-      else { flush(); run = { state: row.state, a: row.t, b: Math.min(end, row.t + 60) }; }
-    }
-    flush();
+    for (const q of stateRuns(z, start, end)) laneBar(c, q.state, X(q.a), Math.max(1, X(q.b) - X(q.a)), y);
   });
   // hour labels
   c.fillStyle = mut; c.font = `400 13px ${FONT}`; c.textAlign = "center";
@@ -942,14 +953,15 @@ $("lanes").addEventListener("pointermove", (e) => {
   $("lanes").title = ev ? `${ev.detail}, ${when(ev.t)}` : "";
 });
 addEventListener("pointerup", () => { dragging = false; });
-$("lanes").addEventListener("keydown", (e) => {
-  if (!lanesGeo) return;
-  const cur = replay ?? lanesGeo.end, step = 300;
-  if (e.key === "ArrowLeft") { e.preventDefault(); stopPlay(); setReplay(Math.max(lanesGeo.start, cur - step)); }
-  else if (e.key === "ArrowRight") { e.preventDefault(); stopPlay(); const t = cur + step; setReplay(t >= lanesGeo.end - 90 ? null : t); }
-  else if (e.key === "End") { e.preventDefault(); setReplay(null); }
-  else if (e.key === "Home") { e.preventDefault(); stopPlay(); setReplay(firstRecorded() || lanesGeo.start); }
-});
+function timeKeys(e) {
+  const { start, end } = tlSpan(), cur = replay ?? end, step = 300;
+  if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) return;
+  e.preventDefault(); e.stopPropagation(); stopPlay();              // the 3D view doesn't pan with the same key
+  if (e.key === "ArrowLeft") setReplay(Math.max(start, cur - step));
+  else if (e.key === "ArrowRight") setReplay(cur + step >= end - 90 ? null : cur + step);
+  else setReplay(e.key === "End" ? null : firstRecorded() || start);
+}
+$("lanes").addEventListener("keydown", timeKeys);
 function firstRecorded() {
   let first = Infinity;
   if (tl) for (const rows of Object.values(tl.zones)) if (rows.length) first = Math.min(first, rows[0].t);
@@ -967,31 +979,85 @@ function activeSoon(t, n = 15) {
   }
   return false;
 }
+let playDir = 1;             // 1 plays, -1 rewinds
 function stopPlay() {
   if (playFrame) cancelAnimationFrame(playFrame);
-  playFrame = 0; playing = false;
-  $("playBtn").textContent = "Replay";
+  playFrame = 0; playing = false; paintPlay();
 }
 function playStep(ts) {
   const dt = Math.min(0.1, (ts - (playLast || ts)) / 1000); playLast = ts;
-  const busy = activeSoon(replay);
-  const t = replay + dt * (busy ? 6 : 90) * 60;
-  if (t >= lanesGeo.end - 60) { stopPlay(); setReplay(null); return; }
+  // rewinding looks back for what comes next; forward looks ahead
+  const busy = activeSoon(playDir > 0 ? replay : replay - 15 * 60), { start, end } = tlSpan(), first = Math.max(start, firstRecorded() || start);
+  const t = replay + playDir * dt * (busy ? 6 : 90) * 60;
+  if (t >= end - 60) { stopPlay(); setReplay(null); return; }
+  if (t <= first && playDir < 0) { stopPlay(); setReplay(first); return; }
   setReplay(t, !busy);
   playFrame = requestAnimationFrame(playStep);
 }
-$("playBtn").onclick = async () => {
-  if (playing) return stopPlay();
+async function startPlay(dir) {
   if (!tl) await loadTimeline();
-  if (!lanesGeo) return;
-  if (replay == null) setReplay(Math.max(lanesGeo.start, firstRecorded() || lanesGeo.start));
-  playing = true; playLast = 0;
-  $("playBtn").textContent = "Pause";
+  if (!tl) return;
+  stopPlay();
+  const { start } = tlSpan();
+  if (replay == null) setReplay(Math.max(start, firstRecorded() || start));
+  playing = true; playDir = dir; playLast = 0; paintPlay();
   playFrame = requestAnimationFrame(playStep);
-};
+}
+const togglePlay = () => (playing ? stopPlay() : startPlay(1));
+$("playBtn").onclick = togglePlay;
+function paintPlay() {
+  $("playBtn").textContent = playing ? "Pause" : "Replay";
+  const say = playing ? "Pause" : "Play";
+  if ($("wallPlay").title !== say) { $("wallPlay").innerHTML = SVG(playing ? ICON_PAUSE : ICON_PLAY); $("wallPlay").title = say; $("wallPlay").setAttribute("aria-label", say); }
+  $("wallRew").setAttribute("aria-pressed", String(playing && playDir < 0));
+}
+
+/* the wall view's replay: rewind, play / pause and the whole home's time on one line */
+const ICON_PLAY = '<path d="M8 5.5v13l10.5-6.5z" fill="currentColor"/>', ICON_PAUSE = '<path d="M8.5 5.5v13M15.5 5.5v13" stroke-width="3"/>';
+$("wallRew").innerHTML = SVG('<path d="M11.5 6.5v11L3.5 12zM20.5 6.5v11L12.5 12z" fill="currentColor"/>');
+$("wallRew").title = "Rewind"; $("wallRew").setAttribute("aria-label", "Rewind");
+$("wallReplay").innerHTML = SVG('<path d="M4 5v5h5M4.6 10A8.2 8.2 0 1 1 4 14"/>') + "Replay";
+$("wallReplay").onclick = async () => { await startPlay(1); if (replay != null) $("wallPlay").focus({ focusVisible: false }); };
+$("wallPlay").onclick = togglePlay;
+$("wallRew").onclick = () => (playing && playDir < 0 ? stopPlay() : startPlay(-1));
+$("wallLive").onclick = () => setReplay(null);
+function drawStrip() {
+  const cv = $("wallStrip"), w = cv.clientWidth, h = cv.clientHeight;
+  if (!w || replay == null) return;
+  $("wallAgo").textContent = agoText(replay); cv.setAttribute("aria-valuetext", fmtReplay(replay));
+  const r = devicePixelRatio || 1, W = Math.round(w * r), H = Math.round(h * r);
+  if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
+  const c = cv.getContext("2d"), { start, end } = tlSpan(), X = (t) => ((t - start) / (end - start)) * w, y = h / 2 + 8;
+  c.setTransform(r, 0, 0, r, 0, 0); c.clearRect(0, 0, w, h);
+  c.fillStyle = css("--line"); c.fillRect(0, y, w, 1);
+  // every room on the same line; movement last, so it is never hidden by a room in use
+  const runs = Object.keys((tl && tl.zones) || {}).flatMap((z) => stateRuns(z, start, end));
+  for (const state of ["occupied", "movement"]) for (const q of runs) if (q.state === state) laneBar(c, state, X(q.a), Math.max(1, X(q.b) - X(q.a)), y);
+  c.fillStyle = css("--accent"); c.fillRect(Math.max(0, Math.min(w - 2, X(replay) - 1)), y - 22, 2, 28);
+}
+/* Drag along the line; let go at its right end for live (not before: the line would vanish under the finger). */
+(function stripDrag() {
+  const cv = $("wallStrip"); let on = false, want = null;
+  const go = (e) => {
+    const b = cv.getBoundingClientRect(), { start, end } = tlSpan();
+    want = start + Math.max(0, Math.min(1, (e.clientX - b.left) / b.width)) * (end - start);
+    setReplay(Math.min(want, end - 90));
+  };
+  cv.addEventListener("pointerdown", (e) => { if (e.button) return; stopPlay(); on = true; try { cv.setPointerCapture(e.pointerId); } catch (err) { /* finished pointer */ } go(e); });
+  cv.addEventListener("pointermove", (e) => { if (on) go(e); });
+  cv.addEventListener("pointerup", () => { if (on && want > tlSpan().end - 90) setReplay(null); on = false; });
+  cv.addEventListener("pointercancel", () => { on = false; });
+  cv.addEventListener("keydown", timeKeys);
+})();
+/* a wall tablet left on a paused replay goes back to live: it would show the past as if it were now */
+let touchedAt = Date.now();
+for (const k of ["pointerdown", "pointermove", "keydown", "wheel"]) addEventListener(k, () => { touchedAt = Date.now(); }, { passive: true, capture: true });
+setInterval(() => { if (replay != null && !playing && document.body.classList.contains("wall") && Date.now() - touchedAt > 5 * 60000) setReplay(null); }, 10000);
+paintPlay();
+
 document.addEventListener("keydown", (e) => {        // space = play / pause
   if (e.code !== "Space" || /INPUT|TEXTAREA|SELECT|BUTTON|SUMMARY/.test(document.activeElement.tagName) || document.querySelector("dialog[open]")) return;
-  e.preventDefault(); $("playBtn").click();
+  e.preventDefault(); togglePlay();
 });
 
 setInterval(() => { if (replay == null) $("wallClock").textContent = fmtTime(now()); }, 5000);

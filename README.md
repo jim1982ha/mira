@@ -220,7 +220,10 @@ resize them; double-click it to hide or show them.
 
 **Wall view** (the button right of ⓘ): the sentence in large letters, the time and
 the plan, filling the screen, for a wall tablet. Esc or the same button leaves
-it. Opening MIRA at `…/#wall` starts in it.
+it. Opening MIRA at `…/#wall` starts in it. **Replay** there opens a rewind button,
+play / pause and the last 6 or 24 hours (as chosen under the timeline) on one line,
+all rooms together, to drag along. **Back to live**, or 5 minutes paused without a
+touch, returns to now.
 
 Be clear about what this shows: signal strength can't locate a person inside
 a room or read their pose. The figure is a status indicator drawn on the most
