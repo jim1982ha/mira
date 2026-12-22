@@ -18,12 +18,25 @@
   const view = { z: 1, x: 0, y: 0, quiet: 0 };                  // 2D zoom: scale, then offset in CSS pixels
   const toPlan = (x, y) => ({ x: (x - view.x) / view.z, y: (y - view.y) / view.z });
   let img = null, imgUrl = null;                                // floor-plan picture
+  /* The picture with half its colour taken out: the home stays recognisable, and orange or
+   * green on it can only mean a room in use. */
+  function soften(im) {
+    const k = Math.min(1, 2400 / Math.max(im.naturalWidth, im.naturalHeight, 1));
+    const c = document.createElement("canvas"); c.width = Math.max(1, im.naturalWidth * k); c.height = Math.max(1, im.naturalHeight * k);
+    const g = c.getContext("2d");
+    try {
+      g.drawImage(im, 0, 0, c.width, c.height);
+      g.globalCompositeOperation = "saturation"; g.globalAlpha = 0.5; g.fillStyle = "#808080"; g.fillRect(0, 0, c.width, c.height);
+      g.globalCompositeOperation = "destination-in"; g.globalAlpha = 1; g.drawImage(im, 0, 0, c.width, c.height);   // see-through parts stay so
+      return c;
+    } catch (e) { return im; }
+  }
   function loadImage(url) {
     if (url === imgUrl) return;
     imgUrl = url; img = null;
     if (!url) return;
     const im = new Image();
-    im.onload = () => { if (imgUrl === url) img = im; };
+    im.onload = () => { if (imgUrl === url) img = soften(im); };
     im.src = url;
   }
   const anim = {}; // per zone: {walk, stand, score, drift}
@@ -33,6 +46,9 @@
   let selected = null;                                          // room opened in the side panel
   let names = !!window.MIRA_NAMES, rooms = !!window.MIRA_ROOMS;  // Display menu: device names, room chips
   let waves = "on";                                             // on | dim (replay: figures stay readable) | off
+
+  let u = 1;                                                    // drawing unit: names, markers and lines grow less than the plan when zoomed in
+  const font = (weight, px) => `${weight} ${px * u}px ${FONT}`;
 
   const mix = (a, b, t) => {
     const p = (h) => { const n = parseInt(h.replace("#", ""), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; };
@@ -44,6 +60,7 @@
   function buildPlan() {
     const L = window.PresenceLayout(data, W, H);
     const { rooms, udr, pw, ph } = L, pos = L.anchors;
+    if (data.layout && (data.layout.image || Object.keys(data.layout.rooms || {}).length)) cv.parentElement.style.setProperty("--plan-ar", ((pw + 4) / (ph + 6)).toFixed(3));   // phones: the box takes the plan's shape
     // fit plan into canvas
     const pad = 14;
     const sc = Math.min((W - pad * 2) / pw, (H - pad * 2) / ph);
@@ -72,11 +89,15 @@
   }
 
   function resize() {
-    const r = cv.getBoundingClientRect();
+    const r = cv.getBoundingClientRect(), old = plan && view.z > 1 && W && H ? { p: toPlan(W / 2, H / 2), box: plan.box } : null;
     dpr = Math.min(devicePixelRatio || 1, 2); W = r.width; H = r.height;
     if (W < 50 || H < 50) return;
     cv.width = W * dpr; cv.height = H * dpr;
     if (data) buildPlan();
+    if (old && data) {                                          // zoomed in: the same spot of the plan stays in the middle
+      const x = plan.box.x + ((old.p.x - old.box.x) / old.box.w) * plan.box.w, y = plan.box.y + ((old.p.y - old.box.y) / old.box.h) * plan.box.h;
+      setView(view.z, W / 2 - x * view.z, H / 2 - y * view.z);
+    }
   }
 
   /* ---------- drawing helpers ---------- */
@@ -87,15 +108,8 @@
   function label(text, x, y, color, halo, font, align = "center") {
     ctx.font = font; ctx.textAlign = align;
     const w = ctx.measureText(text).width;
-    if (align === "center") x = Math.min(W - 6 - w / 2, Math.max(6 + w / 2, x));
-    ctx.lineWidth = 4; ctx.strokeStyle = halo; ctx.lineJoin = "round"; ctx.strokeText(text, x, y);
-    ctx.fillStyle = color; ctx.fillText(text, x, y);
-  }
-  function chip(text, x, y, color, bg, font) {                 // label on a small rounded background
-    ctx.font = font; ctx.textAlign = "center";
-    const w = ctx.measureText(text).width;
-    x = Math.min(W - 6 - w / 2, Math.max(6 + w / 2, x));
-    ctx.fillStyle = bg; rrect(x - w / 2 - 5, y - 11, w + 10, 15, 5); ctx.fill();
+    if (align === "center" && view.z === 1) x = Math.min(W - 6 - w / 2, Math.max(6 + w / 2, x));
+    ctx.lineWidth = 4 * u; ctx.strokeStyle = halo; ctx.lineJoin = "round"; ctx.strokeText(text, x, y);
     ctx.fillStyle = color; ctx.fillText(text, x, y);
   }
   const inside = (p, r, m = 6) => p.x > r.x + m && p.x < r.x + r.w - m && p.y > r.y + m && p.y < r.y + r.h - m &&
@@ -128,40 +142,16 @@
     if (!reduce) {
       for (let k = 0; k < 4; k++) {
         const ph = ((time / 5200) + k / 4) % 1, rad = 10 + ph * Math.max(plan.box.w, plan.box.h) * (n > 1 ? 0.35 : 0.75);
-        ctx.strokeStyle = hexA(accent, (n > 1 ? 0.18 : 0.28) * (1 - ph) * MIRA.waveAlpha(waves)); ctx.lineWidth = 2;
+        ctx.strokeStyle = hexA(accent, (n > 1 ? 0.3 : 0.4) * (1 - ph) * MIRA.waveAlpha(waves)); ctx.lineWidth = 1.2 * u;
         ctx.beginPath(); ctx.arc(p.x, p.y, rad, 0, Math.PI * 2); ctx.stroke();
       }
     }
-    if (kind !== "gateway") {                                   // access point: white disc with a blue LED ring
-      const s = Math.max(8, Math.min(14, plan.sc * 2.1));
-      const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, s * 2.4);
-      g.addColorStop(0, hexA(accent, 0.3)); g.addColorStop(1, hexA(accent, 0));
-      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(p.x, p.y, s * 2.4, 0, Math.PI * 2); ctx.fill();
-      const body = ctx.createRadialGradient(p.x - s * 0.3, p.y - s * 0.3, 0, p.x, p.y, s);
-      body.addColorStop(0, "#FFFFFF"); body.addColorStop(1, "#D3D8DF");
-      ctx.fillStyle = body; ctx.beginPath(); ctx.arc(p.x, p.y, s, 0, Math.PI * 2); ctx.fill();
-      ctx.strokeStyle = "rgba(0,0,0,.2)"; ctx.lineWidth = 1; ctx.stroke();
-      const pulse = reduce ? 1 : 0.7 + 0.3 * Math.sin(time / 500);
-      ctx.strokeStyle = hexA(accent, pulse); ctx.lineWidth = Math.max(1.5, s * 0.16);
-      ctx.beginPath(); ctx.arc(p.x, p.y, s * 0.55, 0, Math.PI * 2); ctx.stroke();
-      if (rooms) chip(name, p.x, p.y + s + Math.max(14, s * 1.2), fg, hexA(css("--bg"), 0.8), `700 ${Math.max(10.5, Math.min(12.5, s * 0.9))}px system-ui,sans-serif`);
-      return;
-    }
-    // UniFi Dream Router: a white rounded tower with a blue status light
-    const s = Math.max(9, Math.min(16, plan.sc * 2.4));
-    const w = s * 1.25, h = s * 2.1, x = p.x - w / 2, y = p.y - h / 2;
-    const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, s * 2.6);
-    g.addColorStop(0, hexA(accent, 0.35)); g.addColorStop(1, hexA(accent, 0));
-    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(p.x, p.y, s * 2.6, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = "rgba(0,0,0,.25)"; ctx.beginPath(); ctx.ellipse(p.x, y + h + 1, w * 0.55, s * 0.22, 0, 0, Math.PI * 2); ctx.fill();
-    const body = ctx.createLinearGradient(x, 0, x + w, 0);
-    body.addColorStop(0, "#D9DDE3"); body.addColorStop(0.45, "#FFFFFF"); body.addColorStop(1, "#C9CED6");
-    ctx.fillStyle = body; rrect(x, y, w, h, w * 0.42); ctx.fill();
-    ctx.strokeStyle = "rgba(0,0,0,.18)"; ctx.lineWidth = 1; rrect(x, y, w, h, w * 0.42); ctx.stroke();
-    ctx.fillStyle = "rgba(0,0,0,.08)"; rrect(x + w * 0.18, y + h * 0.1, w * 0.64, h * 0.12, h * 0.06); ctx.fill();  // top vent
-    const pulse = reduce ? 1 : 0.75 + 0.25 * Math.sin(time / 500);
-    ctx.fillStyle = hexA(accent, pulse); rrect(p.x - w * 0.22, y + h * 0.72, w * 0.44, Math.max(2, h * 0.06), 2); ctx.fill();  // status light
-    if (rooms) chip(name, p.x, y + h + Math.max(15, s * 1.3), fg, hexA(css("--bg"), 0.8), `700 ${Math.max(10.5, Math.min(13, s * 0.85))}px system-ui,sans-serif`);
+    // the router or an access point: a ring with a dot, the router's a little larger
+    const s = Math.max(8, Math.min(13, plan.sc * 2)) * (kind === "gateway" ? 1.15 : 1) * u;
+    ctx.fillStyle = css("--card"); ctx.strokeStyle = fg; ctx.lineWidth = 2.5 * u;
+    ctx.beginPath(); ctx.arc(p.x, p.y, s, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = fg; ctx.beginPath(); ctx.arc(p.x, p.y, s * 0.36, 0, Math.PI * 2); ctx.fill();
+    if (rooms && n > 1) label(name, p.x, p.y + s + 15 * u, fg, css("--card"), font(500, 13));   // only one: no name needed
   }
 
   /* A walking figure. `gait` (0..1) is how much it is stepping right now and
@@ -177,7 +167,7 @@
     ctx.save(); ctx.translate(p.x, p.y); ctx.globalAlpha = presence;
     // glow + shadow (not mirrored)
     const g = ctx.createRadialGradient(0, -S * 0.45, 0, 0, -S * 0.45, S * 1.05);
-    g.addColorStop(0, hexA(glow, 0.42)); g.addColorStop(1, hexA(glow, 0));
+    g.addColorStop(0, hexA(glow, 0.22)); g.addColorStop(1, hexA(glow, 0));
     ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, -S * 0.45, S * 1.05, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = "rgba(0,0,0,.18)"; ctx.beginPath(); ctx.ellipse(0, 0, S * 0.26, S * 0.05, 0, 0, Math.PI * 2); ctx.fill();
     ctx.scale(dir, 1); ctx.translate(0, -bob); ctx.rotate(sway);
@@ -245,7 +235,9 @@
     const s = data.state, thr = s.threshold || 3;
     const dt = Math.min(0.05, Math.max(0, (time - (lastFrame || time)) / 1000)); lastFrame = time;
     const C = { fg: css("--fg"), mut: css("--mut"), line: css("--line"), card: css("--card"),
-      spark: css("--spark"), sense: css("--sense"), hot: css("--score"), ok: css("--ok"), accent: css("--accent"), bg: css("--bg") };
+      spark: css("--spark"), sense: css("--sense"), hot: css("--score"), ok: css("--ok"), bad: css("--bad"), accent: css("--accent"), bg: css("--bg") };
+    u = view.z ** -0.7;
+    const card = C.card.replace("#", ""), dark = parseInt(card.slice(0, 2), 16) < 128;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, W, H);
     ctx.setTransform(dpr * view.z, 0, 0, dpr * view.z, dpr * view.x, dpr * view.y);   // zoom and pan
@@ -262,69 +254,64 @@
     const pic = plan.imgBox && img;
     if (pic) {
       const b = plan.imgBox;
-      ctx.save(); rrect(b.x, b.y, b.w, b.h, 10); ctx.clip();
-      ctx.globalAlpha = 0.92; ctx.drawImage(img, b.x, b.y, b.w, b.h); ctx.restore();
+      ctx.save(); ctx.globalAlpha = dark ? 0.5 : 0.85; ctx.drawImage(img, b.x, b.y, b.w, b.h); ctx.restore();
     }
     const roomBoxes = [];                                       // room label chips, kept clear of device labels
     const roomLabels = [];                                      // drawn last, above the signal paths
     // rooms without live status (kitchen, bathroom...)
     for (const [z, r] of Object.entries(plan.extra || {})) {
       if (!pic) {
-        ctx.fillStyle = C.card; shape(r, r.x + 2, r.y + 2, r.w - 4, r.h - 4, 10); ctx.fill();
-        ctx.lineWidth = 1; ctx.strokeStyle = C.line; ctx.setLineDash([4, 4]); shape(r, r.x + 2, r.y + 2, r.w - 4, r.h - 4, 10); ctx.stroke(); ctx.setLineDash([]);
+        ctx.fillStyle = C.card; shape(r, r.x + 2, r.y + 2, r.w - 4, r.h - 4, 2); ctx.fill();
+        ctx.lineWidth = 1; ctx.strokeStyle = C.line; ctx.setLineDash([4, 4]); shape(r, r.x + 2, r.y + 2, r.w - 4, r.h - 4, 2); ctx.stroke(); ctx.setLineDash([]);
       }
-      const ef = `500 ${Math.max(10, Math.min(12, r.w / 9))}px system-ui,sans-serif`;
+      const ef = font(400, Math.max(12, Math.min(14, r.w / 8)));
       ctx.font = ef; const ew = ctx.measureText(z).width;
-      const ex = r.pts ? r.lx - ew / 2 : r.x + 8, ey = r.pts ? r.ly + 4 : r.y + 16;
-      if (rooms) roomLabels.push(() => {
-        ctx.font = ef; ctx.fillStyle = hexA(C.bg, pic ? 0.72 : 0); rrect(ex - 5, ey - 12, ew + 10, 17, 6); ctx.fill();
-        ctx.textAlign = "left"; ctx.fillStyle = C.mut; ctx.fillText(z, ex, ey);
-      });
+      const ex = r.pts ? r.lx - ew / 2 : r.x + 8, ey = r.pts ? r.ly + 4 : r.y + 4 + 14 * u;
+      if (!rooms || W < 500) continue;                          // a phone: only the rooms MIRA watches
+      roomLabels.push(() => label(z, ex, ey, C.mut, C.card, ef, "left"));
       roomBoxes.push({ x: ex - 5, y: ey - 12, w: ew + 10, h: 17 });
     }
     // rooms
-    const pad = Math.max(4, plan.sc * 0.8);
+    const pad = Math.max(4, plan.sc * 0.8), markers = [...Object.values(plan.anchors), ...Object.values(plan.csi || {}), ...Object.values(plan.radios)];
     for (const [z, r] of Object.entries(plan.rooms)) {
       const A = anim[z] || { walk: 0, stand: 0 };
       const onPic = pic && !r.unplaced;
       const p2 = onPic ? 2 : pad;
-      const x = r.x + p2 / 2, y = r.y + p2 / 2, w = r.w - p2, h = r.h - p2, rad = onPic ? 6 : 12;
+      const x = r.x + p2 / 2, y = r.y + p2 / 2, w = r.w - p2, h = r.h - p2, rad = 2;
       if (!onPic) { ctx.fillStyle = C.card; shape(r, x, y, w, h, rad); ctx.fill(); }
-      else { ctx.fillStyle = hexA(C.accent, 0.06); shape(r, x, y, w, h, rad); ctx.fill(); }
-      if (A.walk > 0.02) { ctx.fillStyle = hexA(C.hot, ((onPic ? 0.22 : 0.10) + 0.05 * Math.sin(time / 300)) * A.walk); shape(r, x, y, w, h, rad); ctx.fill(); }
-      if (A.stand > 0.02) { ctx.fillStyle = hexA(C.ok, (onPic ? 0.2 : 0.10) * A.stand); shape(r, x, y, w, h, rad); ctx.fill(); }
-      ctx.lineWidth = onPic ? 2 : 1.5;
-      ctx.strokeStyle = A.walk > 0.3 ? hexA(C.hot, 0.9) : A.stand > 0.3 ? hexA(C.ok, 0.9) : onPic ? hexA(C.accent, 0.55) : C.line;
-      shape(r, x, y, w, h, rad); ctx.stroke();
+      // colour only where someone is: a calm room keeps the plan's own look
+      if (A.walk > 0.02) { ctx.fillStyle = hexA(C.hot, (onPic ? 0.36 : 0.24) * A.walk); shape(r, x, y, w, h, rad); ctx.fill(); }
+      if (A.stand > 0.02) { ctx.fillStyle = hexA(C.ok, (onPic ? 0.34 : 0.22) * A.stand); shape(r, x, y, w, h, rad); ctx.fill(); }
+      const used = A.walk > 0.3 ? C.hot : A.stand > 0.3 ? C.ok : null;
+      if (used || !onPic) { ctx.lineWidth = (used ? 2.5 : 1.5) * u; ctx.strokeStyle = used || C.line; shape(r, x, y, w, h, rad); ctx.stroke(); }
       if (z === selected) {                                     // the room open in the panel
-        ctx.lineWidth = 3; ctx.strokeStyle = C.accent; ctx.setLineDash([7, 5]);
-        shape(r, x - 2, y - 2, w + 4, h + 4, rad + 2); ctx.stroke(); ctx.setLineDash([]);
+        ctx.lineWidth = 2.5 * u; ctx.strokeStyle = C.fg; ctx.setLineDash([7 * u, 5 * u]);
+        shape(r, x + 2, y + 2, w - 4, h - 4, rad); ctx.stroke(); ctx.setLineDash([]);
       }
       const zs = s.zones[z] || {};
-      const rs = ROOM_STATE[zs.state] || ROOM_STATE.learning, st = rs.label;
-      const stc = rs.cls === "hot" ? C.hot : rs.cls === "ok" ? C.ok : C.mut;
-      const f1 = `600 ${Math.max(12, Math.min(16, w / 11))}px system-ui,sans-serif`, f2 = `500 ${Math.max(10.5, Math.min(13, w / 14))}px system-ui,sans-serif`;
+      const rs = ROOM_STATE[zs.state] || ROOM_STATE.learning, st = rs.cls ? rs.label : "";   // an empty room needs no word
+      const f1 = font(600, Math.max(12, Math.min(16, w / 9))), f2 = font(500, Math.max(12, Math.min(14, w / 10)));
       const nm = z + (r.unplaced ? " (not on plan)" : "");
-      ctx.font = f1; const tw = nm ? ctx.measureText(nm).width : 0; ctx.font = f2; const sw = ctx.measureText(st).width;
-      const cw = Math.max(tw, sw) + 14, ch = nm ? 40 : 22;
-      const lx = r.pts ? r.lx - cw / 2 - 6 : x, ly = r.pts ? r.ly - (nm ? 26 : 17) : y;   // polygon rooms: chip centred inside
-      if (!rooms) continue;                                     // rooms off: no chip, the room's colour says its state
-      roomBoxes.push({ x: lx + 6, y: ly + 6, w: cw, h: ch });
+      if (!rooms) continue;                                     // names off: the room's colour says its state
+      // room for both lines whatever the state, so the name holds still when someone comes in
+      ctx.font = f1; const tw = ctx.measureText(nm).width; ctx.font = f2; const cw = Math.max(tw, ctx.measureText("Movement").width) + 4 * u, ch = 38 * u;
+      const spots = r.pts ? [[r.lx - cw / 2, r.ly - ch / 2]] : [[x + 8, y + 5], [x + w - cw - 8, y + 5], [x + 8, y + h - ch - 5], [x + w - cw - 8, y + h - ch - 5], [x + w / 2 - cw / 2, y + 5]];
+      const clear = ([px, py]) => !markers.some((m) => m.x > px - 9 * u && m.x < px + cw + 9 * u && m.y > py - 9 * u && m.y < py + ch + 6 * u);
+      const [lx, ly] = spots.find(clear) || spots[0];           // polygon rooms: inside, where it fits best
+      roomBoxes.push({ x: lx, y: ly, w: cw, h: st ? ch : 20 * u });
       roomLabels.push(() => {
-        if (onPic || r.pts) { ctx.fillStyle = hexA(C.bg, 0.82); rrect(lx + 6, ly + 6, cw, ch, 8); ctx.fill(); }
-        ctx.textAlign = "left";
-        if (nm) { ctx.fillStyle = C.fg; ctx.font = f1; ctx.fillText(nm, lx + 12, ly + 22); }
-        ctx.font = f2; ctx.fillStyle = stc; ctx.fillText(st, lx + 12, ly + (nm ? 40 : 22));
+        label(nm, lx, ly + 15 * u, C.fg, C.card, f1, "left");
+        if (st) label(st, lx, ly + 33 * u, rs.cls === "hot" ? C.hot : C.ok, C.card, f2, "left");
       });
     }
 
     // device labels: avoid stacking names on top of each other
     const taken = Object.values(plan.radios).map((r) => ({ x: r.x - 26, y: r.y - 16, w: 52, h: 52 })).concat(roomBoxes);
     function freeY(text, font, x, below, above) {
-      ctx.font = font; const w = ctx.measureText(text).width + 6, hh = 14;
+      ctx.font = font; const w = ctx.measureText(text).width + 6, hh = 14 * u;
       const tries = [below, above, below + hh, above - hh, below + hh * 2];
       for (const y of tries) {
-        const r = { x: x - w / 2, y: y - hh + 3, w, h: hh };
+        const r = { x: x - w / 2, y: y - hh + 3 * u, w, h: hh };
         if (!taken.some((t) => r.x < t.x + t.w && r.x + r.w > t.x && r.y < t.y + t.h && r.y + r.h > t.y)) { taken.push(r); return y; }
       }
       return below;
@@ -335,53 +322,50 @@
       const src = plan.radios[plan.link[mac]] || (Object.keys(plan.radios).length ? plan.udr : null);
       if (!src) continue;                                        // no radio on this floor: no path
       const sc = linkScore[mac] || 0, k = Math.min(1, sc / thr);
-      const amp = reduce ? 0 : 1.5 + Math.min(sc, 8) * Math.max(1.6, plan.sc * 0.55);
+      const lost = ((s.anchors[mac] || {}).verdict || {}).level === "bad";   // MIRA can't hear it: no path to draw
+      const amp = reduce ? 0 : 1 + k * Math.min(sc, 8) * Math.max(1.6, plan.sc * 0.55);
       const phase = reduce ? 0 : time / (420 - 220 * k);
       const col = mix(C.spark, C.hot, k);
-      if (waves !== "off") {
+      if (waves !== "off" && !lost) {
         // replay: thin, faint and flat, so the figures in the rooms stay easy to follow
         const dim = waves === "dim", a2 = dim ? 0 : amp;
         ctx.globalAlpha = dim ? 0.35 : 1;
-        ctx.strokeStyle = hexA(C.spark, 0.18); ctx.lineWidth = dim ? 3 : 6; wavePath(src, p, a2, phase, wl); ctx.stroke();
-        ctx.strokeStyle = col; ctx.lineWidth = dim ? 1.2 : 1.6 + k * 1.4; wavePath(src, p, a2, phase, wl); ctx.stroke();
-        if (!reduce && !dim) for (let i = 0; i < 3; i++) {      // packets flowing UDR -> device
+        if (pic) { ctx.strokeStyle = hexA(C.card, 0.55); ctx.lineWidth = (3.5 + k * 1.8) * u; wavePath(src, p, a2, phase, wl); ctx.stroke(); }   // readable over a picture
+        ctx.strokeStyle = col; ctx.lineWidth = (dim ? 1.2 : 1.3 + k * 1.8) * u; wavePath(src, p, a2, phase, wl); ctx.stroke();
+        if (!reduce && !dim) for (let i = 0; i < (k > 0.5 ? 3 : 1); i++) {      // packets flowing UDR -> device
           const t = ((time / 1800) + i / 3) % 1, q = pointOn(src, p, t, amp, phase, wl);
-          ctx.fillStyle = col; ctx.beginPath(); ctx.arc(q.x, q.y, 2.4 + k, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = col; ctx.beginPath(); ctx.arc(q.x, q.y, (2.4 + k) * u, 0, Math.PI * 2); ctx.fill();
         }
         ctx.globalAlpha = 1;
       }
       // device
-      const ds = Math.max(6, plan.sc * 1.6);
-      ctx.fillStyle = C.bg; ctx.strokeStyle = col; ctx.lineWidth = 2;
-      rrect(p.x - ds, p.y - ds * 0.75, ds * 2, ds * 1.5, ds * 0.4); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = col; ctx.beginPath(); ctx.arc(p.x, p.y, ds * 0.3, 0, Math.PI * 2); ctx.fill();
+      const ds = Math.max(5, Math.min(8, plan.sc * 0.95)) * u;
+      ctx.fillStyle = C.card; ctx.strokeStyle = lost ? C.bad : col; ctx.lineWidth = 2.2 * u;
+      ctx.beginPath(); ctx.arc(p.x, p.y, ds, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
       const nm = s.anchors[mac].name, maxc = W < 500 ? 18 : 24, txt = nm.length > maxc ? nm.slice(0, maxc - 1) + "…" : nm;
-      const fnt = `500 ${Math.max(10, Math.min(12, plan.sc * 2.2))}px system-ui,sans-serif`;
+      const fnt = font(400, 13);
       if (!names || (W < 500 && k < 0.5)) continue;              // names off: none; a phone: only the disturbed devices
-      const ly2 = freeY(txt, fnt, p.x, p.y + ds + 13, p.y - ds - 6);
-      if (plan.imgBox && img) chip(txt, p.x, ly2, C.fg, hexA(C.bg, 0.78), fnt); else label(txt, p.x, ly2, C.mut, C.card, fnt);
+      const ly2 = freeY(txt, fnt, p.x, p.y + ds + 14 * u, p.y - ds - 6 * u);
+      label(txt, p.x, ly2, C.fg, C.card, fnt);
     }
 
     // CSI sensor nodes: sense their own room, drawn as hexagons with sensing ripples
     for (const [name, p] of Object.entries(plan.csi || {})) {
-      const n = (s.csi || {})[name] || {}, k = Math.min(1, n.norm || 0), col = n.online ? mix(C.sense, C.hot, k) : C.mut;
-      const hs = Math.max(8, plan.sc * 2.1);
+      const n = (s.csi || {})[name] || {}, k = Math.min(1, n.norm || 0), col = n.online ? mix(C.sense, C.hot, k) : C.bad;
+      const hs = Math.max(7, Math.min(11, plan.sc * 1.3)) * u;
       if (n.online && !reduce) for (let i = 0; i < 3; i++) {
         const ph = ((time / (3200 - 1800 * k)) + i / 3) % 1;    // half the old pace
-        ctx.strokeStyle = hexA(k > 0.5 ? C.hot : C.sense, (0.25 + 0.35 * k) * (1 - ph) * MIRA.waveAlpha(waves)); ctx.lineWidth = 1.5;
+        ctx.strokeStyle = hexA(k > 0.5 ? C.hot : C.sense, (0.2 + 0.4 * k) * (1 - ph) * MIRA.waveAlpha(waves)); ctx.lineWidth = 1.2;
         ctx.beginPath(); ctx.arc(p.x, p.y, hs + ph * hs * 2, 0, Math.PI * 2); ctx.stroke();
       }
       ctx.beginPath();
       for (let i = 0; i < 6; i++) { const a = Math.PI / 6 + i * Math.PI / 3; ctx.lineTo(p.x + hs * Math.cos(a), p.y + hs * Math.sin(a)); }
-      ctx.closePath(); ctx.fillStyle = C.bg; ctx.fill(); ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.stroke();
-      // what kind of sensor: motion (PIR, camera), presence (e.g. mmWave), Wi-Fi sensing board
-      const tag = { motion: "MOT", presence: "PRES", wifi: "WiFi" }[n.type] || (n.kind === "csi" ? "WiFi" : "PRES");
-      label(tag, p.x, p.y + 3.5, col, C.bg, `700 ${Math.max(7, hs * (tag.length > 3 ? 0.46 : 0.55))}px system-ui,sans-serif`);
-      if ((!p.onDevice && names) || n.online === false) label(name + (n.online === false ? " (offline)" : ""), p.x, p.y + hs + 14, C.mut, C.card, `500 ${Math.max(10, Math.min(12, plan.sc * 2.2))}px system-ui,sans-serif`);
+      ctx.closePath(); ctx.fillStyle = C.card; ctx.fill(); ctx.strokeStyle = col; ctx.lineWidth = 2.2 * u; ctx.stroke();
+      if (!p.onDevice && names) label(name, p.x, p.y + hs + 15 * u, C.fg, C.card, font(400, 13));
     }
 
     const nR = Object.keys(plan.radios).length;
-    for (const r of Object.values(plan.radios)) router(r, time, C.fg, C.accent, r.kind, r.name, nR);
+    for (const r of Object.values(plan.radios)) router(r, time, C.fg, C.spark, r.kind, r.name, nR);
 
     const fp = focusPoint();                                    // the device picked in the side panel
     if (fp) {
@@ -486,7 +470,7 @@
   window.liveWaves = (m) => { waves = m; };
   window.liveNames = (on) => { names = on; };
   window.liveRooms = (on) => { rooms = on; };
-  cv.addEventListener("mousemove", (e) => { if (!drag) cv.style.cursor = window.liveHit(e.clientX, e.clientY) ? "pointer" : view.z > 1 ? "grab" : ""; });
+  cv.addEventListener("mousemove", (e) => { if (!drag) cv.style.cursor = window.liveHit(e.clientX, e.clientY) && !document.body.classList.contains("wall") ? "pointer" : view.z > 1 ? "grab" : ""; });
 
   // zoom: wheel or pinch around the pointer, drag to move once zoomed, double-click or the button to see it all
   const reset = document.createElement("button");

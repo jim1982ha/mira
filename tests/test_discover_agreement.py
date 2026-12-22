@@ -156,7 +156,7 @@ def test_room_explanations_live_and_recorded():
     roomstate.annotate(state)
     z = state["zones"]
     assert z["Office"]["why"] == ["Last movement 2 min ago. A room stays occupied for 5 min after the last movement."]
-    assert z["Hall"]["why"] == ["Wi-Fi: score 2.2 is over the threshold 1.5, mostly from Plug."]
+    assert z["Hall"]["why"] == ["The Wi-Fi in this room is disturbed, most of all around Plug."]
     assert "wait about 10 min" in z["Bed"]["why"][0]
     rec = roomstate.minute(6000, 0, 30, 0.5, wifi_max=0.5, sens_s=40, sens_on_s=60)
     assert roomstate.explain_minute(rec, 1.5, 300) == ["Replay: room state as recorded for this minute.",

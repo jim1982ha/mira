@@ -6,3 +6,5 @@ Files in this folder come from other projects, unchanged except for import paths
 - basis/ (Basis Universal transcoder, Binomial LLC): Apache-2.0
 - ktx-parse.module.js (Don McCurdy): MIT
 - zstddec.module.js (Don McCurdy, Zstandard by Meta): MIT / BSD
+- ../fonts/ (IBM Plex Sans, IBM Corp., as packaged by Fontsource 5.3.1): SIL Open Font License 1.1,
+  see ../fonts/OFL.txt

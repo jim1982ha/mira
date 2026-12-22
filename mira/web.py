@@ -109,7 +109,8 @@ STATIC = os.path.join(os.path.dirname(__file__), "static")
 TYPES = {".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8",
          ".js": "text/javascript; charset=utf-8", ".webmanifest": "application/manifest+json",
          ".json": "application/json", ".png": "image/png", ".svg": "image/svg+xml",
-         ".ico": "image/x-icon", ".jpg": "image/jpeg", ".webp": "image/webp", ".glb": "model/gltf-binary", ".wasm": "application/wasm"}
+         ".ico": "image/x-icon", ".jpg": "image/jpeg", ".webp": "image/webp", ".glb": "model/gltf-binary",
+         ".woff2": "font/woff2", ".wasm": "application/wasm"}
 # the dashboard's own code and pages are checked on every load; images and vendor/ are kept a week
 NO_CACHE_TYPES = (".html", ".js", ".css", ".webmanifest")
 
@@ -406,11 +407,19 @@ def _events(d: Deps, req: Request):
     return ok(d.history.events(int(_num(q, "limit", 100)), _num(q, "before", None), q.get("zone")))
 
 
+@route("GET", "/api/visits")
+def _visits(d: Deps, req: Request):
+    """The events told as visits (one entry per stay in a room): the Events list."""
+    return ok(d.history.visits(int(_num(req.query, "limit", 60)), req.query.get("zone")))
+
+
 @route("GET", "/api/timeline")
 def _timeline(d: Deps, req: Request):
     end = _num(req.query, "end", time.time())
     start = _num(req.query, "start", end - _num(req.query, "hours", 24) * 3600)
-    return ok({"start": start, "end": end, "zones": d.history.timeline(start, end)})
+    state = d.shared.read("state") or {}
+    return ok({"start": start, "end": end,
+               **d.history.story(start, end, state.get("phones"), list(state.get("zones") or {}) or None)})
 
 
 @route("GET", "/api/explain")
@@ -424,7 +433,7 @@ def _explain(d: Deps, req: Request):
     thr, hold = float(state.get("threshold") or 0), float((state.get("detector") or {}).get("hold_s") or 0)
     rec = d.history.minute(zone, t)
     return ok({"zone": zone, "t": int(t // 60) * 60, "state": rec["state"] if rec else "nodata",
-               "why": explain_minute(rec, thr, hold)})
+               "why": explain_minute(rec, thr, hold, any(n.get("zone") == zone for n in (state.get("csi") or {}).values()))})
 
 
 @route("GET", "/api/diag")

@@ -17,7 +17,7 @@ from __future__ import annotations
 import time
 from dataclasses import dataclass
 
-from .devicestate import duration
+from .devicestate import duration, span
 
 MOTION_MIN_S = 5          # a recorded minute with at least this much movement shows as movement
 OCCUPIED_MIN_S = 20       # ... at least this much occupancy shows as occupied
@@ -144,8 +144,7 @@ def explain(zone: str, state: dict, now: float) -> list[str]:
     rules = zs.get("rules") or [r for r in ("wifi", "link") if zs.get({"wifi": "wifi_motion", "link": "link_motion"}[r])]
     if st == "movement":
         if "wifi" in rules:
-            out.append(f"Wi-Fi: score {zs['wifi_score']:.1f} is over the threshold {thr:.1f}"
-                       + (f", mostly from {top['name']}." if top else "."))
+            out.append("The Wi-Fi in this room is disturbed" + (f", most of all around {top['name']}." if top else "."))
         if "sensor" in rules:
             moving = [(name, n) for name, n in sens if n.get("moving") or (n.get("norm") or 0) >= 1]
             out += [say(name, n) for name, n in moving] or ["A sensor in this room senses movement."]
@@ -164,7 +163,7 @@ def explain(zone: str, state: dict, now: float) -> list[str]:
     else:
         out.append(f"No movement since {ago(zs['last_motion'], now)}." if zs.get("last_motion") else "No movement since MIRA started.")
         if zs.get("wifi_score") is not None:
-            out.append(f"Wi-Fi score {zs['wifi_score']:.1f}, threshold {thr:.1f}.")
+            out.append("The Wi-Fi in this room is calm." if zs["wifi_score"] < thr else "Its Wi-Fi moved, but not enough to count.")
         out += [say(name, n) for name, n in sens]
     if zs.get("link_alone"):
         out += [f"Wi-Fi sensing on {name} senses movement along its link to the access point, but nothing else "
@@ -181,21 +180,122 @@ def explain(zone: str, state: dict, now: float) -> list[str]:
     return out
 
 
-def annotate(state: dict) -> dict:
-    """Add `why` to every zone of an evaluated state (after devicestate.annotate)."""
-    for z in state["zones"]:
-        state["zones"][z]["why"] = explain(z, state, state["t"])
+# ---------------------------------------------------------------- who is where, in one sentence
+# A text with a time in it carries `{t}` and the time beside it: the browser writes the time
+# in the reader's own format and time zone.
+IN_USE = ("movement", "occupied")
+MANY_ROOMS = 3            # more rooms in use than this are counted, not listed
+
+
+def the(room: str) -> str:
+    """A room's name inside a sentence: "the Office", but "Emma's room", "Room 2"."""
+    first = room.split(" ")[0].lower()
+    if first in ("the", "my", "our") or "'s" in room or "\u2019s" in room or room[-1:].isdigit():
+        return room
+    return f"the {room}"
+
+
+def _join(names: list[str]) -> str:
+    return names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
+
+
+def _where(rooms: list[str]) -> str:
+    return _join([the(r) for r in rooms]) if len(rooms) <= MANY_ROOMS else f"{len(rooms)} rooms"
+
+
+def headline(state: dict, spells: dict[str, tuple[str, float]] | None = None) -> dict:
+    """Who is where now: {title, detail, t} (`t`: the time in the detail, if any)."""
+    zones, now = state["zones"], state["t"]
+    say = lambda title, detail="", t=None: {"title": title, "detail": detail, "t": t}  # noqa: E731
+    if not zones:
+        return say("No devices yet", "Add a few Wi-Fi devices that never move: each one watches its room.")
+    if state.get("calibrating") and not state.get("calib_zones"):
+        return say("Learning the empty home", "The rooms show again when the calibration ends.")
+    known = {z: v for z, v in zones.items() if v.get("state") != "learning"}
+    if not known:
+        return say("Getting to know your home", "The rooms show once their quiet signal is learnt.")
+    moving = [z for z, v in known.items() if v["state"] == "movement"]
+    used = moving + [z for z, v in known.items() if v["state"] == "occupied"]
+    # when each room last moved; after a restart, what the history knows of it
+    moves = {z: t for z, v in known.items() if (t := v.get("last_motion") or (spells or {}).get(z, ("", None))[1])}
+    latest = max(moves, key=moves.get, default=None)
+    old = latest is not None and now - moves[latest] >= 3600
+    past = ("", None) if latest is None else (
+        f"Last movement in {the(latest)}, {'{t}' if old else ago(moves[latest], now)}", moves[latest] if old else None)
+    if used:
+        still = [moves[z] for z in used if z in moves]
+        return say(f"Someone is in {_where(used)}",
+                   f"Movement in {_where(moving)} right now" if moving else
+                   f"Last movement {ago(max(still), now)}" if still else "A sensor sees someone there")
+    phones = state.get("phones") or {}
+    if any(phones.values()):
+        return say("Home, but no movement in any room", *past)
+    return say("Nobody is home" if phones else "No movement in any room", *past)
+
+
+def headline_minute(states: dict[str, str], home: bool, phones: bool) -> tuple[str, str]:
+    """The same for a recorded minute: the rooms' states then, whether anyone was home, and
+    whether phones tell."""
+    moving = [z for z, s in states.items() if s == "movement"]
+    used = moving + [z for z, s in states.items() if s == "occupied"]
+    if used:
+        return f"Someone was in {_where(used)}", f"Movement in {_where(moving)}" if moving else "No movement in this minute"
+    if home:
+        return "Home, but no movement in any room", ""
+    return "Nobody was home" if phones else "No movement in any room", ""
+
+
+def line(zs: dict, spell: tuple[str, float] | None, now: float) -> dict:
+    """One line under a live room's name: {text, t}. `spell` is the room's last change,
+    ("enter" or "empty", when), from the history."""
+    st, last = zs.get("state"), zs.get("last_motion")
+    since = spell[1] if spell and spell[0] == ("enter" if st in IN_USE else "empty") else None
+    if st == "learning":
+        return {"text": "Learning its quiet signal", "t": None}
+    if st == "movement":
+        return {"text": "In use since {t}", "t": since} if since else {"text": "In use", "t": None}
+    if st == "occupied":
+        text = f"Still for {span(now - last)}" if last and now - last >= 60 else "Moved just now" if last else "A sensor sees someone"
+        return {"text": text + ", in use since {t}", "t": since} if since else {"text": text, "t": None}
+    if since or last:
+        return {"text": "Empty since {t}", "t": since or last}
+    # in use when MIRA stopped, empty now: it never saw the room empty
+    return {"text": "Last seen in use {t}", "t": spell[1]} if spell else {"text": "No movement seen yet", "t": None}
+
+
+def notice(state: dict) -> dict:
+    """What the header says when something needs a look: {text, fault}; text "" when all is well."""
+    say = lambda text, fault=False: {"text": text, "fault": fault}  # noqa: E731
+    if state.get("calibrating"):
+        return say("")                              # the calibration has its own banner
+    learning = sum(z.get("state") == "learning" for z in state["zones"].values())
+    if learning:
+        return say(f"{learning} room{'s' if learning > 1 else ''} still learning")
+    n = state.get("attention") or 0
+    if n:
+        return say(f"{n} device{'s' if n > 1 else ''} need{'' if n > 1 else 's'} a look", True)
+    return say("" if state.get("calibrated") or not state["zones"] else "Not calibrated yet")
+
+
+def annotate(state: dict, spells: dict[str, tuple[str, float]] | None = None) -> dict:
+    """Add `why` and `line` to every zone of an evaluated state, and the `headline` and `notice`
+    of the whole home (after devicestate.annotate). `spells`: see History.spells."""
+    for z, zs in state["zones"].items():
+        zs["why"] = explain(z, state, state["t"])
+        zs["line"] = line(zs, (spells or {}).get(z), state["t"])
+    state["headline"], state["notice"] = headline(state, spells), notice(state)
     return state
 
 
-def explain_minute(rec: dict | None, threshold: float, hold_s: float) -> list[str]:
-    """Why a room showed its state in a recorded minute (a `minute()` record, or None)."""
+def explain_minute(rec: dict | None, threshold: float, hold_s: float, sensor: bool = True) -> list[str]:
+    """Why a room showed its state in a recorded minute (a `minute()` record, or None). `sensor`:
+    whether the room has one."""
     if rec is None:
         return ["MIRA recorded nothing for this minute (it was not running, or this is before the history starts)."]
     out = ["Replay: room state as recorded for this minute."]
     if rec["state"] == "movement":
         if rec["wifi_motion"]:
-            out.append(f"Wi-Fi: score {rec['wifi_score']:.1f} was over the threshold {threshold:.1f}.")
+            out.append("The Wi-Fi in this room was disturbed.")
         if rec["sensor_presence"]:
             out.append("A sensor saw someone during this minute.")
         if rec["wifi_motion"] is None:
@@ -206,7 +306,7 @@ def explain_minute(rec: dict | None, threshold: float, hold_s: float) -> list[st
     else:
         out.append("No movement recorded in this minute.")
         if rec["wifi_score"] is not None:
-            out.append(f"Wi-Fi score {rec['wifi_score']:.1f}, threshold {threshold:.1f}.")
-        if rec["sensor_online"] is not None:
+            out.append("The Wi-Fi in this room was calm." if rec["wifi_score"] < threshold else "Its Wi-Fi moved, but not enough to count.")
+        if sensor and rec["sensor_online"] is not None:
             out.append("The room's sensor saw nobody." if rec["sensor_online"] else "The room's sensor was offline.")
     return out

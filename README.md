@@ -86,7 +86,7 @@ Settings screen saves `config.yaml` there. Secrets come from `.env`, never from
    access and no 2FA (cloud / SSO accounts can't log in to the local API).
    MIRA needs your console's address (UDR, UDM, UCG, Cloud Key...): the
    add-on option `unifi_host`, or `unifi.host` in `config.yaml` with Docker.
-2. **Find devices:** Settings (gear) → **Devices** → **Find on your network** lists every Wi-Fi
+2. **Find devices:** Settings (the sliders button) → **Devices** → **Find on your network** lists every Wi-Fi
    client UniFi sees, joined with Home Assistant (name, area, model), with a
    recommendation: good anchor, possible, not suitable, or phone. **Add** the
    good ones; their room comes from Home Assistant.
@@ -186,31 +186,41 @@ directly with its read-only account.
 
 ### Live view
 
-One screen: the floor plan (2D or 3D) in the middle, a timeline of every room
-under it, and a side panel with four tabs: **Rooms** (each room's state and
-why, in plain words), **Devices** (each Wi-Fi device and sensor with a verdict:
-Working, Learning, Too few readings, Signal never changes..., grouped by room,
-with a search box; opening one zooms the plan onto it), **Events** (the room
-filter chips scroll sideways; clicking an event replays that moment on the
-timeline) and **Week** (busy hours). Room states, explanations and device verdicts are
-decided by the server (`roomstate.py`, `devicestate.py`); the page only draws
-them, so live view, replay and Home Assistant always agree.
+It answers one question first: **who is where, right now?** A sentence says it
+("Someone is in the Office and the Living Room"), beside the floor plan (2D or
+3D), with a timeline of every room below. A side panel has four tabs:
 
-The plan is animated. WiFi waves radiate from the UDR and the access points,
-and each device is linked to its access point by a signal path, with dots
-flowing along it. Calm paths are thin and blue. When someone crosses a path,
-it swells, bends and turns orange, with the bend following the motion score.
-In 3D, the part of a path hidden behind a wall or furniture shows as a faint
-dashed line, and a small ring marks each spot where it goes through a wall.
-Motion, presence and Wi-Fi sensing sensors are violet hexagons with violet
-ripples; in 3D the ripples start from the sensor's height (hanging down from
-a wall or ceiling camera). Each room shows a figure (1.80 m tall in a 3D
-model): **walking** when there's movement, **standing** when the room is
-still occupied, nothing when it's empty. The ⓘ button explains the colours.
+- **Rooms**: each room's state and since when, rooms in use first. Open one for
+  the reasons in plain words, how disturbed its Wi-Fi is, its devices and its
+  last visits. The score and threshold are under *Numbers*.
+- **Devices**: every Wi-Fi device and sensor, those that need a look first, with
+  a verdict (Working, Learning, Too few readings, Signal never changes...).
+  Opening one zooms the plan onto it.
+- **Events**: one line per visit ("Office, 1:59 to 2:17 pm, 18 min"). Open it for
+  its steps, or to replay it.
+- **Week**: the busy hours.
 
-**Wall view** (the button right of ⓘ): the plan alone, filling the screen,
-for a wall tablet. Esc or the same button leaves it. Opening MIRA at
-`…/#wall` starts in it.
+The sentences, room states, explanations and device verdicts are decided by the
+server (`roomstate.py`, `devicestate.py`); the page only draws them, so live
+view, replay and Home Assistant always agree. The top bar shows a notice only
+when something needs you, and Calibrate stands out only until a first calibration.
+
+Each colour has one job: **orange** is movement, **green** is a room in use,
+**red** is a fault (a device MIRA can't hear), thin **blue** lines are the
+Wi-Fi. A picture of the plan is shown with less colour, so a room in use stands
+out. Each device is linked to its access point by a signal path; when someone
+crosses it, it swells, bends and turns orange. Sensors are hexagons. Each room
+shows a figure (1.80 m tall in a 3D model): **walking** when there's movement,
+**standing** when the room is still in use, nothing when it's empty. In 3D, the
+part of a path hidden behind a wall shows as a faint dashed line. The ⓘ button
+explains the drawing.
+
+Drag the line between the plan and the side panel, or above the timeline, to
+resize them; double-click it to hide or show them.
+
+**Wall view** (the button right of ⓘ): the sentence in large letters, the time and
+the plan, filling the screen, for a wall tablet. Esc or the same button leaves
+it. Opening MIRA at `…/#wall` starts in it.
 
 Be clear about what this shows: signal strength can't locate a person inside
 a room or read their pose. The figure is a status indicator drawn on the most
@@ -218,9 +228,11 @@ disturbed path. Real pose estimation needs CSI hardware.
 
 ### Settings (edit in the dashboard)
 
-The gear button opens **Settings**: every WiFi device with its name, MAC and
-room, its optional radar / CSI sensor, phones, and detection settings
-(how long a room stays occupied, threshold, source, poll interval, history).
+The sliders button opens **Settings**, a page of its own: every WiFi device by room
+(click one for its name, room and optional radar / CSI sensor), phones, the floor
+plan, and detection settings (calibration, how long a room stays occupied,
+threshold, source, poll interval, history). **Save** and **Discard** at the bottom
+wake up when something changed; *Back to the plan* leaves.
 Saving rewrites `config.yaml` (the old one is kept as `config.yaml.bak`) and
 Mira reloads in a few seconds, without a restart, and keeps what it learnt
 live: a calibration in progress carries on, rooms stay as they were, and the
@@ -237,39 +249,43 @@ add-on's Configuration tab.
 
 Settings → **Floor plan**:
 
-- **Import** takes either file below (its ▾ menu also has the sample plan and
-  removes the picture or the model):
-- **A picture**: a PNG, JPEG or WebP of your floor plan (a screenshot from
-  Sweet Home 3D, a scan, a photo). It becomes the background of the 2D view.
-- **A 3D model (.glb)**: a binary glTF of your home (Draco compression
-  is supported). The 3D view then shows your real model, and MIRA renders a
-  top view of it for the 2D plan, so both line up. If the model carries room
-  data (`vk_rooms_json`, written by some Home Assistant 3D exporters), the rooms
-  and the router position are imported automatically.
-- **Draw rooms**: drag on empty space to draw a room, click a room to rename,
-  move or resize it, Delete removes it. A room whose name matches a zone in
-  `config.yaml` (Living Room, Office...) shows live presence. Any other name
-  (Kitchen, Bathroom...) is just a label. Room names offer your zones as
-  suggestions, and the side panel lists zones that aren't on the plan yet.
+- **Import** (also: the sample plan, or removing the picture or model):
+  - **A picture**: a PNG, JPEG or WebP of your floor plan (a screenshot from
+    Sweet Home 3D, a scan, a photo). It becomes the background of the 2D view.
+  - **A 3D model (.glb)**: a binary glTF of your home (Draco compression
+    is supported). The 3D view then shows your real model, and MIRA renders a
+    top view of it for the 2D plan, so both line up. If the model carries room
+    data (`vk_rooms_json`, written by some Home Assistant 3D exporters), the rooms
+    and the router position are imported automatically.
+- **Devices** and **Rooms** are the two modes, at the top left. The side shows a
+  list, then only the options of what you picked. **Undo** and **Redo** (Ctrl + Z,
+  Ctrl + Shift + Z) go back to the last save.
+- **Devices**: drag the router, access points and devices to where they really
+  are. Pick one to choose where its position comes from (the 3D model, MIRA in
+  its room, or set by hand), to type how far it is from the left and top and its
+  height, to change its floor, or to click its place on the plan. A device placed
+  from the 3D model also takes its height from it (the middle of the object,
+  above its floor). **Reset positions** puts every device back where the 3D
+  model or MIRA places it.
+- **Rooms**: click a room to rename, move, resize or delete it; *Draw a new room*,
+  then drag, adds one (Shift + drag does it from either mode). A room whose name
+  matches a zone in `config.yaml` (Living Room, Office...) shows live presence.
+  Any other name (Kitchen, Bathroom...) is just a label. The list also has the
+  rooms with devices that aren't on the plan yet: click one to draw it.
+- **When the 3D model shows a device elsewhere, or at another height**, and you
+  haven't placed it by hand, a line above the plan says which and offers to use
+  it: *Apply*, then Save. Nothing moves by itself.
 - **Several floors**: a 3D model with floors gets one tab per floor, each with
   its own top view and rooms (floors come from the model's `vk_level` tags or,
-  for other models, from its large flat surfaces). With pictures, **Add floor**
-  adds a floor: import its picture and draw its rooms (its ▾ menu renames or
-  removes the floor shown). Drag an access point on a floor to put it there;
-  double-click a floor's name to rename it. The live
+  for other models, from its large flat surfaces). With pictures, **Floors → Add a
+  floor** adds one: import its picture and draw its rooms. Drag an access point
+  on a floor to put it there; double-click a floor's name to rename it. The live
   view then has a floor picker next to 2D / 3D, and the 3D view cuts away
   everything above the floor shown.
-- **Place devices**: drag the router, access points and devices to where they
-  really are. Each device's icon in the side panel says where its position
-  comes from (placed by MIRA in its room, from the 3D model, or set by hand);
-  click it to choose another, or to type X, Y and Z (height, for the 3D view)
-  or click the plan. A device placed from the 3D model also takes its height
-  from it (the middle of the object, above its floor); its menu shows the
-  model's X, Y and Z, and Set by hand starts from them. **Reset positions** puts every device back where the 3D
-  model or MIRA places it.
-- **Scale**: the ruler (bottom right of the plan) is a line 5 m long by the
-  scale MIRA has. Drag its ends onto something you know, click its length and
-  type the real one: radars then place people at the right distance.
+- **Set scale** shows a line. Drag its ends onto something you know, click its
+  length and type the real one: radars then place people at the right distance.
+
+Nothing is written until you press **Save**.
 
 **Save** stores everything in `/data` (`layout.json`, `floorplan.*`,
 `model.glb`), so it survives container rebuilds. That layout overrides any
@@ -288,18 +304,17 @@ can be up to 80 MB.
     + / − zoom.
 
   It turns slowly on its own when left alone for 15 s.
-* **Timeline and replay:** under the plan, one lane per room for the last 6 or
-  24 hours: movement in orange, occupied in green, events as pins. Tap or drag
-  to replay a minute (the plan, rooms and their explanations show what was
-  recorded then), or press play: busy stretches play at 6 minutes a second,
-  quiet ones at 90. **● Live** jumps back to now.
-* **Display** menu: show or hide the room and access point names (rooms with
-  their state; in 3D, names that would overlap take turns), the device names
-  and the Wi-Fi waves. During replay the waves are dimmed so people stay visible.
-* **Week tab:** a heatmap of the busy hours, averaged over 7 days.
-* **Events tab:** activity started, room empty, movement, phone arrived or
-  left, calibration. You can filter by room. "Enable notifications" shows
-  alerts while the app is open.
+* **Timeline and replay:** one lane per room for the last 6 or 24 hours, tall
+  orange for movement and low green for in use, with the home on top (*away* in
+  the gaps). Click or drag to replay a minute: the sentence, the plan, the rooms
+  and their explanations show what was recorded then. **Replay** plays it: busy
+  stretches at 6 minutes a second, quiet ones at 90. **Back to live** returns to now.
+* **Display** menu: show or hide the room names (with their state; in 3D, names
+  that would overlap take turns), the device names and the Wi-Fi waves. During
+  replay the waves are dimmed so people stay visible.
+* **Week tab:** the busy hours, averaged over 7 days.
+* **Events tab:** visits, phones arriving or leaving, calibrations. You can pick
+  one room. "Enable notifications" shows alerts while the app is open.
 * History is stored in `data/history.db` (SQLite, 30 days by default, see
   `history_days`).
 
@@ -508,12 +523,12 @@ Where things live (each concept has one module; tests go through these interface
 |---|---|
 | `homeassistant.py` | every call to Home Assistant (entity reads, entity list, devices with area and floor, sensor history) |
 | `roomsync.py` | names and rooms following Home Assistant, plus the plan rooms, pins and history that follow |
-| `roomstate.py` | a room's state and its explanation, live and for a recorded minute; `verdict()` decides a live room from what each source says and names the rules that decided it, each with its sentence |
+| `roomstate.py` | a room's state and its explanation, live and for a recorded minute, and the dashboard's sentences (`headline`, each room's `line`, the header's `notice`); `verdict()` decides a live room from what each source says and names the rules that decided it, each with its sentence |
 | `options.py` | every setting the Settings screen edits, listed once (file location, type, default, range, label); loading, checking, writing and the screen all use it |
 | `devicestate.py` | each device's and sensor's verdict and wording |
 | `detector.py` | Wi-Fi scoring per device; `fuse_sensors` adds radar / CSI, `SecondSign` checks "needs a second sign" sensors; `carry_over` keeps what was learnt when settings are saved |
 | `discover.py` | Find devices: UniFi clients joined with Home Assistant, with a recommendation |
-| `history.py` | per-minute history, events, Wi-Fi vs sensor agreement and the threshold advice |
+| `history.py` | per-minute history, events, the same told as visits (`visits`) and the words of a replay (`story`), Wi-Fi vs sensor agreement and the threshold advice |
 | `web.py` | the route table (`handle()` is callable without a socket) and the live hand-off (`Shared`) |
 | `main.py` | `Engine` (source, Home Assistant and clock can be passed in; `tick(t, readings, raining)` returns the state; `adopt` takes over the previous engine's memory on a reload; `seed_sensors` reads the sensors' last half hour at a cold start) and the reload loop |
 

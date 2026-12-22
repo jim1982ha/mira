@@ -182,10 +182,10 @@ class Engine:
                              "rain_factor": RAIN_FACTOR}
         state["radios"] = {m: {"name": r.name, "model": r.model, "kind": r.kind}
                            for m, r in self.source.radios.items()}
+        events = self.history.record(state)       # first: the rooms' lines say since when
         devicestate.annotate(state)
-        roomstate.annotate(state)
+        roomstate.annotate(state, self.history.spells())
         self.shared.update(state)
-        events = self.history.record(state)
         if self.pub:
             force = t - self.last_score_push >= 30
             self.pub.publish(state, force_scores=force)

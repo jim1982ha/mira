@@ -6,6 +6,7 @@ import threading
 import time
 
 from . import roomstate
+from .devicestate import span
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS activity (
@@ -26,6 +27,8 @@ EXTRA_COLUMNS = {"wifi_s": "REAL NOT NULL DEFAULT 0", "wifi_max": "REAL NOT NULL
 
 COLUMNS = ("motion_s", "occ_s", "max_score", "wifi_s", "wifi_max", "sens_s", "sens_on_s")   # one minute of one room
 MAX_COLUMNS = {"max_score", "wifi_max"}          # kept as the minute's highest; the others add up seconds
+
+STEPS = {"enter": "First movement", "motion": "Movement", "empty": "Empty"}   # a visit's events, in words
 
 MOTION_EVENT_GAP_S = 120  # don't log "movement" again for the same room within this gap
 
@@ -76,6 +79,9 @@ class History:
         self._prev: dict | None = None
         self._last_motion_event: dict[str, float] = {}
         self._last_prune = 0.0
+        self._spells: dict[str, tuple[str, float]] = {   # room -> its last change: ("enter" | "empty", when)
+            z: (kind, t) for z, kind, t in self.db.execute(
+                "SELECT zone, kind, max(t) FROM events WHERE kind IN ('enter', 'empty') GROUP BY zone")}
 
     # ------------------------------------------------------------- record
     def record(self, state: dict) -> list[dict]:
@@ -103,6 +109,7 @@ class History:
                     b["sens_s"] += dt
 
         events = self._diff(t, state)
+        self._spells |= {e["zone"]: (e["kind"], e["t"]) for e in events if e["kind"] in ("enter", "empty")}
         if events:
             with self.lock:
                 self.db.executemany("INSERT INTO events (t, kind, zone, detail) VALUES (?,?,?,?)",
@@ -166,6 +173,8 @@ class History:
         """A room renamed (in Home Assistant): its history and events move to the new name.
         Minutes that already exist under the new name keep theirs."""
         self._flush()
+        if old in self._spells:
+            self._spells[new] = self._spells.pop(old)
         with self.lock:
             self.db.execute("UPDATE OR IGNORE activity SET zone = ? WHERE zone = ?", (new, old))
             self.db.execute("DELETE FROM activity WHERE zone = ?", (old,))
@@ -190,6 +199,107 @@ class History:
         with self.lock:
             rows = self.db.execute(q, args).fetchall()
         return [{"t": r[0], "kind": r[1], "zone": r[2], "detail": r[3]} for r in rows]
+
+    def spells(self) -> dict[str, tuple[str, float]]:
+        """Each room's last change: ("enter", when it came into use) or ("empty", when it emptied)."""
+        return dict(self._spells)
+
+    def visits(self, limit: int = 60, zone: str | None = None, now: float | None = None) -> list[dict]:
+        """The events told as visits, newest first: one entry per stay in a room, {kind: "visit",
+        zone, start, end, open, length, steps: [{t, text}]}, with phones and calibrations between
+        them as {kind, t, text}. `open`: the stay goes on. `start` or `end` is None when MIRA was
+        not running to see it."""
+        now, most = now or time.time(), 1000
+        evs = self.events(most, zone=zone)
+        whole = len(evs) < most                      # False: older events exist, so a first "empty" just lost its start
+        out, at = [], {}
+        for e in reversed(evs):
+            z, step = e["zone"], {"t": e["t"], "text": STEPS.get(e["kind"], e["detail"])}
+            if z is None:
+                out.append({"kind": e["kind"], "t": e["t"], "text": e["detail"]})
+                continue
+            v = at.get(z)
+            if v is None or e["kind"] == "enter":
+                if v is None and e["kind"] == "empty" and not whole:
+                    continue
+                v = {"kind": "visit", "zone": z, "t": e["t"], "start": e["t"] if e["kind"] == "enter" else None,
+                     "end": None, "open": False, "steps": []}
+                at[z] = v
+                out.append(v)
+            v["steps"].append(step)
+            if e["kind"] == "empty":
+                v["end"] = e["t"]
+                del at[z]
+        seen = (self._prev or {}).get("zones") or {}
+        for z, v in at.items():                      # no end yet: still going on, or MIRA stopped before seeing it
+            v["open"] = bool(seen.get(z, {}).get("occupied"))
+        for v in out:
+            if v["kind"] == "visit":
+                stop = now if v["open"] else v["end"]
+                v["length"] = span(stop - v["start"]) if stop and v["start"] else None
+        return sorted(out, key=lambda v: v["t"], reverse=True)[:max(1, limit)]
+
+    def home_spans(self, start: float, end: float, phones: dict[str, bool], zones: dict[str, list]) -> list[list[float]]:
+        """[[from, to], ...] when someone was home: a room in use, or a phone on the Wi-Fi (between
+        its arrive and leave events; before its first event, the opposite of it; with none, as now)."""
+        spans = [[r["t"], r["t"] + 60] for rows in zones.values() for r in rows if r["state"] in roomstate.IN_USE]
+        with self.lock:
+            evs = self.db.execute("SELECT t, kind, detail FROM events WHERE kind IN ('arrive', 'leave') "
+                                  "AND t >= ? AND t < ? ORDER BY t", (start, end)).fetchall()
+        told: dict[str, list] = {}
+        for t, kind, detail in evs:
+            told.setdefault(detail.removesuffix(" arrived home").removesuffix(" left"), []).append((t, kind))
+        for rows in told.values():
+            since = start if rows[0][1] == "leave" else None
+            for t, kind in rows:
+                if kind == "arrive":
+                    since = t if since is None else since
+                elif since is not None:
+                    spans.append([since, t])
+                    since = None
+            if since is not None:
+                spans.append([since, end])
+        spans += [[start, end] for ph, home in phones.items() if home and ph not in told]
+        out: list[list[float]] = []
+        for a, b in sorted(spans):
+            if out and a <= out[-1][1] + 1:
+                out[-1][1] = max(out[-1][1], b)
+            else:
+                out.append([a, b])
+        return out
+
+    def story(self, start: float, end: float, phones: dict[str, bool] | None = None, live: list[str] | None = None) -> dict:
+        """The timeline with its words, for replay: {zones, home, headlines, lines}. `headlines`
+        [[t, title, detail]] and each room's `lines` [[t, text, time in the text]] hold from
+        their minute until the next entry. `live`: the rooms MIRA has now; others are only drawn."""
+        phones, zones = phones or {}, self.timeline(start, end)
+        home = self.home_spans(start, end, phones, zones)
+        with self.lock:
+            before = {z: (k, t) for z, k, t in self.db.execute(
+                "SELECT zone, kind, max(t) FROM events WHERE kind IN ('enter', 'empty') AND t < ? GROUP BY zone", (start,))}
+        lines, minutes = {}, {}
+        for z, rows in zones.items():
+            runs = lines[z] = []
+            used, since = None, None
+            for r in rows:
+                now_used = r["state"] in roomstate.IN_USE
+                if now_used != used:
+                    kind, t = before.get(z, ("", None))
+                    since = r["t"] if used is not None else t if kind == ("enter" if now_used else "empty") else None
+                    used = now_used
+                text = ("In use" if used else "Empty") + (" since {t}" if since else "")
+                if not runs or runs[-1][1:] != [text, since]:
+                    runs.append([r["t"], text, since])
+                if live is None or z in live:
+                    minutes.setdefault(r["t"], {})[z] = r["state"]
+        heads, i = [], 0
+        for t in sorted(minutes):
+            while i < len(home) and home[i][1] <= t:
+                i += 1
+            title, detail = roomstate.headline_minute(minutes[t], i < len(home) and home[i][0] < t + 60, bool(phones))
+            if not heads or heads[-1][1:] != [title, detail]:
+                heads.append([t, title, detail])
+        return {"zones": zones, "home": home, "headlines": heads, "lines": lines}
 
     def _rows(self, start: float, end: float) -> list[dict]:
         """{minute, zone, <COLUMNS>} per stored minute in [start, end), open bucket included."""

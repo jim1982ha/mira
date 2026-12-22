@@ -4,7 +4,7 @@
 //   cd tools/smoke && npm install      (once)
 //   node smoke.mjs [screenshot dir]     MIRA_URL overrides the address
 //
-// It only looks: it opens Settings and leaves with Cancel, and never presses Save,
+// It only looks: it opens Settings and leaves with Back to the plan, and never presses Save,
 // Calibrate or anything else that acts on the home.
 //
 // Firefox on this machine is the snap: it can't read /tmp, so its profile lives under
@@ -35,13 +35,13 @@ try {
   await js(() => document.querySelector(".room")?.click()); await wait(2000);
   await shot("2-room");
   await js(() => document.querySelector('.ptabs [data-p="devices"]').click()); await wait(800);
-  await js(() => document.querySelector("#devList details")?.setAttribute("open", "")); await wait(600);
+  await js(() => document.querySelector("#devList summary")?.click()); await wait(600);
   await shot("3-devices");
   const b = await page.$eval("#lanes", (g) => { const r = g.getBoundingClientRect(); return [r.right, r.top]; });
   await page.mouse.click(b[0] - 120, b[1] + 36); await wait(2500);          // a minute about 30 min ago
   await js(() => document.querySelector('.ptabs [data-p="rooms"]').click()); await wait(1500);
   await shot("4-replay");
-  const why = await js(() => [...document.querySelectorAll("#roomDetail .why li, #roomList .rsub")].map((e) => e.textContent).join(" "));
+  const why = await js(() => [...document.querySelectorAll("#sayTitle, #roomDetail .why li, #roomList small")].map((e) => e.textContent).join(" "));
   if (why.trim() === "…") errs.push("replay: the room explanation never arrived");
   await js(() => document.getElementById("liveBtn").click());
   await js(() => document.querySelector('[data-view="3d"]').click()); await wait(6000);
@@ -49,11 +49,11 @@ try {
   await js(() => document.querySelector('[data-view="2d"]').click());
   await js(() => dispatchEvent(new Event("mira:find-devices"))); await wait(6000);
   await shot("6-find-devices");
-  for (const tab of ["devices", "detection", "connections"]) {
+  for (const tab of ["devices", "plan", "detection", "connections"]) {
     await js((t) => document.querySelector(`[data-st="${t}"]`).click(), tab); await wait(1000);
     await shot(`7-settings-${tab}`);
   }
-  await js(() => document.getElementById("stCancel").click());
+  await js(() => document.getElementById("stBack").click());
   await page.setViewport({ width: 390, height: 844 }); await wait(2500);
   await shot("8-phone");
 } catch (e) {

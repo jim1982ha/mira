@@ -17,7 +17,7 @@ const col = (v) => new THREE.Color(css(v) || "#888");
 
 const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMapping = THREE.NeutralToneMapping;   // whites stay white, wood keeps its colour
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.localClippingEnabled = true;            // per material: the model's ceiling cut (CUT)
 const CUT = new THREE.Plane(new THREE.Vector3(0, -1, 0), 1e9);   // the floor shown: what is above it is cut away
@@ -32,8 +32,56 @@ const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 500);
 const controls = createNav(camera, renderer.domElement, { minDist: 6, maxDist: 60, autoRotate: !reduce,
   active: () => host.offsetParent !== null && !document.hidden });
 
-scene.add(new THREE.HemisphereLight(0xffffff, 0x223344, 1.1));
-const sun = new THREE.DirectionalLight(0xffffff, 1.4); sun.position.set(8, 18, 10); scene.add(sun);
+const hemi = new THREE.HemisphereLight(0xffffff, 0x223344, 1.1); scene.add(hemi);
+const sun = new THREE.DirectionalLight(0xffffff, 1.4); sun.position.set(8, 18, 10); scene.add(sun, sun.target);
+
+/* Light for an imported model: one warm sun with soft shadows, and a small sky the surfaces
+ * reflect. The home doesn't move, so the shadows are drawn once (when the model, its floor or
+ * the theme changes), not at every frame; phones get a smaller shadow map. */
+const SMALL = matchMedia("(pointer: coarse)").matches;
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.shadowMap.autoUpdate = false;
+sun.shadow.mapSize.setScalar(SMALL ? 1024 : 2048); sun.shadow.radius = 3;
+let sky = null;
+function skyMap() {
+  if (sky) return sky;
+  const c = document.createElement("canvas"); c.width = 256; c.height = 128;
+  const g = c.getContext("2d"), v = g.createLinearGradient(0, 0, 0, 128);
+  v.addColorStop(0, "#f4f7fb"); v.addColorStop(0.48, "#e2e6ea"); v.addColorStop(0.52, "#b8b6b3"); v.addColorStop(1, "#8b8987");
+  g.fillStyle = v; g.fillRect(0, 0, 256, 128);
+  const w = g.createRadialGradient(70, 34, 0, 70, 34, 34); w.addColorStop(0, "rgba(255,255,255,1)"); w.addColorStop(1, "rgba(255,255,255,0)");
+  g.fillStyle = w; g.fillRect(0, 0, 256, 128);                   // a bright side: gloss and metal have something to show
+  const t = new THREE.CanvasTexture(c); t.mapping = THREE.EquirectangularReflectionMapping; t.colorSpace = THREE.SRGBColorSpace;
+  const p = new THREE.PMREMGenerator(renderer); sky = p.fromEquirectangular(t).texture; p.dispose(); t.dispose();
+  return sky;
+}
+/* A freshly loaded model: its materials reflect the sky, its solid parts cast shadows. */
+function dress(root) {
+  const env = skyMap(), sharp = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+  root.traverse((o) => {
+    if (!o.isMesh) return;
+    const mats = [].concat(o.material);
+    o.receiveShadow = true; o.castShadow = !mats.every((m) => m.transparent);      // glass lets the sun through
+    for (const m of mats) {
+      m.clippingPlanes = [CUT]; m.clipShadows = true;
+      if (m.isMeshStandardMaterial) { m.envMap = env; m.envMapIntensity = m.transparent ? 0.9 : 0.55; if (m.transparent) m.roughness = Math.min(m.roughness, 0.15); }
+      if (m.map) m.map.anisotropy = sharp;
+      m.needsUpdate = true;
+    }
+  });
+}
+/* The sun around the model (null: the plain rooms' light, without shadows). */
+function lightModel(root) {
+  sun.castShadow = !!root;
+  hemi.intensity = root ? 0.55 : 1.1; hemi.groundColor.set(root ? 0x8b8a88 : 0x223344);
+  sun.intensity = root ? 2.3 : 1.4; sun.color.set(root ? 0xfff9f2 : 0xffffff);
+  if (!root) { sun.position.set(8, 18, 10); sun.target.position.set(0, 0, 0); return; }
+  const b = new THREE.Box3().setFromObject(root), c = b.getCenter(new THREE.Vector3()), r = b.getSize(new THREE.Vector3()).length() / 2;
+  sun.target.position.copy(c); sun.position.copy(c).add(new THREE.Vector3(0.55, 1.5, 0.5).normalize().multiplyScalar(r * 2));
+  const k = sun.shadow.camera; k.left = k.bottom = -r; k.right = k.top = r; k.near = r * 0.5; k.far = r * 3.5; k.updateProjectionMatrix();
+  sun.shadow.normalBias = (4 * r) / sun.shadow.mapSize.x;        // two shadow texels: no stripes on walls lit at an angle
+  sun.shadow.bias = -0.0004;
+  renderer.shadowMap.needsUpdate = true;
+}
 
 // soft round sprite for particles and glows
 function dotTexture() {
@@ -55,7 +103,7 @@ scene.add(model.holder);
 function disposeTree(o) {
   o.traverse((c) => {
     if (c.geometry) c.geometry.dispose();
-    if (c.material) [].concat(c.material).forEach((m) => { for (const v of Object.values(m)) if (v && v.isTexture) v.dispose(); m.dispose(); });
+    if (c.material) [].concat(c.material).forEach((m) => { for (const v of Object.values(m)) if (v && v.isTexture && v !== sky) v.dispose(); m.dispose(); });
   });
 }
 /* Place the model so its plan area lines up with the floor plan; returns the
@@ -65,6 +113,7 @@ function placeModel(L, cx, cz) {
   if (!m) {
     model.holder.visible = false; CUT.constant = 1e9;
     if (model.root) { model.holder.remove(model.root); disposeTree(model.root); model.root = null; model.url = null; }
+    lightModel(null);
     return 0;
   }
   if (model.url !== m.url) {
@@ -76,7 +125,7 @@ function placeModel(L, cx, cz) {
       model.root = root; model.holder.add(root);
       // the ceiling cut applies to the model only: MIRA's access points hang near the ceiling and
       // their glow reaches above it (a renderer-wide plane cut it off in a straight line)
-      root.traverse((o) => { for (const mt of [].concat(o.material || [])) { mt.clippingPlanes = [CUT]; mt.needsUpdate = true; } });
+      dress(root); model.holder.updateMatrixWorld(true); lightModel(root);
     }).catch((e) => console.warn("3D model failed to load", e));
   }
   const [minX, minZ, W, minY] = m.frame, k = (m.planW / W) * S;
@@ -87,6 +136,7 @@ function placeModel(L, cx, cz) {
   model.holder.position.set(-minX * k - cx * S, -base * k, -minZ * k - cz * S);
   model.holder.visible = true;
   CUT.constant = f ? storey * k * 0.92 : 1e9;                   // ceiling and roof cut away (the model's materials only)
+  if (model.root) { model.holder.updateMatrixWorld(true); lightModel(model.root); }
   return { k, perMeter: W > 200 ? 100 : 1 };
 }
 const N = 90; // particles per beam
@@ -112,22 +162,26 @@ function build() {
   const g = new THREE.Group(); scene.add(g);
   const cx = L.pw / 2, cz = L.ph / 2;
   const P = (p, y = 0) => new THREE.Vector3((p.x - cx) * S, y, (p.y - cz) * S);
-  const theme = { card: col("--card"), line: col("--line"), spark: col("--spark"), sense: col("--sense"), hot: col("--score"), ok: col("--ok"), fg: col("--fg"), accent: col("--accent"), bg: col("--bg") };
+  const theme = { card: col("--card"), line: col("--line"), spark: col("--spark"), sense: col("--sense"), hot: col("--score"), ok: col("--ok"), fg: col("--fg"), accent: col("--accent"), bg: col("--card"), bad: col("--bad") };
   scene.fog = new THREE.Fog(theme.bg, 30, 90);
 
   // ground
-  const ground = new THREE.Mesh(new THREE.CircleGeometry(60, 64), new THREE.MeshStandardMaterial({ color: theme.bg, roughness: 1 }));
+  const ground = new THREE.Mesh(new THREE.CircleGeometry(60, 64), new THREE.MeshBasicMaterial({ color: theme.bg, toneMapped: false }));   // the page's own colour: no edge around the home
   ground.rotation.x = -Math.PI / 2; ground.position.y = -0.06; g.add(ground);
   const grid = new THREE.GridHelper(80, 80, theme.line, theme.line);
   grid.position.y = -0.03;
   grid.material.transparent = true; grid.material.opacity = 0.22; g.add(grid);
   const M = placeModel(L, cx, cz);
-  if (M) grid.visible = false;
+  if (M) {
+    grid.visible = false;                                      // the home's shadow on the ground, so it doesn't float
+    const under = new THREE.Mesh(new THREE.CircleGeometry(60, 64), new THREE.ShadowMaterial({ opacity: 0.16 }));
+    under.rotation.x = -Math.PI / 2; under.position.y = -0.05; under.receiveShadow = true; g.add(under);
+  }
   if (L.image && !M) {                                         // floor-plan picture on the ground
     const tex = new THREE.TextureLoader().load(L.image);
     tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
     const [iw, ih] = L.imgSize;
-    const pic = new THREE.Mesh(new THREE.PlaneGeometry(iw * S, ih * S), new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: 0.95 }));
+    const pic = new THREE.Mesh(new THREE.PlaneGeometry(iw * S, ih * S), new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: 0.95, color: theme.bg.getHSL({}).l < 0.5 ? 0x8c8c8c : 0xffffff }));
     pic.rotation.x = -Math.PI / 2; const pc = P({ x: iw / 2, y: ih / 2 }, 0.01); pic.position.copy(pc); g.add(pic);
   }
 
@@ -138,7 +192,7 @@ function build() {
     const w = rm.w * S - gap, d = rm.h * S - gap, c = P({ x: rm.x + rm.w / 2, y: rm.y + rm.h / 2 });
     const onPic = (L.image || M) && !rm.unplaced;
     const floorMat = new THREE.MeshStandardMaterial(onPic
-      ? { color: theme.accent, emissive: new THREE.Color(0), roughness: 0.85, transparent: true, opacity: 0.12, depthWrite: false }
+      ? { color: theme.spark, emissive: new THREE.Color(0), roughness: 0.85, transparent: true, opacity: 0.12, depthWrite: false }
       : { color: theme.card, emissive: new THREE.Color(0), roughness: 0.85 });
     let floor;
     if (rm.pts) {                                               // polygon room: flat shape on the floor
@@ -171,6 +225,9 @@ function build() {
   // ceiling at 2.5 m): drawn for the plain plan, they came out metres wide in a whole house
   const wpm = M ? M.perMeter * M.k : 0;                        // world units per metre
   const sz = M ? Math.min(1, Math.max(0.15, (0.45 * wpm) / 0.84)) : 1;
+  // in a model everything has its real size: the router 18.4 x 11 cm, an access point 22 cm across,
+  // a device 10 cm, a sensor 11 cm; the plain rooms keep the larger markers
+  const rH = M ? 0.184 * wpm : 1.19 * sz, rR = M ? 0.055 * wpm : 0.32 * sz, szA = M ? (0.11 * wpm) / 0.46 : sz, szD = M ? (0.1 * wpm) / 0.42 : sz, szS = M ? (0.055 * wpm) / 0.32 : sz;
   const ceil = M ? 2.5 * wpm : 1.2;
   // heights set by hand in the editor (metres above the floor), when the plan has a scale
   const HT = (data.layout || {}).heights || {}, wpmAny = wpm || (L.upm ? L.upm * S : 0);
@@ -179,26 +236,29 @@ function build() {
     const u = P(rd);
     if (rd.kind === "gateway") {                               // Dream Router: white rounded tower with a blue status ring
       const gy = hAt("aps:" + key, 0);
-      const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.32 * sz, 0.55 * sz, 8, 24), new THREE.MeshStandardMaterial({ color: 0xf2f4f7, roughness: 0.35, metalness: 0.05 }));
-      body.position.set(u.x, gy + (0.1 + 0.32 + 0.275) * sz, u.z); g.add(body);
-      const led = new THREE.Mesh(new THREE.TorusGeometry(0.325 * sz, 0.025 * sz, 8, 40), new THREE.MeshStandardMaterial({ color: theme.accent, emissive: theme.accent, emissiveIntensity: 1.2 }));
-      led.rotation.x = Math.PI / 2; led.position.set(u.x, gy + 0.45 * sz, u.z); g.add(led);
-      tops[key] = new THREE.Vector3(u.x, gy + 0.9 * sz, u.z);
+      const rr = rR * 0.75, side = [[0, 0], [rR * 0.94, 0], [rR, rR * 0.08], [rR, rH - rr]];       // a flat foot, a rounded top
+      for (let i = 1; i <= 8; i++) { const a = (i / 8) * Math.PI / 2; side.push([rR - rr + rr * Math.cos(a), rH - rr + rr * Math.sin(a)]); }
+      side.push([0, rH]);
+      const body = new THREE.Mesh(new THREE.LatheGeometry(side.map(([x, y]) => new THREE.Vector2(x, y)), 32), new THREE.MeshStandardMaterial({ color: 0xf2f4f7, roughness: 0.35, metalness: 0.05 }));
+      body.position.set(u.x, gy, u.z); g.add(body);
+      const led = new THREE.Mesh(new THREE.TorusGeometry(rR * 1.005, rR * 0.05, 8, 40), new THREE.MeshStandardMaterial({ color: theme.spark, emissive: theme.spark, emissiveIntensity: 1.2 }));
+      led.rotation.x = Math.PI / 2; led.position.set(u.x, gy + rH * 0.3, u.z); g.add(led);
+      tops[key] = new THREE.Vector3(u.x, gy + rH * 0.75, u.z);
     } else {                                                    // access point: white disc with a blue LED ring
       const ay = hAt("aps:" + key, ceil);
-      const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.42 * sz, 0.46 * sz, 0.12 * sz, 40), new THREE.MeshStandardMaterial({ color: 0xf2f4f7, roughness: 0.35 }));
+      const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.42 * szA, 0.46 * szA, 0.12 * szA, 40), new THREE.MeshStandardMaterial({ color: 0xf2f4f7, roughness: 0.35 }));
       disc.position.set(u.x, ay, u.z); g.add(disc);
-      const led = new THREE.Mesh(new THREE.TorusGeometry(0.22 * sz, 0.03 * sz, 8, 40), new THREE.MeshStandardMaterial({ color: theme.accent, emissive: theme.accent, emissiveIntensity: 1.4 }));
-      led.rotation.x = Math.PI / 2; led.position.set(u.x, ay - 0.07 * sz, u.z); g.add(led);
-      tops[key] = new THREE.Vector3(u.x, ay - 0.05 * sz, u.z);
+      const led = new THREE.Mesh(new THREE.TorusGeometry(0.22 * szA, 0.03 * szA, 8, 40), new THREE.MeshStandardMaterial({ color: theme.spark, emissive: theme.spark, emissiveIntensity: 1.4 }));
+      led.rotation.x = Math.PI / 2; led.position.set(u.x, ay - 0.07 * szA, u.z); g.add(led);
+      tops[key] = new THREE.Vector3(u.x, ay - 0.05 * szA, u.z);
     }
     // the glow: drawn over the model (a camera-facing square half hidden by a floor or a wall
     // showed as a bright band with a straight edge), soft and small
-    const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: DOT, color: theme.accent, transparent: true, opacity: 0.7, depthWrite: false, depthTest: !M, blending: THREE.AdditiveBlending }));
-    halo.scale.set(3 * sz, 3 * sz, 1); halo.position.copy(tops[key]); halo.renderOrder = 2; halo.userData.base = M ? 0.35 : 0.55; g.add(halo); halos.push(halo);
-    const lab = label(rd.name || "Router", "l3-udr"); lab.position.set(u.x, tops[key].y + (M ? 0.3 * wpm : rd.kind === "gateway" ? 0.65 : 0.6), u.z); g.add(lab);
+    const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: DOT, color: theme.spark, transparent: true, opacity: 0.7, depthWrite: false, depthTest: !M, blending: THREE.AdditiveBlending }));
+    { const hs = M ? 0.9 * wpm : 3 * sz; halo.scale.set(hs, hs, 1); } halo.position.copy(tops[key]); halo.renderOrder = 2; halo.userData.base = M ? 0.35 : 0.55; g.add(halo); halos.push(halo);
+    const lab = label(rd.name || "Router", "l3-udr"); lab.position.set(u.x, tops[key].y + (M ? 0.3 * wpm : rd.kind === "gateway" ? 0.65 : 0.6), u.z); if (Object.keys(L.radios).length > 1) g.add(lab);   // only one: no name needed
     for (let i = 0; i < (nR > 1 ? 2 : 4); i++) {
-      const m = new THREE.Mesh(new THREE.RingGeometry(0.96, 1, 96), new THREE.MeshBasicMaterial({ color: theme.accent, transparent: true, opacity: 0.4, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }));
+      const m = new THREE.Mesh(new THREE.RingGeometry(0.96, 1, 96), new THREE.MeshBasicMaterial({ color: theme.spark, transparent: true, opacity: 0.4, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }));
       m.rotation.x = -Math.PI / 2; m.position.set(u.x, 0.12, u.z); g.add(m); rings.push(m);
     }
   }
@@ -210,8 +270,8 @@ function build() {
     const a = data.state.anchors[mac]; if (!a) continue;
     const start = tops[L.link[mac]] || firstTop;
     const dy = hAt("anchors:" + mac, M ? 0.8 * wpm : 0.22);     // a model: on furniture height
-    const end = P(p, dy + (M ? 0.14 * sz : 0.13));              // the top of the device box
-    const dev = new THREE.Mesh(new THREE.BoxGeometry(0.42 * sz, 0.28 * sz, 0.42 * sz), new THREE.MeshStandardMaterial({ color: theme.card, emissive: theme.spark, emissiveIntensity: 0.8 }));
+    const end = P(p, dy + (M ? 0.14 * szD : 0.13));              // the top of the device box
+    const dev = new THREE.Mesh(new THREE.BoxGeometry(0.42 * szD, 0.28 * szD, 0.42 * szD), new THREE.MeshStandardMaterial({ color: theme.card, emissive: theme.spark, emissiveIntensity: 0.8 }));
     dev.position.set(end.x, dy, end.z); g.add(dev);
     const dl = label(a.name, "l3-dev"); dl.position.set(end.x, dy + (M ? 0.45 * wpm : 0.48), end.z); g.add(dl);
     const geo = new THREE.BufferGeometry();
@@ -238,7 +298,7 @@ function build() {
     const onDev = p.onDevice && devAt["anchors:" + p.mac];          // part of a Wi-Fi device: at that device's height
     const c = P(p, 0), py = onDev ? onDev.y : hAt("csi:" + name, 0.2);
     devAt["csi:" + name] = P(p, py);
-    const puck = new THREE.Mesh(new THREE.CylinderGeometry(0.32 * sz, 0.32 * sz, 0.22 * sz, 6), new THREE.MeshStandardMaterial({ color: theme.card, emissive: theme.spark, emissiveIntensity: 0.9 }));
+    const puck = new THREE.Mesh(new THREE.CylinderGeometry(0.32 * szS, 0.32 * szS, 0.22 * szS, 6), new THREE.MeshStandardMaterial({ color: theme.card, emissive: theme.spark, emissiveIntensity: 0.9 }));
     puck.position.set(c.x, py, c.z); g.add(puck);
     if (!p.onDevice) { const lab = label(name + ({ motion: " · motion", presence: " · presence", wifi: " · Wi-Fi" }[data.state.csi[name].type] || ""), "l3-dev l3-sen"); lab.position.set(c.x, py + 0.5, c.z); g.add(lab); }
     const waves = [];
@@ -399,13 +459,16 @@ function frame(now) {
     const A = zoneAnim[z] || { walk: 0, stand: 0 }, zs = s.zones[z] || {};
     const e = new THREE.Color(0).lerp(T.hot, 0.35 * A.walk * (0.8 + 0.2 * Math.sin(time / 250))).lerp(T.ok, 0.25 * A.stand);
     R.floorMat.emissive.copy(e);
-    if (R.floorMat.transparent) R.floorMat.opacity = 0.12 + 0.4 * Math.max(A.walk, A.stand * 0.7);
+    if (R.floorMat.transparent) {                               // over a model or a picture: only a room in use is tinted
+      R.floorMat.color.copy(T.spark).lerp(T.ok, A.stand).lerp(T.hot, A.walk);
+      R.floorMat.opacity = 0.02 + 0.5 * Math.max(A.walk, A.stand * 0.9);
+    }
     R.wallMat.color.copy(T.spark).lerp(T.hot, A.walk).lerp(T.ok, A.stand * (1 - A.walk));
     R.wallMat.opacity = 0.07 + 0.16 * Math.max(A.walk, A.stand * 0.7);
     R.edgeMat.color.copy(T.line).lerp(T.hot, A.walk).lerp(T.ok, A.stand * (1 - A.walk) * 0.8);
     const rs = ROOM_STATE[zs.state] || ROOM_STATE.learning, st = rs.label;
     const small = R.lab.element.lastChild, cls = rs.cls;
-    if (small.textContent !== st) small.textContent = st;
+    if (small.textContent !== (cls ? st : "")) small.textContent = cls ? st : "";
     if (small.className !== cls) small.className = cls;
     R.lab.element.classList.toggle("sel", z === selected);
   }
@@ -454,7 +517,7 @@ function frame(now) {
   // CSI nodes
   for (const [name, C] of Object.entries(world.csi)) {
     const n = (s.csi || {})[name] || {}, k = Math.min(1, n.norm || 0);
-    const c = n.online ? T.sense.clone().lerp(T.hot, k) : new THREE.Color(0x777777);
+    const c = n.online ? T.sense.clone().lerp(T.hot, k) : T.bad.clone();
     C.puck.material.emissive.copy(c);
     C.waves.forEach((w, i) => {
       const ph = ((time / (4000 - 2200 * k)) + i / 3) % 1, r = world.hasModel ? (0.1 + ph * 1.1) * world.metre : 0.3 + ph * 1.3;

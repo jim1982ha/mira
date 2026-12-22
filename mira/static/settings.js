@@ -1,4 +1,4 @@
-// Settings dialog: devices (with their room and optional sensor), phones, detection.
+// Settings, a page over the plan: devices (with their room and optional sensor), phones, detection.
 // Reads and writes config.yaml through /api/config; the server reloads itself after a save.
 (() => {
   const $ = (id) => document.getElementById(id);
@@ -11,7 +11,16 @@
   const anyDirty = () => dirty || planDirty();
   let secretsAt = "the .env file";   // where passwords live: .env (Docker) or the add-on's options
   let MAC = "", ENT = "";   // input patterns, sent by the server (mira/options.py PATTERNS)
-  const say = (t, bad) => { $("stMsg").textContent = t || ""; $("stMsg").classList.toggle("bad", !!bad); };
+  let said = false;                                            // a message stands in place of "No changes"
+  const say = (t, bad) => { said = !!t; $("stMsg").textContent = t || ""; $("stMsg").classList.toggle("bad", !!bad); paintBar(); };
+  addEventListener("mira:plan", () => { said = false; paintBar(); });   // the plan editor changed something
+  /* The bar at the bottom: whether something waits for Save, and its two buttons. */
+  let saving = false;
+  function paintBar() {
+    const d = anyDirty(), can = planDirty() || (dirty && cfg && cfg.writable);     // the plan saves even when config.yaml is read-only
+    if (!said) $("stMsg").textContent = d ? "Unsaved changes" : "No changes";
+    $("stSave").disabled = saving || !can; $("stCancel").disabled = saving || !d;
+  }
 
   /* Sensor types as the form shows them. "motion" (a PIR, a camera's motion) is saved as a radar
      with only a moving entity: movement, then the room stays occupied for the hold time. */
@@ -19,7 +28,7 @@
   const KIND = { motion: "radar", radar: "radar", csi: "csi" };
   const uiType = (sn) => (!sn || !sn.kind ? "" : sn.kind === "csi" ? "csi"
     : sn.moving_entity && !sn.motion_entity && !sn.motion_topic && !sn.score_entity && !sn.target_entities && !sn.wifi_motion_entity ? "motion" : "radar");
-  const typeOptions = (t, none) => (none ? `<option value="">No sensor</option>` : "") +
+  const typeOptions = (t, none) => (none ? `<option value="">No, only its Wi-Fi signal</option>` : "") +
     TYPES.map(([v, l]) => `<option value="${v}"${v === t ? " selected" : ""}>${l}</option>`).join("");
   /* One line saying what a sensor reads, shown while its settings are folded away. */
   const senSummary = (sn) => { sn = sn || {}; const t = uiType(sn) || "motion";
@@ -42,7 +51,7 @@
     if (!pairs.length) pairs.push(["", ""]);
     return `<div class="st-wide st-pos" data-posbox><div class="st-pos-h">People positions<small class="st-hint">Each person's X and Y in mm. The plan then draws people where the radar sees them.</small></div>
       <div class="st-pos-rows">${pairs.map((p, i) => posRow(i + 1, p[0], p[1])).join("")}</div>
-      <button type="button" class="btn small ghost" data-posadd${pairs.length >= MAX_PEOPLE ? " hidden" : ""}>+ Another person</button></div>`;
+      <button type="button" class="btn" data-posadd${pairs.length >= MAX_PEOPLE ? " hidden" : ""}>Another person</button></div>`;
   }
   function addPosRow(box, x = "", y = "") {
     const rows = box.querySelector(".st-pos-rows"), n = rows.querySelectorAll('[data-pos="x"]').length + 1;
@@ -71,9 +80,8 @@
     box.querySelectorAll("[data-pos]").forEach(checkOne);
   }
   /* A sensor's settings: only the fields of its type, the rarely needed ones under "More". */
-  function sensorBox(sn, standalone, open = null, type = null) {
+  function sensorBox(sn, standalone, type = null) {
     sn = sn || {};
-    open = true;                                                    // always shown in full: no Edit / Hide
     const t = type || uiType(sn) || "motion";
     let main = "", more = "";
     if (t === "motion") {
@@ -98,58 +106,68 @@
         entField("wifi_rate_entity", "Reading rate entity", sn.wifi_rate_entity, "sensor.…_csi_rate", "stEntNum", false, `Ignored below ${LIM.min_wifi_rate} readings a second.`) +
         entField("wifi_status_entity", "Status entity", sn.wifi_status_entity, "sensor.…_wifi_status", "stEntNum", false, "Ignored while calibrating, no signal or off.");
     }
-    return `<div class="st-sum" data-sum><b>${esc(senSummary(sn))}</b></div>
-    <div class="st-sensor" data-type="${t}"${open ? "" : " hidden"}>
+    return `<div class="st-sensor" data-type="${t}">
       ${standalone ? `<label class="st-wide">Type<select data-t="type">${typeOptions(t, false)}</select></label>` : ""}
       ${main}
-      ${more ? `<details class="st-wide st-more"><summary>More</summary><div class="st-more-body">${more}</div></details>` : ""}
+      ${more ? `<details class="st-wide st-more"><summary>More options</summary><div class="st-more-body">${more}</div></details>` : ""}
     </div>`;
   }
   // with "rooms from Home Assistant" on, a device HA knows takes its name and room from HA: edit them there
   const fromHa = (d, k) => d.from_ha && d.ha && d.ha[k];   // the server applied Home Assistant to this device
-  function devRow(d) {
+  function devRow(d, open = false) {
     const type = uiType(d.sensor);
     const lockN = fromHa(d, "name"), lockZ = fromHa(d, "area"), known = !!d.mac;
     const ha = `<span class="st-ha" title="From Home Assistant: change it there">HA</span>`;
-    const name = lockN ? `<input data-f="name" type="hidden" value="${esc(d.name)}"><span class="st-name">${esc(d.name)} ${ha}</span>`
-      : `<input data-f="name" value="${esc(d.name)}" maxlength="60" required aria-label="Name" placeholder="Name">`;
-    const mac = known ? `<input data-f="mac" type="hidden" value="${esc(d.mac)}"><small class="st-mac">${esc(d.mac)}</small>`
-      : `<input data-f="mac" value="" required pattern="${MAC}" spellcheck="false" aria-label="MAC address" placeholder="MAC aa:bb:cc:dd:ee:ff">`;
-    const zone = lockZ ? `<input data-f="zone" type="hidden" value="${esc(d.zone)}"><span class="st-zone">${esc(d.zone)} ${ha}</span>`
-      : `<input data-f="zone" value="${esc(d.zone)}" list="stZoneList" maxlength="60" required aria-label="Room" placeholder="Room">`;
-    return `<div class="st-dev" data-mac="${esc(d.mac)}">
-      <div class="st-row">
-        <div class="st-who">${name}${mac}</div>
-        <div>${zone}</div>
-        <select data-f="kind" aria-label="Sensor">${typeOptions(type, true)}</select>
-        <button class="st-x" title="Remove" aria-label="Remove ${esc(d.name)}">×</button>
-      </div>${d.sensor ? sensorBox(d.sensor, false) : ""}</div>`;
+    const name = lockN ? `<div>Name<input data-f="name" type="hidden" value="${esc(d.name)}"><span class="st-fixed">${esc(d.name)} ${ha}</span></div>`
+      : `<label>Name<input data-f="name" value="${esc(d.name)}" maxlength="60" required></label>`;
+    const mac = known ? `<input data-f="mac" type="hidden" value="${esc(d.mac)}">`
+      : `<label>MAC address<input data-f="mac" value="" required pattern="${MAC}" spellcheck="false" placeholder="aa:bb:cc:dd:ee:ff"></label>`;
+    const zone = lockZ ? `<div>Room<input data-f="zone" type="hidden" value="${esc(d.zone)}"><span class="st-fixed">${esc(d.zone)} ${ha}</span></div>`
+      : `<label>Room<input data-f="zone" value="${esc(d.zone)}" list="stZoneList" maxlength="60" required></label>`;
+    const v = known && status("anchors", d.mac);
+    return `<div class="st-dev${open ? " open" : ""}" data-mac="${esc(d.mac)}">
+      ${headLine(d.name, v, senText(d.sensor), open)}
+      <div class="st-edit"><div class="st-fields">${name}${zone}${mac}
+          <label>Also a sensor?<select data-f="kind">${typeOptions(type, true)}</select></label></div>
+        ${d.sensor ? sensorBox(d.sensor, false) : ""}
+        <div class="st-edit-foot"><span>${known ? `MAC ${esc(d.mac)}` : ""}</span><button type="button" class="btn del" data-rm>Remove from MIRA</button></div></div></div>`;
   }
+  // the closed line of a device or sensor: its name, how it does now, what it is
+  const headLine = (name, v, what, open) => `<button type="button" class="st-line" aria-expanded="${open}"><span class="nm">${esc(name || "New")}</span>
+      <span class="tag ${v && (v.level === "bad" || v.level === "warn") ? v.level : ""}">${v ? esc(v.level === "hot" ? "Working" : v.label) : ""}</span><span class="what" data-sum>${esc(what)}</span><span class="pm"></span></button>`;
+  const senText = (sn) => (sn && sn.kind ? senSummary(sn) : "Wi-Fi signal");
+  // how the device does now, from the live state (app.js)
+  function status(kind, key) {
+    const s = typeof last !== "undefined" && last && last.state; if (!s) return null;
+    const it = kind === "csi" ? (s.csi || {})[key] : (s.anchors || {})[key];
+    return it && (it.device || it.verdict);
+  }
+  function openRow(dev, on = true) { dev.classList.toggle("open", on); dev.querySelector(".st-line").setAttribute("aria-expanded", String(on)); }
   /* Devices, grouped under their room. Rows are `.st-dev`; the room headings are only labels. */
-  function addDevRow(d) {                 // new rows go under one "Added" heading at the end, until Save
-    if (!$("stAdded")) $("stDevices").insertAdjacentHTML("beforeend", `<h5 class="st-room" id="stAdded">Added, not saved yet</h5>`);
-    $("stDevices").insertAdjacentHTML("beforeend", devRow(d));
+  function addDevRow(d, open = false) {                 // new rows go under one "Added" heading at the end, until Save
+    if (!$("stAdded")) $("stDevices").insertAdjacentHTML("beforeend", `<h3 class="st-room" id="stAdded">Added, not saved yet</h3>`);
+    $("stDevices").insertAdjacentHTML("beforeend", devRow(d, open));
   }
   const devEls = () => [...$("stDevices").querySelectorAll(".st-dev")];
   function renderDevices(list) {
     const rooms = [...new Set(list.map((d) => d.zone || ""))].sort((a, b) => (a || "~").localeCompare(b || "~"));
     $("stDevices").innerHTML = rooms.map((z) => {
       const ds = list.filter((d) => (d.zone || "") === z);
-      return `<h5 class="st-room">${esc(z || "No room yet")} <span>${ds.length}</span></h5>` + ds.map(devRow).join("");
+      return `<h3 class="st-room">${esc(z || "No room yet")}</h3>` + ds.map((d) => devRow(d)).join("");
     }).join("");
   }
-  function senRow(s) {
-    return `<div class="st-dev" data-sen="1">
-      <div class="st-row"><input data-f="name" value="${esc(s.name)}" maxlength="60" required aria-label="Name" placeholder="Sensor name">
-        <input data-f="zone" value="${esc(s.zone)}" list="stZoneList" maxlength="60" required aria-label="Room" placeholder="Room">
-        <span></span>
-        <button class="st-x" title="Remove" aria-label="Remove">×</button></div>
-      ${sensorBox(s.sensor, true, s.sensor ? null : true, uiType(s.sensor) || "motion")}</div>`;
+  function senRow(s, open = false) {
+    return `<div class="st-dev${open ? " open" : ""}" data-sen="1">
+      ${headLine(s.name, s.name ? status("csi", s.name) : null, senText(s.sensor || {}), open)}
+      <div class="st-edit"><div class="st-fields"><label>Name<input data-f="name" value="${esc(s.name)}" maxlength="60" required></label>
+        <label>Room<input data-f="zone" value="${esc(s.zone)}" list="stZoneList" maxlength="60" required></label></div>
+        ${sensorBox(s.sensor, true, uiType(s.sensor) || "motion")}
+        <div class="st-edit-foot"><span></span><button type="button" class="btn del" data-rm>Remove from MIRA</button></div></div></div>`;
   }
-  const phoneRow = (p) => `<div class="st-row st-phone" data-phone="1">
+  const phoneRow = (p) => `<div class="st-phone" data-phone="1">
       <input data-f="name" value="${esc(p.name)}" maxlength="60" required aria-label="Phone name" placeholder="Name">
       <input data-f="mac" value="${esc(p.mac)}" required pattern="${MAC}" spellcheck="false" aria-label="Phone MAC" placeholder="aa:bb:cc:dd:ee:ff">
-      <button class="st-x" title="Remove" aria-label="Remove">×</button></div>`;
+      <button type="button" class="btn del" data-rm>Remove</button></div>`;
 
   function readSensor(box) {
     if (!box) return null;
@@ -184,18 +202,18 @@
     else if (o.kind === "entity") ctl = `<input id="${id}" class="st-ent" value="${esc(v || "")}" placeholder="binary_sensor.…_rain" pattern="${ENT}" spellcheck="false" list="stEntAll">`;
     else if (o.kind === "rooms") {
       const on = new Set(v || []), rooms = [...new Set([...(cfg.zones || []), ...on])].sort();
-      ctl = `<div id="${id}" class="st-rooms">${rooms.map((z) => `<label class="st-room"><input type="checkbox" value="${esc(z)}"${on.has(z) ? " checked" : ""}> ${esc(z)}</label>`).join("") || "<small>No rooms yet</small>"}</div>`;
+      ctl = `<div id="${id}" class="st-rooms">${rooms.map((z) => `<label><input type="checkbox" value="${esc(z)}"${on.has(z) ? " checked" : ""}> ${esc(z)}</label>`).join("") || "<small>No rooms yet</small>"}</div>`;
       return `<div class="st-item st-item-wide">${text}${ctl}</div>`;
     }
     else {
-      const ph = o.optional ? ` placeholder="auto (${esc(fmt(cfg.in_use[o.key], o))})"` : "";
+      const ph = o.optional ? ` placeholder="Automatic (${esc(fmt(cfg.in_use[o.key], o))})"` : "";
       ctl = `<span class="st-unit"><input id="${id}" type="number" min="${o.min}" max="${o.max}" step="${o.step}" value="${esc(fmt(v, o))}"${o.optional ? "" : " required"}${ph}>${o.unit ? ` <span>${esc(o.unit)}</span>` : ""}</span>`;
     }
     return `<div class="st-item">${text}<div class="st-ctl">${ctl}</div></div>`;
   }
   function optGroups(opts) {
     const groups = [...new Set(opts.map((o) => o.group || ""))];
-    return groups.map((g) => `<div class="st-card">${g ? `<h5>${esc(g)}</h5>` : ""}${opts.filter((o) => (o.group || "") === g).map((o) => optField(o, cfg.values[o.key])).join("")}</div>`).join("");
+    return groups.map((g) => `<div class="st-card">${g ? `<h3>${esc(g)}</h3>` : ""}${opts.filter((o) => (o.group || "") === g).map((o) => optField(o, cfg.values[o.key])).join("")}</div>`).join("");
   }
   function readOptions() {
     return Object.fromEntries(cfg.options.map((o) => {
@@ -216,7 +234,7 @@
   function render() {
     MAC = cfg.patterns.mac; ENT = cfg.patterns.entity; LIM = cfg.limits || LIM;
     renderDevices(cfg.devices);
-    $("stSensors").innerHTML = cfg.sensors.map(senRow).join("");
+    $("stSensors").innerHTML = cfg.sensors.map((x) => senRow(x)).join("");
 
     $("stPhones").innerHTML = cfg.phones.map(phoneRow).join("");
     zonesList();
@@ -224,7 +242,7 @@
     const c = cfg.connections, s = cfg.secrets, yes = (b) => b ? `<span class="st-ok">✓ set</span>` : `<span class="st-bad">✗ not set</span>`;
     // as an add-on, secrets are the add-on's options and Home Assistant is reached through the Supervisor
     const key = (env, opt) => cfg.addon ? opt : env, viaSup = cfg.addon && c.ha_url === "http://supervisor/core";
-    const card = (title, rows) => `<div class="st-card"><h5>${title}</h5>${rows.map(([k, v]) => `<div class="st-item"><span class="st-txt">${k}</span><span class="st-val">${v}</span></div>`).join("")}</div>`;
+    const card = (title, rows) => `<div class="st-card"><h3>${title}</h3>${rows.map(([k, v]) => `<div class="st-item"><span class="st-txt">${k}</span><span class="st-val">${v}</span></div>`).join("")}</div>`;
     $("stConn").innerHTML = [
       card("UniFi", [["Gateway", `${esc(c.unifi_host)} · site ${esc(c.unifi_site)}`], ["User", esc(c.unifi_username || "–")], [key("UNIFI_PASSWORD", "unifi_password"), yes(s.UNIFI_PASSWORD)]]),
       card("Home Assistant", viaSup ? [["Connection", `<span class="st-ok">✓ through the Supervisor</span>`]]
@@ -236,10 +254,12 @@
     secretsAt = cfg.addon ? "the add-on's Configuration tab" : "the .env file";
     document.querySelectorAll(".secrets-at").forEach((e) => { e.textContent = secretsAt; });
     $("stRo").hidden = cfg.writable; $("stRo").textContent = cfg.writable ? "" : `Read only: ${cfg.reason}`;
-    $("stSave").disabled = !cfg.writable;
-    dlg.querySelectorAll(".st-body input, .st-body select").forEach((i) => { i.disabled = !cfg.writable && !i.closest('#fdWrap, [data-stp="plan"]') && i.id !== "bkHistory"; });
+    const rooms = typeof last !== "undefined" && last ? Object.keys(last.state.zones || {}).sort() : [];
+    $("stCalRoom").innerHTML = `<option value="">The whole home</option>` + rooms.map((z) => `<option value="${esc(z)}">${esc(z)}</option>`).join("");
+    dlg.querySelectorAll(".st-body input, .st-body select").forEach((i) => { i.disabled = !cfg.writable && !i.closest('#fdWrap, [data-stp="plan"]') && i.id !== "bkHistory" && i.id !== "stCalRoom"; });
     dirty = false; say("");
   }
+  $("stCalGo").onclick = () => window.askCalibration($("stCalRoom").value || null);
 
   /* ---------- entity ids checked against Home Assistant ---------- */
   let ents = null, entErr = "";
@@ -295,7 +315,7 @@
 
   /* ---------- find devices (UniFi + Home Assistant) ---------- */
   let disc = null;
-  const VERDICT = { recommended: ["Recommended", "ok"], possible: ["Possible", "warn"], phone: ["Phone / laptop", "info"], not_suitable: ["Not suitable", "bad"] };
+  const VERDICT = { recommended: ["Recommended", "on"], possible: ["Possible", ""], phone: ["Phone or laptop", ""], not_suitable: ["Not suitable", ""] };
   const fmtUp = (s) => s == null ? "–" : s < 3600 ? Math.round(s / 60) + " min" : s < 172800 ? Math.round(s / 3600) + " h" : Math.round(s / 86400) + " days";
   async function loadDiscover() {
     $("fdStatus").textContent = "Asking UniFi and Home Assistant…";
@@ -328,7 +348,7 @@
     if (!diffs.length) return;
     $("fdSync").innerHTML = `<b>${diffs.length} device${diffs.length > 1 ? "s are" : " is"} in a different room than in Home Assistant.</b>
       <ul>${diffs.map((d) => `<li>${esc(d.name)}: ${esc(d.zone)} → <b>${esc(d.area)}</b></li>`).join("")}</ul>
-      <button type="button" class="btn small primary" id="fdSyncGo">Follow Home Assistant</button>
+      <button type="button" class="btn primary" id="fdSyncGo">Follow Home Assistant</button>
       <span class="pe-note">Rooms and names then come from Home Assistant; floor-plan rooms and history are renamed to match.</span>`;
     $("fdSyncGo").onclick = () => {
       if (!cfg.writable) { say("Settings are read only: " + cfg.reason, true); return; }
@@ -342,7 +362,7 @@
     const notes = [disc.unifi_ok ? "" : disc.unifi_error, disc.ha_ok ? "" : disc.ha_error].filter(Boolean);
     const watched = disc.watched_s < 600 ? ` Reading rates are measured over the last ${Math.round(disc.watched_s / 60)} min; they get more reliable after 15 min.` : "";
     $("fdStatus").textContent = `${disc.clients.length} Wi-Fi devices.${watched} ${notes.join(" · ")}`;
-    $("fdAps").innerHTML = disc.aps.length ? disc.aps.map((a) => `<span class="chip">${esc(a.name)}${a.model ? " · " + esc(a.model) : ""} · ${a.clients} device${a.clients === 1 ? "" : "s"}</span>`).join("") : "";
+    $("fdAps").innerHTML = disc.aps.length ? disc.aps.map((a) => `<span>${esc(a.name)}${a.model ? " · " + esc(a.model) : ""} · ${a.clients} device${a.clients === 1 ? "" : "s"}</span>`).join("") : "";
     $("fdRooms").innerHTML = [...new Set([...cfg.zones, ...disc.zones, ...disc.areas])].sort().map((z) => `<option value="${esc(z)}">`).join("");
     const q = $("fdSearch").value.trim().toLowerCase();
     const list = disc.clients.filter((c) => !q || [c.name, c.hostname, c.mac, c.room, c.ap_name, c.essid, (c.ha || {}).area, (c.ha || {}).model].join(" ").toLowerCase().includes(q));
@@ -356,14 +376,14 @@
       const sen = h.sensor ? `<div class="fd-sen">${h.sensor.kind === "csi" ? "Wi-Fi sensing" : "Radar"} from Home Assistant: <code>${esc(h.sensor.motion_entity)}</code>${h.sensor.moving_entity ? `, moving: <code>${esc(h.sensor.moving_entity)}</code>` : ""}${h.sensor.kind !== "csi" && h.sensor.wifi_motion_entity ? ", with Wi-Fi sensing" : ""}${h.sensor.target_entities ? ", with positions" : ""}</div>` : "";
       const extra = used && h.sensor ? sensorExtras(c.mac, h.sensor) : [];
       let act;
-      if (used) act = `<span class="tag ok">In use${c.zone ? " · " + esc(c.zone) : ""}</span>` + (mismatch ? `<button type="button" class="btn small ghost" data-fd-room="${esc(c.mac)}" data-room="${esc(h.area)}">Use HA room: ${esc(h.area)}</button>` : "")
-        + (extra.length ? `<button type="button" class="btn small primary" data-fd-extra="${esc(c.mac)}">Add ${esc(extra.join(" and "))}</button>` : "");
-      else if (isPhone) act = `<span class="tag info">Phone</span>`;
-      else if (c.verdict === "phone") act = `<button type="button" class="btn small ghost" data-fd-phone="${esc(c.mac)}">Add as phone</button>`;
-      else act = `<input class="fd-room" list="fdRooms" value="${esc(c.room)}" placeholder="${h.area ? "Room" : "Room: no area in Home Assistant, pick one"}" aria-label="Room for ${esc(c.name || c.mac)}"><button type="button" class="btn small ${c.verdict === "recommended" ? "primary" : "ghost"}" data-fd-add="${esc(c.mac)}">Add</button>`;
-      return `<div class="fd ${vc}">
+      if (used) act = `<span class="tag">In use${c.zone ? " · " + esc(c.zone) : ""}</span>` + (mismatch ? `<button type="button" class="btn" data-fd-room="${esc(c.mac)}" data-room="${esc(h.area)}">Use HA room: ${esc(h.area)}</button>` : "")
+        + (extra.length ? `<button type="button" class="btn primary" data-fd-extra="${esc(c.mac)}">Add ${esc(extra.join(" and "))}</button>` : "");
+      else if (isPhone) act = `<span class="tag">Phone</span>`;
+      else if (c.verdict === "phone") act = `<button type="button" class="btn" data-fd-phone="${esc(c.mac)}">Add as phone</button>`;
+      else act = `<input class="fd-room" list="fdRooms" value="${esc(c.room)}" placeholder="${h.area ? "Room" : "Room: no area in Home Assistant, pick one"}" aria-label="Room for ${esc(c.name || c.mac)}"><button type="button" class="btn ${c.verdict === "recommended" ? "primary" : ""}" data-fd-add="${esc(c.mac)}">Add</button>`;
+      return `<div class="fd">
         <div class="fd-top"><span class="fd-name">${esc(h.name || c.name || c.hostname || c.mac)}<small>${esc([h.maker, h.model].filter(Boolean).join(" ") || c.oui)} · ${esc(c.mac)}${h.area ? " · HA area: " + esc(h.area) : ""}</small></span>
-          <span class="tag ${vc === "bad" ? "bad" : vc}">${vl}</span></div>
+          <span class="tag ${vc}">${vl}</span></div>
         <div class="fd-meta">${meta}</div>
         ${why.length ? `<ul class="fd-why">${why.map((r) => `<li>${esc(r)}</li>`).join("")}</ul>` : ""}
         ${mismatch ? `<div class="fd-warn">MIRA has it in ${esc(c.zone)}, Home Assistant in ${esc(h.area)}. Check which is right: the room decides which room it watches.</div>` : ""}
@@ -378,10 +398,10 @@
       const h = c.ha || {}, [vl, vc] = VERDICT[c.verdict], extra = h.sensor && (c.use === "anchor" || inForm(c.mac)) ? sensorExtras(c.mac, h.sensor) : [];
       const meta = [c.zone || (c.use === "phone" || phoneInForm(c.mac) ? "phone" : "added, not saved"), c.signal != null && Math.round(c.signal) + " dBm",
         c.rate != null ? c.rate + " readings/min" : "measuring…"].filter(Boolean).map(esc).join(" · ");
-      const acts = (c.room_differs ? `<button type="button" class="btn small ghost" data-fd-room="${esc(c.mac)}" data-room="${esc(h.area)}">Use HA room: ${esc(h.area)}</button>` : "")
-        + (extra.length ? `<button type="button" class="btn small primary" data-fd-extra="${esc(c.mac)}">Add ${esc(extra.join(" and "))}</button>` : "");
+      const acts = (c.room_differs ? `<button type="button" class="btn" data-fd-room="${esc(c.mac)}" data-room="${esc(h.area)}">Use HA room: ${esc(h.area)}</button>` : "")
+        + (extra.length ? `<button type="button" class="btn primary" data-fd-extra="${esc(c.mac)}">Add ${esc(extra.join(" and "))}</button>` : "");
       return `<div class="fd-line"><span class="fd-name">${esc(h.name || c.name || c.hostname || c.mac)}<small>${meta}</small></span>
-        <span class="tag ${vc === "bad" ? "bad" : vc}" title="${esc(c.reasons.join(" "))}">${vl}</span>${acts ? `<div class="fd-act">${acts}</div>` : ""}</div>`;
+        <span class="tag ${vc}" title="${esc(c.reasons.join(" "))}">${vl}</span>${acts ? `<div class="fd-act">${acts}</div>` : ""}</div>`;
     };
     const attention = used.filter((c) => c.room_differs || ((c.ha || {}).sensor && sensorExtras(c.mac, c.ha.sensor).length)).length;
     $("fdList").innerHTML = (groups.filter(([, l]) => l.length).map(([t, l]) => `<h4>${t} <span class="hint">${l.length}</span></h4>` + l.map(row).join("")).join("")
@@ -423,8 +443,8 @@
       const box = f.dev.querySelector(".st-sensor"), merged = { ...sug, ...f.sn, kind: f.kind };
       for (const [, keys] of EXTRAS) for (const k of keys) if (sug[k] && !f.sn[k]) merged[k] = sug[k];
       if (box) box.remove();
-      const sumEl = f.dev.querySelector("[data-sum]"); if (sumEl) sumEl.remove();
-      f.dev.insertAdjacentHTML("beforeend", sensorBox(merged, false, true, uiType(merged)));
+      f.dev.querySelector(".st-edit-foot").insertAdjacentHTML("beforebegin", sensorBox(merged, false, uiType(merged)));
+      f.dev.querySelector("[data-sum]").textContent = senText(merged);
       say(`Added to ${(c.ha || {}).name || c.mac}. Press Save to apply.`);
     } else {
       const el = $("stDevices").querySelector(`.st-dev[data-mac="${CSS.escape(rm.dataset.fdRoom)}"] [data-f="zone"]`);
@@ -433,6 +453,7 @@
     dirty = true; zonesList(); checkAll(); renderDiscover();
   });
 
+  let cur = "devices", bar = null;
   async function open(tab) {
     say("Loading…");
     try {
@@ -445,6 +466,7 @@
     }
     render(); show(tab && tab !== "find" ? tab : "devices");
     if (!dlg.open) dlg.showModal();
+    clearInterval(bar); bar = setInterval(paintBar, 700);      // the plan editor's changes too
     loadEntities();
     if (tab === "find" || !(cfg.devices || []).length) openFind();   // no devices yet: start by finding some
   }
@@ -457,18 +479,24 @@
   $("fdWrap").addEventListener("toggle", () => { if ($("fdWrap").open && !disc) loadDiscover(); });
   $("stFindDev").onclick = openFind;
   function show(tab) {
+    cur = tab;
     dlg.querySelectorAll("[data-st]").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.st === tab)));
-    const cur = dlg.querySelector(`[data-st="${tab}"]`), bar = cur && cur.parentElement;    // a phone: the tab row scrolls to show it
-    if (bar && bar.scrollWidth > bar.clientWidth) bar.scrollTo({ left: cur.offsetLeft - (bar.clientWidth - cur.offsetWidth) / 2, behavior: "smooth" });
+    const b = dlg.querySelector(`[data-st="${tab}"]`), row = b && b.parentElement;         // a phone: the tab row scrolls to show it
+    if (row && row.scrollWidth > row.clientWidth) row.scrollTo({ left: b.offsetLeft - (row.clientWidth - b.offsetWidth) / 2, behavior: "smooth" });
+    dlg.querySelector(".st-body").scrollTop = 0;
     dlg.querySelectorAll("[data-stp]").forEach((p) => { p.hidden = p.dataset.stp !== tab; });
-    if (tab === "plan" && plan()) { plan().show(); $("stSave").disabled = false; }   // the plan saves even when config.yaml is read-only
+    if (tab === "plan" && plan()) { plan().show(); }
   }
   dlg.querySelectorAll("[data-st]").forEach((b) => { b.onclick = () => show(b.dataset.st); });
 
   dlg.addEventListener("input", (e) => { if (e.target.closest('[data-stp="backup"], [data-stp="plan"]')) return;   // not a setting (the plan tracks its own)
-    dirty = true; if (e.target.dataset.f === "zone") zonesList();
-    const sb = e.target.closest(".st-sensor"), sm = sb && sb.previousElementSibling;   // the card's heading says what it now reads
-    if (sm && sm.matches("[data-sum]")) sm.querySelector("b").textContent = senSummary(readSensor(sb)); if (disc && (e.target.dataset.f === "zone" || e.target.id === "stOpt-rooms_from_ha")) renderSync(); });
+    if (e.target.closest("#fdWrap") || e.target.id === "stCalRoom") return;   // a search, or what to calibrate
+    const t = e.target, dev = t.closest(".st-dev"), sb = t.closest(".st-sensor");
+    dirty = true; said = false; paintBar();
+    if (t.dataset.f === "zone") zonesList();
+    if (dev && t.dataset.f === "name") dev.querySelector(".st-line .nm").textContent = t.value || "New";
+    if (sb) dev.querySelector("[data-sum]").textContent = senText(readSensor(sb));   // the line says what it now reads
+    if (disc && (t.dataset.f === "zone" || t.id === "stOpt-rooms_from_ha")) renderSync(); });
   dlg.addEventListener("change", (e) => {
     if (e.target.closest('[data-stp="backup"], [data-stp="plan"]')) return;
     const t = e.target;
@@ -476,21 +504,22 @@
       const dev = t.closest(".st-dev"), box = dev.querySelector(".st-sensor"), sum = dev.querySelector("[data-sum]");
       const keep = readSensor(box) || {}, standalone = t.dataset.t === "type";
       if (box) box.remove();
-      if (sum) sum.remove();
-      if (!t.value) return;
-      dev.insertAdjacentHTML("beforeend", sensorBox(keep, standalone, true, t.value));
+      if (!t.value) { sum.textContent = senText(null); return; }
+      dev.querySelector(".st-edit-foot").insertAdjacentHTML("beforebegin", sensorBox(keep, standalone, t.value));
+      sum.textContent = senText(readSensor(dev.querySelector(".st-sensor")));
       dev.querySelector(`.st-sensor ${standalone ? "input" : "input, select"}`).focus();
       checkAll();
     }
   });
   dlg.addEventListener("click", (e) => {
-    const x = e.target.closest(".st-x"); if (!x) return;
-    (x.closest(".st-dev") || x.closest(".st-row")).remove(); dirty = true;
-
+    const line = e.target.closest(".st-line");
+    if (line) { const dev = line.closest(".st-dev"); openRow(dev, !dev.classList.contains("open")); return; }
+    const x = e.target.closest("[data-rm]"); if (!x) return;
+    (x.closest(".st-dev") || x.closest(".st-phone")).remove(); dirty = true; said = false; paintBar();
   });
-  $("stAddDev").onclick = () => { addDevRow({ mac: "", name: "", zone: "" }); $("stDevices").lastElementChild.querySelector("input:not([type=hidden])").focus(); dirty = true; };
-  $("stAddSen").onclick = () => { $("stSensors").insertAdjacentHTML("beforeend", senRow({ name: "", zone: "", sensor: null })); $("stSensors").lastElementChild.querySelector("input").focus(); dirty = true; };
-  $("stAddPhone").onclick = () => { $("stPhones").insertAdjacentHTML("beforeend", phoneRow({ name: "", mac: "" })); $("stPhones").lastElementChild.querySelector("input").focus(); dirty = true; };
+  $("stAddDev").onclick = () => { addDevRow({ mac: "", name: "", zone: "" }, true); $("stDevices").lastElementChild.querySelector("input:not([type=hidden])").focus(); dirty = true; paintBar(); };
+  $("stAddSen").onclick = () => { $("stSensors").insertAdjacentHTML("beforeend", senRow({ name: "", zone: "", sensor: null }, true)); $("stSensors").lastElementChild.querySelector("input").focus(); dirty = true; paintBar(); };
+  $("stAddPhone").onclick = () => { $("stPhones").insertAdjacentHTML("beforeend", phoneRow({ name: "", mac: "" })); $("stPhones").lastElementChild.querySelector("input").focus(); dirty = true; paintBar(); };
   /* Backup: download everything as a .zip; import shows what a file holds, then replaces MIRA's files with it */
   const bkLink = () => { $("bkExport").href = $("bkHistory").checked ? "api/export" : "api/export?history=0";
     $("bkExport").download = `mira-backup-${new Date().toISOString().slice(0, 10)}.zip`; };
@@ -508,7 +537,7 @@
     e.stopPropagation();
     const f = e.target.files[0]; e.target.value = "";
     if (!f) return;
-    const box = $("bkCheck"); box.hidden = false; box.className = "bk-check"; box.textContent = "Reading the backup…";
+    const box = $("bkCheck"); box.hidden = false; box.className = "box"; box.textContent = "Reading the backup…";
     bkData = await f.arrayBuffer();
     try {
       const s = await bkSend(false), sec = s.secrets_needed.filter((k) => !s.secrets_here[k]);
@@ -519,8 +548,8 @@
         <li>Floor plan: ${esc(s.floor_plan)} · 3D model: ${esc(s.model)} · ${s.plan_rooms} rooms drawn</li>
         <li>Calibration: ${s.calibrated_devices ? s.calibrated_devices + " devices" : "none"} · History: ${esc(h)}</li></ul>
         ${sec.length ? `<p class="fd-warn">This MIRA has no ${esc(sec.join(", "))}: add ${sec.length > 1 ? "them" : "it"} to ${esc(secretsAt)}, or those connections won't work.</p>` : ""}
-        <div class="pe-row"><button type="button" id="bkGo" class="btn primary">Replace everything with this backup</button>
-        <button type="button" id="bkNo" class="btn ghost">Cancel</button></div>`;
+        <div class="st-btns"><button type="button" id="bkGo" class="btn primary">Replace everything with this backup</button>
+        <button type="button" id="bkNo" class="btn">Cancel</button></div>`;
       $("bkNo").onclick = () => { box.hidden = true; bkData = null; };
       $("bkGo").onclick = async () => {
         if (anyDirty() && !(await askMira("Your unsaved changes in Settings will be lost.", { ok: "Replace anyway", danger: true }))) return;
@@ -528,26 +557,39 @@
           await bkSend(true);
           box.innerHTML = "<b>Imported.</b> MIRA is restarting on the backup; this page reloads in a few seconds.";
           dirty = false; setTimeout(() => location.reload(), 6000);
-        } catch (err) { box.className = "bk-check bad"; box.textContent = "Import failed: " + err.message; }
+        } catch (err) { box.className = "box bad"; box.textContent = "Import failed: " + err.message; }
       };
-    } catch (err) { box.className = "bk-check bad"; box.textContent = err.message; bkData = null; }
+    } catch (err) { box.className = "box bad"; box.textContent = err.message; bkData = null; }
   });
   const leave = async () => { if (!anyDirty() || await askMira("Discard your changes?", { ok: "Discard", cancel: "Keep editing", danger: true })) dlg.close(); };
-  $("stCancel").onclick = leave;
+  $("stBack").onclick = leave;
   dlg.addEventListener("cancel", (e) => { if (anyDirty()) { e.preventDefault(); leave(); } });
+  dlg.addEventListener("close", () => clearInterval(bar));
+  // Discard: back to what is saved, on the same section
+  $("stCancel").onclick = async () => {
+    if (!(await askMira("Discard your changes?", { ok: "Discard", cancel: "Keep editing", danger: true }))) return;
+    if (plan()) plan().discard();
+    await open(cur); said = false; paintBar();
+  };
+  const busy = (on) => { saving = on; paintBar(); };
 
   $("stSave").onclick = async () => {
-    const bad = [...dlg.querySelectorAll('.st-body input')].find((i) => !i.closest('[data-stp="plan"]') && !i.checkValidity());
-    if (bad) { show(bad.closest("[data-stp]").dataset.stp); bad.focus(); bad.reportValidity(); return; }
-    if (planDirty()) {                                          // the floor plan first: it has its own checks
-      $("stSave").disabled = true;
-      const ok = await plan().save();
-      $("stSave").disabled = false;
-      if (!ok) { show("plan"); return; }
-      if (!dirty) { dlg.close(); return; }
+    const bad = dirty && [...dlg.querySelectorAll('.st-body input')].find((i) => !i.closest('[data-stp="plan"]') && !i.checkValidity());
+    if (bad) {
+      show(bad.closest("[data-stp]").dataset.stp);
+      if (bad.closest(".st-dev")) openRow(bad.closest(".st-dev"));
+      if (bad.closest("details")) bad.closest("details").open = true;
+      bad.focus(); bad.reportValidity(); return;
     }
-    if (!dirty && !(cfg && cfg.writable)) { dlg.close(); return; }
-    $("stSave").disabled = true; say("Saving…");
+    if (planDirty()) {                                          // the floor plan first: it has its own checks
+      busy(true); say("Saving…");
+      const ok = await plan().save();
+      busy(false);
+      if (!ok) { say("The floor plan was not saved.", true); show("plan"); return; }
+      say("Saved.");
+    }
+    if (!dirty || !(cfg && cfg.writable)) return;
+    busy(true); say("Saving…");
     try {
       const r = await fetch("api/config", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(collect()) });
       const j = await r.json().catch(() => ({}));
@@ -560,11 +602,11 @@
         if (s && s.config_version >= want) {
           if (s.error && s.error.startsWith("New settings")) throw new Error(s.error);
           if (window.onPresence) window.onPresence(s);
-          dirty = false; dlg.close(); return;
+          dirty = false; await open(cur); say("Saved."); return;
         }
       }
-      say("Saved. Mira is still applying the change.");
-    } catch (e) { say(e.message, true); } finally { $("stSave").disabled = !(cfg && cfg.writable); }
+      dirty = false; say("Saved. MIRA is still applying the change.");
+    } catch (e) { say(e.message, true); } finally { busy(false); }
   };
 
   $("setBtn").onclick = () => open();

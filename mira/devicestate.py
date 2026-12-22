@@ -16,6 +16,12 @@ def duration(s: float) -> str:
     return f"{round(m, 1):g} min" if m >= 1 else f"{round(s)} s"
 
 
+def span(s: float) -> str:
+    """How long something lasted, as said aloud: "18 min", "2 h 42 min"."""
+    m = max(1, round(s / 60))
+    return f"{m} min" if m < 60 else f"{m // 60} h" + (f" {m % 60} min" if m % 60 else "")
+
+
 def _v(level: str, label: str, text: str) -> dict:
     return {"level": level, "label": label, "text": text}
 
@@ -75,9 +81,25 @@ def sensor_verdict(n: dict, stale_s: float) -> dict:
     return _v("hot" if n.get("moving") or n.get("motion") else "ok", "Working", f"Now: {sensor_now(n)}.")
 
 
+def device_verdict(wifi: dict, sensor: dict | None) -> dict:
+    """One verdict for one physical device: its Wi-Fi signal's, and its sensor's when it is also
+    a sensor board. The same device is never reported twice."""
+    if not sensor:
+        return wifi
+    w, s = wifi["level"] == "bad", sensor["level"] == "bad"
+    if w and s:
+        return _v("bad", "Offline", "Neither the router nor Home Assistant hears it. Is it plugged in and on the Wi-Fi?")
+    if s:
+        return _v("bad", f"Sensor: {sensor['label'][0].lower()}{sensor['label'][1:]}", f"{sensor['text']} Its Wi-Fi signal still counts.")
+    if w:
+        return _v("bad", wifi["label"], f"{wifi['text']} Its sensor still answers.")
+    return wifi
+
+
 def annotate(state: dict) -> dict:
-    """Add `verdict` to every anchor and sensor, and `now` to every sensor, of an evaluated state (needs state['detector'],
-    state['threshold'] and state['radios'])."""
+    """Add `verdict` to every anchor and sensor, `now` to every sensor, `device` (the verdict of the
+    whole device, sensor included) to every anchor, and `attention` (how many devices need a look)
+    to an evaluated state (needs state['detector'], state['threshold'] and state['radios'])."""
     det, thr = state.get("detector") or {}, float(state.get("threshold") or 0)
     multi_ap = len(state.get("radios") or {}) > 1
     for a in state.get("anchors", {}).values():
@@ -85,4 +107,10 @@ def annotate(state: dict) -> dict:
     for n in (state.get("csi") or {}).values():
         n["verdict"] = sensor_verdict(n, det.get("sensor_stale_s") or 30)
         n["now"] = sensor_now(n)
+    boards = {n.get("mac"): n for n in (state.get("csi") or {}).values() if n.get("on_device")}
+    for mac, a in state.get("anchors", {}).items():
+        a["device"] = device_verdict(a["verdict"], (boards.get(mac) or {}).get("verdict"))
+    state["attention"] = (
+        sum(a["device"]["level"] in ("bad", "warn") for a in state.get("anchors", {}).values())
+        + sum(n["verdict"]["level"] == "bad" for n in (state.get("csi") or {}).values() if not n.get("on_device")))
     return state

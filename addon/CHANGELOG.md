@@ -1,5 +1,40 @@
 # Changelog
 
+## 0.2.0
+
+A new look and simpler screens. How MIRA detects people, the Home Assistant
+entities, the MQTT events and your saved settings, plan and calibration are
+unchanged.
+
+- **Who is where, in one sentence**, at the top of the side panel: "Someone is in
+  the Office and the Living Room", "Home, but no movement in any room". It
+  follows the replay, and the wall view shows it large, with the time.
+- **Rooms** are simple lines, rooms in use first, with since when. The score and
+  threshold moved into the room's details; the reasons are in plain words.
+- **Events** are told as visits: one line per stay, which opens to its steps and
+  replays.
+- **Colours have one job each**: orange movement, green in use, red a fault only.
+  An empty room no longer has a red graph. A picture of the plan is shown softer.
+- **The timeline** draws movement tall and use low, so it reads without colour too.
+- **Settings is a page**, with its sections on the left and devices that open one
+  at a time. Calibrate is also under Detection (on a phone, it is there only).
+  Save keeps you on the page.
+- **The floor plan editor** has two modes, Devices and Rooms, with Undo and Redo,
+  and a button to draw a room (Shift + drag still works). It no longer saves
+  positions from the 3D model by itself when opened: it offers them, and
+  nothing is written until you press Save.
+- **The 3D model looks more real**: sunlight with soft shadows, light reflected from a
+  sky, truer whites and sharper floors. The shadows are drawn once, not at every
+  frame, and phones use a smaller shadow map. A room in use tints its floor. The
+  router, access points, devices and sensors have their real size (the router was
+  drawn 3.5 times too big).
+- On a phone: a one-line header, then the sentence, the plan, the rooms and the
+  timeline.
+- A Wi-Fi device that is also a sensor board is listed once, with one verdict, and
+  counts once among the devices that need a look.
+- Fixed: the 2D plan could go blank when the window became smaller while zoomed in.
+- The lettering is IBM Plex Sans, included in MIRA (no internet needed).
+
 ## 0.1.55
 
 - Floors of a 3D model that tags its levels (`vk_level`) are now where one

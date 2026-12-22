@@ -21,6 +21,8 @@ function sceneClock() {
 }
 // how strongly the views draw waves, rings and ripples for the Waves setting (on | dim | off)
 const waveAlpha = (mode) => (mode === "off" ? 0 : mode === "dim" ? 0.3 : 1);
+// the page's lettering, for the canvases
+const FONT = '"IBM Plex Sans",system-ui,sans-serif';
 window.MIRA = { esc, css, hexA, sameRoom, sceneClock, waveAlpha };   // for the 3D view (an ES module)
 
 /* Suggestion menus. Every <input list="…"> gets MIRA's own menu instead of the browser's
@@ -88,7 +90,7 @@ function askMira(text, { ok = "OK", cancel = "Cancel", danger = false } = {}) {
   return new Promise((done) => {
     const d = document.createElement("dialog");
     d.className = "ask";
-    d.innerHTML = `<p>${esc(text)}</p><div class="row"><button type="button" class="btn ghost" data-a="0">${esc(cancel)}</button>`
+    d.innerHTML = `<p>${esc(text)}</p><div class="row"><button type="button" class="btn" data-a="0">${esc(cancel)}</button>`
       + `<button type="button" class="btn ${danger ? "danger-fill" : "primary"}" data-a="1">${esc(ok)}</button></div>`;
     let answer = false;
     d.addEventListener("click", (e) => {
