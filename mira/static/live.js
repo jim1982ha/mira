@@ -322,7 +322,7 @@
       const src = plan.radios[plan.link[mac]] || (Object.keys(plan.radios).length ? plan.udr : null);
       if (!src) continue;                                        // no radio on this floor: no path
       const sc = linkScore[mac] || 0, k = Math.min(1, sc / thr);
-      const lost = ((s.anchors[mac] || {}).verdict || {}).level === "bad";   // MIRA can't hear it: no path to draw
+      const lost = window.DeviceLost(s.anchors[mac]);   // MIRA can't hear it: no path to draw
       const amp = reduce ? 0 : 1 + k * Math.min(sc, 8) * Math.max(1.6, plan.sc * 0.55);
       const phase = reduce ? 0 : time / (420 - 220 * k);
       const col = mix(C.spark, C.hot, k);

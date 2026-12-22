@@ -188,9 +188,9 @@ MANY_ROOMS = 3            # more rooms in use than this are counted, not listed
 
 
 def the(room: str) -> str:
-    """A room's name inside a sentence: "the Office", but "Emma's room", "Room 2"."""
-    first = room.split(" ")[0].lower()
-    if first in ("the", "my", "our") or "'s" in room or "\u2019s" in room or room[-1:].isdigit():
+    """A room's name inside a sentence: "the Office", but "Emma's room", "Room 2", "Outdoor 2F"."""
+    words = room.lower().split()
+    if words[:1] in (["the"], ["my"], ["our"]) or "outdoor" in words or "'s" in room or "\u2019s" in room or any(c.isdigit() for c in room):
         return room
     return f"the {room}"
 

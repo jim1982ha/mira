@@ -22,6 +22,8 @@ def _state(zones, phones=None, t=T, **k):
      "Someone is in the Office and the Living Room", "Movement in the Office right now"),
     ({"Office": ("occupied", T - 300)}, {}, "Someone is in the Office", "Last movement 5 min ago"),
     ({"Emma's room": ("movement", T), "Room 2": ("movement", T)}, {}, "Someone is in Emma's room and Room 2", "Movement"),
+    ({"Outdoor 2F": ("movement", T), "Onsen Outdoor": ("movement", T)}, {},
+     "Someone is in Outdoor 2F and Onsen Outdoor", "Movement in Outdoor 2F"),
     ({f"R{c}": ("movement", T) for c in "abcd"}, {}, "Someone is in 4 rooms", "Movement in 4 rooms"),
     ({"Office": ("empty", T - 600)}, {"Ann": True}, "Home, but no movement in any room", "Last movement in the Office, 10 min ago"),
     ({"Office": ("empty", T - 7200)}, {"Ann": False}, "Nobody is home", "Last movement in the Office, {t}"),

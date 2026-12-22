@@ -323,6 +323,10 @@ function build() {
 
   // frame the camera on the plan
   const span = Math.max(L.pw, L.ph) * S;
+  // the closest view is 2 m from what one looks at, whatever the home's size: every plan is drawn
+  // equally wide, so a fixed distance kept a large home much further away than a small one
+  const nearest = M ? 2 * wpm : 6;
+  controls.setMin(nearest); camera.near = Math.min(0.1, nearest * 0.05); camera.updateProjectionMatrix();
   if (!framed) {
     controls.look(narrow ? new THREE.Vector3(0, span * 1.05, span * 0.62)   // steeper view for tall phone plans
       : new THREE.Vector3(span * 0.1, span * 0.95, span * 0.85));
@@ -477,7 +481,7 @@ function frame(now) {
   for (const [mac, Lk] of Object.entries(world.links)) {
     const sc = linkScore[mac] || 0, k = Math.min(1, sc / thr);
     const amp = reduce ? 0 : (0.04 + Math.min(sc, 8) * 0.09) * world.sz, phase = time / (380 - 200 * k);
-    const c = T.spark.clone().lerp(T.hot, k);
+    const lost = window.DeviceLost(s.anchors[mac]), c = lost ? T.bad.clone() : T.spark.clone().lerp(T.hot, k);   // can't be heard: red, and no line to it
     const pos = Lk.geo.attributes.position.array;
     // packets one every 2.5 sizes whatever the beam's length (a fixed count made short beams solid, long ones dotted)
     const size = (0.5 + 0.3 * k) * Math.max(0.5, world.sz), n = Math.max(3, Math.min(N, Math.round(Lk.start.distanceTo(Lk.end) * 1.15 / (size * 1.6))));
@@ -498,15 +502,15 @@ function frame(now) {
     Lk.ghostLine.material.dashSize = size * 0.5; Lk.ghostLine.material.gapSize = size * 0.45;
     Lk.dev.material.emissive.copy(c);
     // waves off: hide the beams; replay: faint beams, so the figures stay easy to follow
-    Lk.line.visible = Lk.ghostLine.visible = waves !== "off";
-    Lk.pts.visible = Lk.ghostPts.visible = waves === "on";
+    Lk.line.visible = Lk.ghostLine.visible = waves !== "off" && !lost;
+    Lk.pts.visible = Lk.ghostPts.visible = waves === "on" && !lost;
     if (waves === "dim") { Lk.line.material.opacity = 0.18; Lk.ghostLine.material.opacity = 0.1; } else Lk.ghostLine.material.opacity = 0.3;
     // where it goes through a wall or a piece of furniture: a ring on the surface that flashes
     // as each packet passes
     for (const X of Lk.cross || []) {
       let near = 1; for (let i = 0; i < n; i++) { const t = ((i / n) + time / (3200 - 1400 * k)) % 1; near = Math.min(near, Math.abs(t - X.t)); }
       const flash = Math.max(0, 1 - near * n * 1.2), on = waves === "on";
-      X.ring.visible = X.glow.visible = waves !== "off";
+      X.ring.visible = X.glow.visible = waves !== "off" && !lost;
       X.ring.material.color.copy(c); X.glow.material.color.copy(c);
       X.ring.material.opacity = (on ? 0.35 + 0.45 * flash : 0.15);
       X.ring.scale.setScalar(X.r * (1 + 0.25 * flash));
@@ -652,7 +656,7 @@ let selected = null, waves = "on";
 window.live3dSelect = (z) => { selected = z || null; };
 window.live3dFocus = (kind, key) => {                             // a device picked in the side panel: glide to it
   const p = world && world.devAt[(kind === "csi" ? "csi:" : "anchors:") + key];
-  if (p) controls.glide(p, Math.max(6, world.span * 0.35));
+  if (p) controls.glide(p, world.hasModel ? 4 * world.metre : Math.max(6, world.span * 0.35));
 };
 window.live3dCamera = () => ({ target: controls.target.toArray(), position: camera.position.toArray() });   // read-only: tests, support
 window.live3dWaves = (m) => { waves = m; };

@@ -218,13 +218,16 @@ window.PresenceLayout = function (data, W, H) {
 /* Where a room's status figure walks on its most disturbed signal line, given the
  * part of the line inside the room [lo, hi] (fractions from the access point): the
  * middle half of it. 2D and 3D both use this, so the figure is at the same spot. */
+window.DeviceLost = (a) => !!a && (a.verdict || {}).level === "bad";   // its Wi-Fi says nothing (the server decides)
 /* Which of a room's devices the status figure walks towards: the most disturbed one.
  * A tie (within 0.2, so noise doesn't make it hop) goes to the longest line, which
- * leaves room to walk, then to the first by MAC: 2D and 3D pick the same one.
+ * leaves room to walk, then to the first by MAC: 2D and 3D pick the same one. A device
+ * MIRA can't hear is never picked while another one is heard: it saw nobody.
  * `len(mac)`: the line's length in the view's own units (only the order matters). */
 window.WalkLink = function (macs, anchors, len) {     // anchors: the live state's, with each score
   const s = (m) => (anchors[m] && anchors[m].score) || 0;
-  const byLen = [...macs].sort((a, b) => len(b) - len(a) || (a < b ? -1 : 1));
+  const heard = macs.filter((m) => !window.DeviceLost(anchors[m]));
+  const byLen = [...(heard.length ? heard : macs)].sort((a, b) => len(b) - len(a) || (a < b ? -1 : 1));
   return byLen.reduce((best, m) => (s(m) > s(best) + 0.2 ? m : best));
 };
 window.WalkStretch = function (lo, hi, minFrac = 0) {   // minFrac: shortest walk, as a fraction of the line

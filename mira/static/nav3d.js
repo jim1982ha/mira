@@ -181,6 +181,8 @@ export function createNav(camera, dom, { minDist = 6, maxDist = 60, minPolar = 0
     /** Put the camera at `pos` looking at `at` (keeps the gestures in step with it). */
     look(pos, at = new THREE.Vector3()) { target.copy(at); sph.setFromVector3(pos.clone().sub(at)); place(); },
     /** Glide to look at `point` from `radius` away (a device picked in the side panel). */
+    /* How close the camera may come (scene units): a home drawn at a smaller scale needs less. */
+    setMin(d) { minDist = d; },
     glide(point, radius = sph.radius) { wake(); step = { t0: performance.now(), r0: sph.radius, r1: Math.min(maxDist, Math.max(minDist, radius)), from: target.clone(), to: point.clone().setY(target.y) }; },
     /** How far the view may pan from the middle: about the plan's size. */
     setBounds(half) { bound = Math.max(5, half); },

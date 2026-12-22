@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.2.1
+
+- The 3D view zooms as close in a large home as in a small one: down to 2 m from
+  what you look at. The limit used to grow with the size of the 3D model.
+  Opening a device flies to the same distance (4 m) in every home.
+- The figure of a room no longer stands on the path to a device MIRA can't hear, and
+  3D no longer draws that path (2D already didn't). Detection was not affected: an
+  offline device never counted.
+- Sentences no longer say "the" before names such as "Outdoor 2F".
+
 ## 0.2.0
 
 A new look and simpler screens. How MIRA detects people, the Home Assistant
