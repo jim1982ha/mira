@@ -61,6 +61,10 @@ def apply(cfg, devices: dict[str, dict]) -> dict[str, str]:
             a.name = h["name"]
         a.from_ha = bool(h.get("area") or h.get("name"))
         moves.setdefault(old, set()).add(a.zone)
+    from .config import unique_names                 # two identical devices in HA: "C220 (Storage Room)"
+    taken = {n.name.lower() for n in cfg.csi_nodes if n.mac not in {a.mac for a in cfg.anchors}}
+    for a, name in zip(cfg.anchors, unique_names([(a.name, a.zone, a.mac) for a in cfg.anchors], taken)):
+        a.name = name
     by_mac = {a.mac: a for a in cfg.anchors}
     for n in cfg.csi_nodes:
         if n.mac in by_mac:

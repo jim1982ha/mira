@@ -130,6 +130,26 @@ def _mac_tag(mac: str) -> str:
     return mac.replace(":", "")[-6:]
 
 
+def unique_names(rows: list[tuple[str, str, str]], taken: set[str] = frozenset()) -> list[str]:
+    """Names for (name, room, mac) rows, told apart where several share one (Home Assistant
+    often has two identical cameras both called "C220"): "C220 (Storage Room)", then the MAC's
+    end if they share the room too. Names in `taken` (lower case) count as already used."""
+    low = lambda n: n.strip().lower()   # noqa: E731
+    count: dict[str, int] = {}
+    for n, _, _ in rows:
+        count[low(n)] = count.get(low(n), 0) + 1
+    out, used = [], set(taken)
+    for n, room, mac in rows:
+        name = n
+        if count[low(n)] > 1 or low(n) in taken:
+            name = f"{n} ({room})" if room else n
+            if low(name) in used:
+                name = f"{n} ({room + ' ' if room else ''}{_mac_tag(mac)})"
+        used.add(low(name))
+        out.append(name)
+    return out
+
+
 def link_anchor(node: dict, anchors: list[Anchor]) -> Anchor | None:
     """Which WiFi anchor a stand-alone sensor entry belongs to.
 

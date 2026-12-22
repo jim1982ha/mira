@@ -408,3 +408,9 @@ def test_the_page_asks_for_its_scripts_by_version():
     assert f'v/{h}/app.js"'.encode() in page.body and b"__SHELL_HASH__" not in page.body
     js = web.handle(None, web.Request("GET", f"/v/{h}/live3d.js", {}))
     assert js.code == 200 and b"from \"./glb.js\"" in js.body and "immutable" in js.cache
+
+
+def test_two_devices_home_assistant_names_alike_keep_distinct_names():
+    cfg = Config(anchors=[Anchor(MACS[0], "a", "X"), Anchor(MACS[1], "b", "Y")])
+    roomsync.apply(cfg, {MACS[0]: {"name": "C220", "area": "Server Room"}, MACS[1]: {"name": "C220", "area": "Storage Room"}})
+    assert [a.name for a in cfg.anchors] == ["C220 (Server Room)", "C220 (Storage Room)"]

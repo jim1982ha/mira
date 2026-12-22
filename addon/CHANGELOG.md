@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.51
+
+- Two devices with the same name (Home Assistant often names two identical
+  cameras alike) no longer block saving: MIRA tells them apart by room,
+  "C220 (Server Room)" and "C220 (Storage Room)", or by the end of the MAC
+  when they share the room too.
+
 ## 0.1.50
 
 - **Needs a second sign** is stricter with sensors that keep firing alone.

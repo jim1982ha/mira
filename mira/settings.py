@@ -15,7 +15,7 @@ from typing import Any
 import yaml
 
 from . import __version__
-from .config import SENSOR_KEYS, _norm_mac, load_config
+from .config import SENSOR_KEYS, _norm_mac, load_config, unique_names
 from .options import OPTIONS, PATTERNS, get_cfg, get_raw, matches, set_raw
 
 SECRETS = ("UNIFI_PASSWORD", "UDR_SSH_PASSWORD", "MQTT_PASSWORD", "HA_TOKEN")
@@ -140,7 +140,7 @@ def _sensor(s: Any, who: str) -> dict | None:
 def validate(data: dict) -> dict:
     if not isinstance(data, dict):
         raise ValueError("bad settings")
-    devs, macs, names = [], set(), set()
+    devs, macs = [], set()
     for d in (data.get("devices") or [])[:MAX_DEVICES]:
         mac = _norm_mac(str(d.get("mac") or ""))
         if not matches("mac", mac):
@@ -148,20 +148,21 @@ def validate(data: dict) -> dict:
         name = _text(d.get("name") or mac, "Device name")
         if mac in macs:
             raise ValueError(f"{mac} is listed twice")
-        if name.lower() in names:
-            raise ValueError(f"Two devices are called {name!r}")
         macs.add(mac)
-        names.add(name.lower())
         ip = _text(d.get("ip"), "IP", 45, required=False)
         devs.append({"mac": mac, "name": name, "zone": _text(d.get("zone"), f"Room of {name}"),
                      "ip": ip, "sensor": _sensor(d.get("sensor"), name)})
+    # devices sharing a name (often two identical ones in Home Assistant) are told apart by room
+    for dv, name in zip(devs, unique_names([(dv["name"], dv["zone"], dv["mac"]) for dv in devs])):
+        dv["name"] = name
+    names = {dv["name"].lower() for dv in devs}
     if not devs:
         raise ValueError("Keep at least one WiFi device: Mira needs one to sense motion")
     sensors = []
     for s in (data.get("sensors") or [])[:MAX_DEVICES]:
         name = _text(s.get("name"), "Sensor name")
         if name.lower() in names:
-            raise ValueError(f"Two devices are called {name!r}")
+            raise ValueError(f"{name!r} is already the name of another device or sensor: rename this sensor")
         names.add(name.lower())
         sn = _sensor(s.get("sensor"), name)
         if not sn:

@@ -191,3 +191,26 @@ def test_addon_reaches_home_assistant_through_the_supervisor(tmp_path, monkeypat
     assert load_config(str(p)).homeassistant.url == "http://192.168.1.10:8123"
     monkeypatch.setenv("UNIFI_HOST", "10.0.0.1")                          # the add-on's unifi_host option
     assert load_config(str(p)).unifi.host == "10.0.0.1"
+
+
+def test_two_devices_with_the_same_name_are_told_apart_by_room():
+    """Home Assistant often names two identical devices the same (two "C220" cameras)."""
+    from mira.config import unique_names
+    from mira.settings import validate
+    out = validate({"devices": [
+        {"mac": "aa:00:00:00:00:01", "name": "C220", "zone": "Server Room"},
+        {"mac": "aa:00:00:00:00:02", "name": "C220", "zone": "Storage Room"},
+        {"mac": "aa:00:00:00:00:03", "name": "Relay", "zone": "Garden"}], "values": {}})
+    assert [d["name"] for d in out["devices"]] == ["C220 (Server Room)", "C220 (Storage Room)", "Relay"]
+    assert unique_names([("Cam", "Hall", "aa:00:00:00:00:0a"), ("cam", "Hall", "aa:00:00:00:00:0b")]) == \
+        ["Cam (Hall)", "cam (Hall 00000b)"]
+
+
+def test_a_sensor_named_like_a_device_is_still_refused_clearly():
+    import pytest
+
+    from mira.settings import validate
+    with pytest.raises(ValueError, match="rename this sensor"):
+        validate({"devices": [{"mac": "aa:00:00:00:00:01", "name": "Gate", "zone": "Garden"}],
+                  "sensors": [{"name": "Gate", "zone": "Garden", "sensor": {"kind": "radar", "moving_entity": "binary_sensor.gate"}}],
+                  "values": {}})
