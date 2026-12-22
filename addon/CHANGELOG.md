@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.4
+
+- **Calibrate for as long as you like**, up to 12 hours: pick a length or choose your own
+  hours and minutes. The window says when it ends. A long one, overnight for example,
+  also learns how the signal changes with the time of day.
+- **End now** ends a calibration early: keep what it learnt so far (from 5 minutes on), or
+  go back to the previous one. There was no way to stop one before.
+
 ## 0.2.3
 
 Fewer false detections:

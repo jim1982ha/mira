@@ -145,7 +145,8 @@ class History:
             out.append({"t": t, "kind": "calibration", "zone": None,
                         "detail": f"Calibration started: {', '.join(zs)}" if zs else "Calibration started"})
         if p.get("calibrating") and not s.get("calibrating"):
-            out.append({"t": t, "kind": "calibration", "zone": None, "detail": "Calibration finished"})
+            out.append({"t": t, "kind": "calibration", "zone": None,
+                        "detail": "Calibration stopped, not kept" if s.get("calib_discarded") else "Calibration finished"})
         return out
 
     def _flush(self):

@@ -282,6 +282,10 @@ def apply_requests(engine: Engine, shared: Shared, load, make) -> Engine:
         shared.reloaded(error)
     if imp_err:
         shared.set_error(imp_err)
+    end = shared.take_calibration_end()
+    if end and not cal:
+        kept = engine.det.end_calibration(end == "keep", engine.clock())
+        log.info("Calibration ended early: %s", "what it learnt is kept" if kept else "the previous one stays")
     if cal:
         dur, zones = cal
         log.info("Calibration started for %.0f s (%s): keep it empty", dur, ", ".join(zones) if zones else "whole home")

@@ -86,9 +86,25 @@ function askCalibration(zone) {
   $("calibTitle").textContent = zone ? `Calibrate ${zone}` : "Calibrate the whole home";
   $("calibText").textContent = zone
     ? `Only the devices in ${zone} relearn its empty-room baseline; the other rooms keep theirs. Leave ${zone} empty: you can stay in another room.`
-    : "Leave every room empty while it records the baseline. Recalibrate after moving furniture or devices.";
-  closeCalibMenu(); $("calibDlg").showModal();
+    : "Leave every room empty while MIRA learns the quiet signal. 10 minutes is a good start; several hours also teach it how the signal changes with the time of day.";
+  closeCalibMenu(); paintCalibEnds(); $("calibDlg").showModal();
 }
+/* the chosen length in seconds, or null when it is not one (1 minute to 12 hours) */
+function calibSeconds() {
+  if ($("calibDur").value !== "own") return Number($("calibDur").value);
+  const s = Number($("calibH").value) * 3600 + Number($("calibM").value) * 60;
+  return $("calibH").validity.valid && $("calibM").validity.valid && s >= 60 && s <= 12 * 3600 ? s : null;
+}
+function paintCalibEnds() {
+  $("calibOwn").hidden = $("calibDur").value !== "own";
+  const s = calibSeconds();
+  $("calibGo").disabled = s == null;
+  $("calibEnds").textContent = s == null ? "Choose between 1 minute and 12 hours."
+    : `Ends at ${fmtTime(now() + s)}${new Date((now() + s) * 1000).toDateString() === new Date().toDateString() ? "" : " tomorrow"}.` + (s > 3600 ? " Don't restart or update MIRA before then: that would stop it." : "");
+}
+for (const id of ["calibDur", "calibH", "calibM"]) $(id).addEventListener("input", paintCalibEnds);
+$("calibCancel").onclick = () => $("calibDlg").close("");
+setInterval(() => { if ($("calibDlg").open) paintCalibEnds(); }, 20000);
 window.askCalibration = askCalibration;                         // Settings > Detection offers it too
 function closeCalibMenu() { $("calibMenu").hidden = true; $("calibMore").setAttribute("aria-expanded", "false"); }
 $("calibBtn").onclick = () => askCalibration(null);
@@ -105,31 +121,47 @@ document.addEventListener("pointerdown", (e) => { if (!$("calibMenu").hidden && 
 document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("calibMenu").hidden) { closeCalibMenu(); $("calibMore").focus(); } });
 $("calibDlg").addEventListener("close", async () => {
   if ($("calibDlg").returnValue !== "ok") return;
-  const body = calZone ? JSON.stringify({ seconds: Number($("calibDur").value), zones: [calZone] }) : $("calibDur").value;
+  const s = calibSeconds(); if (s == null) return;
+  const body = calZone ? JSON.stringify({ seconds: s, zones: [calZone] }) : String(s);
   await fetch("api/calibrate", { method: "POST", body, headers: { "Content-Type": calZone ? "application/json" : "text/plain" } }).catch(() => {});
   tick();
 });
 /* The banner counts down every second between polls. The end time is taken
    against the server's clock (state.t), so a phone with a wrong clock still counts right. */
+$("calibEnd").onclick = () => {
+  if (!calib) return;
+  const enough = now() - calib.from >= calib.keep;
+  $("calibKeepGo").hidden = !enough;
+  $("calibEndText").textContent = enough
+    ? "Keep what it has learnt so far, or stop and go back to the previous calibration. If someone was already in the home, don't keep it."
+    : "It has only just started, so there is nothing to keep yet. Stopping goes back to the previous calibration.";
+  $("calibEndDlg").returnValue = ""; $("calibEndDlg").showModal();
+};
+$("calibEndDlg").addEventListener("close", async () => {
+  const how = $("calibEndDlg").returnValue; if (!how) return;
+  await fetch("api/calibrate/end", { method: "POST", body: how, headers: { "Content-Type": "text/plain" } }).catch(() => {});
+  tick();
+});
 let calib = null;                       // {from, until} in local seconds, or null
 function setCalibration(s) {
   if (!s.calibrating || !s.calib_until) { calib = null; }
   else {
     const skew = now() - (s.t || now());
-    calib = { from: (s.calib_from || s.calib_until) + skew, until: s.calib_until + skew, zones: s.calib_zones || null };
+    calib = { from: (s.calib_from || s.calib_until) + skew, until: s.calib_until + skew, zones: s.calib_zones || null, keep: s.calib_keep_s || 0 };
   }
   renderCalibration();
 }
 function renderCalibration() {
   $("calibBanner").hidden = !calib;
   $("calibBtn").disabled = $("calibMore").disabled = !!calib;
-  if (!calib) { $("calibBtn").textContent = "Calibrate"; return; }
+  if (!calib) { $("calibBtn").textContent = "Calibrate"; if ($("calibEndDlg").open) $("calibEndDlg").close(""); return; }
   const what = calib.zones ? calib.zones.join(", ") : null;
   $("calibWhat").textContent = what ? `Calibrating ${what}` : "Calibrating the whole home";
   $("calibKeep").textContent = what ? `Keep ${what} empty; the other rooms keep working` : "Keep every room empty";
   const left = Math.max(0, Math.ceil(calib.until - now()));
-  const clock = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
-  $("calibLeft").textContent = left ? `${clock} left` : "finishing…";
+  const two = (n) => String(n).padStart(2, "0"), h = Math.floor(left / 3600), m = Math.floor(left / 60) % 60;
+  const clock = h ? `${h} h ${two(m)} min` : `${m}:${two(left % 60)}`;
+  $("calibLeft").textContent = left ? `${clock} left, until ${fmtTime(calib.until)}` : "finishing…";
   $("calibBtn").textContent = `Calibrating ${clock}`;
   const span = calib.until - calib.from;
   $("calibFill").style.width = `${span > 0 ? Math.min(100, (100 * (now() - calib.from)) / span) : 0}%`;

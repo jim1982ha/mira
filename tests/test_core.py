@@ -376,3 +376,33 @@ def test_a_devices_entities_found_by_mac_and_by_a_sensors_entity():
     assert out["anchors"] == {"aa:bb:cc:00:00:01": ["light.desk_lamp", "sensor.desk_lamp_rssi", "light.desk_lamp_2"]}
     assert out["sensors"]["Porch camera"] == ["binary_sensor.porch_motion", "camera.porch"]   # its own first
     assert out["names"]["sensors"]["Porch camera"] == ["Porch camera", "Porch"]
+
+
+def test_a_calibration_can_be_long_and_end_early(tmp_path):
+    from mira.web import Deps, Request, Shared, handle
+    shared = Shared()
+    d = Deps(shared, None, None, None, str(tmp_path / "c.yaml"))
+    post = lambda path, body: handle(d, Request("POST", path, {}, "text/plain", body)).code   # noqa: E731
+    assert post("/api/calibrate", b"25200") == 200 and shared.take_requests()[0] == (25200.0, None)      # 7 hours
+    assert post("/api/calibrate", b"999999") == 200 and shared.take_requests()[0] == (43200.0, None)
+    assert post("/api/calibrate/end", b"keep") == 409                                         # none running
+    shared.state = {"calibrating": True}
+    assert post("/api/calibrate/end", b"maybe") == 400
+    assert post("/api/calibrate/end", b"keep") == 200 and shared.take_calibration_end() == "keep"
+    assert shared.take_calibration_end() == ""
+
+
+def test_ending_a_calibration_early_keeps_or_discards(tmp_path):
+    mac = "aa:00:00:00:00:01"
+    for minutes, keep, kept in ((60, True, True), (60, False, False), (2, True, False)):
+        det = Detector([Anchor(mac, "D", "Den")], DetectorConfig(**API_PRESET), state_dir=str(tmp_path / f"{minutes}{keep}"))
+        det.calibration = {mac: {"std": 9.0, "mean": -30.0}}
+        det.start_calibration(7 * 3600, now=0)
+        for i in range(minutes * 6):
+            det.ingest(i * 10, {mac: Reading(-60 + i % 2, i + 1)})
+            det.evaluate(i * 10)
+        assert det.end_calibration(keep, minutes * 60) is kept
+        s = det.evaluate(minutes * 60 + 5)
+        assert not s["calibrating"] and s["calib_discarded"] is not kept
+        assert (det._baseline(det.anchors[mac], 0)[1] < -55) is kept
+        assert det.end_calibration(True, 9999) is False                                       # nothing running any more

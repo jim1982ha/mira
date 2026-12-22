@@ -94,11 +94,13 @@ Settings screen saves `config.yaml` there. Secrets come from `.env`, never from
    picture or a 3D model (.glb) of your home, draw and name the rooms, and
    place the router and devices. Until then each room is drawn as a plain
    box; *Sample plan* in the editor gives a starting point.
-4. **Calibrate:** leave the rooms empty and press **Calibrate** (5 minutes
-   to 1 hour, 10 by default; longer learns a steadier baseline, so choose
-   1 hour when the home can stay empty that long). Use the **▾** next to it to calibrate one room while you are in
-   another. Without a calibration MIRA learns a baseline on its own, but a
-   deliberate one is better. Calibrate again after moving furniture or devices.
+4. **Calibrate:** leave the rooms empty and press **Calibrate**. 10 minutes is a good
+   start; choose any length up to 12 hours. *When* matters more than how long: signals
+   can be calm in the day and restless in the evening, so a long one that spans such
+   hours teaches MIRA more. **End now** ends one early and can keep what it learnt
+   (from 5 minutes on). Use the **▾** next to it to calibrate one room while you are in
+   another. Without a calibration MIRA learns a baseline on its own, but a deliberate
+   one is better. Calibrate again after moving furniture or devices.
    **What stops a calibration:** restarting MIRA (an add-on update or restart,
    a container rebuild), importing a backup, starting another calibration, or
    a Save in Settings that removes every room being calibrated. A stopped

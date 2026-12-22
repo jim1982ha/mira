@@ -71,7 +71,7 @@ try{const t=localStorage.getItem('mira.theme');if(['auto','light','dark'].includ
 <div id="offline" class="banner bad" hidden>Can't reach MIRA. Showing the last data received.</div>
 <div id="error" class="banner bad" hidden></div>
 <div id="calibBanner" class="banner calib" role="status" hidden>
-  <div class="calib-row"><b id="calibWhat">Calibrating the whole home</b><span id="calibKeep">Keep every room empty</span><span id="calibLeft" class="calib-left"></span></div>
+  <div class="calib-row"><b id="calibWhat">Calibrating the whole home</b><span id="calibKeep">Keep every room empty</span><span id="calibLeft" class="calib-left"></span><button id="calibEnd" type="button" class="btn">End now</button></div>
   <div class="calib-bar"><i id="calibFill"></i></div>
 </div>
 
@@ -219,7 +219,7 @@ try{const t=localStorage.getItem('mira.theme');if(['auto','light','dark'].includ
     <section data-stp="detection" hidden>
       <h2>Detection</h2>
       <div class="st-card"><h3>Calibration</h3>
-        <div class="st-item"><span class="st-txt"><b>Learn the empty home</b><small id="stCalNote">Leave the rooms empty for a few minutes so MIRA learns their quiet signal. Do it again after moving furniture or devices.</small></span>
+        <div class="st-item"><span class="st-txt"><b>Learn the empty home</b><small id="stCalNote">Leave the rooms empty, from 10 minutes to 12 hours, so MIRA learns their quiet signal. Do it again after moving furniture or devices.</small></span>
           <span class="st-ctl st-btns"><select id="stCalRoom" aria-label="What to calibrate"></select><button id="stCalGo" type="button" class="btn">Calibrate</button></span></div></div>
       <div id="stOpts"></div>   <!-- drawn from the settings table (mira/options.py) -->
     </section>
@@ -358,10 +358,20 @@ try{const t=localStorage.getItem('mira.theme');if(['auto','light','dark'].includ
   <form method="dialog">
     <h3 id="calibTitle">Calibrate the whole home</h3>
     <p id="calibText">Leave every room empty while it records the baseline. Recalibrate after moving furniture or devices.</p>
-    <label>Duration
-      <select id="calibDur"><option value="300">5 minutes</option><option value="600" selected>10 minutes</option><option value="1800">30 minutes</option><option value="3600">1 hour</option></select>
+    <label>How long
+      <select id="calibDur"><option value="600" selected>10 minutes</option><option value="1800">30 minutes</option><option value="3600">1 hour</option><option value="10800">3 hours</option><option value="21600">6 hours</option><option value="own">Choose…</option></select>
     </label>
-    <div class="row"><button value="cancel" class="btn">Cancel</button><button value="ok" class="btn primary" id="calibGo">Start</button></div>
+    <div id="calibOwn" class="cal-own" hidden><label><input id="calibH" type="number" inputmode="numeric" min="0" max="12" step="1" value="7"> hours</label><label><input id="calibM" type="number" inputmode="numeric" min="0" max="59" step="1" value="0"> minutes</label></div>
+    <p id="calibEnds" class="cal-ends" aria-live="polite"></p>
+    <div class="row"><button type="button" class="btn" id="calibCancel">Cancel</button><button value="ok" class="btn primary" id="calibGo">Start</button></div>
+  </form>
+</dialog>
+
+<dialog id="calibEndDlg">
+  <form method="dialog">
+    <h3>End the calibration now?</h3>
+    <p id="calibEndText"></p>
+    <div class="row"><button value="" class="btn">Continue it</button><button value="discard" class="btn">Stop, don't keep</button><button value="keep" class="btn primary" id="calibKeepGo">Keep and end</button></div>
   </form>
 </dialog>
 

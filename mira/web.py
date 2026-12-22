@@ -13,6 +13,7 @@ from collections import deque
 from dataclasses import dataclass
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+from .detector import CALIB_MAX_S
 from .layout import MAX_IMAGE_BYTES, MAX_MODEL_BYTES, LayoutStore
 
 
@@ -29,6 +30,7 @@ class Shared:
         self.series: dict[str, deque] = {}      # mac -> (t, rssi)
         self.scores: dict[str, deque] = {}      # zone -> (t, score, wifi_score)
         self.calibrate_request: tuple[float, list[str] | None] | None = None   # (seconds, rooms or None = all)
+        self.calibration_end = ""                # "keep" | "discard": end the running calibration now
         self.reload_request = False
         self.install_request: tuple[str, str, str] | None = None   # staged backup: (folder, config path, state dir)
         self.config_version = 0
@@ -60,6 +62,15 @@ class Shared:
             if reload:
                 self.reload_request = True
             return self.config_version
+
+    def request_calibration_end(self, how: str) -> None:
+        with self.lock:
+            self.calibration_end = how
+
+    def take_calibration_end(self) -> str:
+        with self.lock:
+            how, self.calibration_end = self.calibration_end, ""
+            return how
 
     def request_install(self, folder: str, config_path: str, state_dir: str) -> None:
         with self.lock:
@@ -366,11 +377,23 @@ def _calibrate(d: Deps, req: Request):
         if known and not set(zones or []) <= known:
             return fail(400, f"Unknown room: {', '.join(sorted(set(zones) - known))}")
     try:
-        dur = max(60.0, min(3600.0, float(raw or "600")))
+        dur = max(60.0, min(CALIB_MAX_S, float(raw or "600")))
     except ValueError:
         dur = 600.0
     d.shared.request(calibrate=dur, zones=zones)
     return ok({"ok": True, "seconds": dur, "zones": zones})
+
+
+@route("POST", "/api/calibrate/end", max_body=64)
+def _calibrate_end(d: Deps, req: Request):
+    """End the running calibration now. Body: "keep" (what it learnt so far) or "discard"."""
+    how = req.body.decode(errors="replace").strip()
+    if how not in ("keep", "discard"):
+        return fail(400, "keep or discard")
+    if not (d.shared.read("state") or {}).get("calibrating"):
+        return fail(409, "No calibration is running")
+    d.shared.request_calibration_end(how)
+    return ok({"ok": True})
 
 
 @route("GET", "/api/export")

@@ -80,6 +80,8 @@ CHATTER_ON_S = 600.0       #     (on this long in all, or
 CHATTER_EDGES = 8          #      turned on this often) confirms nothing by itself
 CHATTER_MEMORY_S = 6 * 3600.0   # ... nor this long after, unless another sign agreed since; only where the
                                 #     room has another sensor that could agree
+CALIB_MAX_S = 12 * 3600.0  # the longest calibration
+CALIB_KEEP_S = 300.0       # ended early, a calibration is worth keeping from this long
 LINK_HOLD_MAX_S = 600.0   # Wi-Fi sensing alone keeps a room occupied at most this long after another source last agreed
 
 
@@ -272,6 +274,7 @@ class Detector:
         self.calibration: dict[str, dict] = {}
         self._calib_until: float | None = None
         self._calib_from: float | None = None
+        self._calib_discarded = False                # the last one was ended early and not kept
         self._calib_stats: dict[str, list[tuple[float, float]]] = {}
         self._calib_zones: list[str] | None = None   # rooms being calibrated; None = the whole home
         self.calib_path = os.path.join(state_dir, "calibration.json") if state_dir else None
@@ -401,10 +404,23 @@ class Detector:
         the others keep theirs (so someone can stay in another room); None = every device."""
         now = time.time() if now is None else now
         self._calib_from, self._calib_until = now, now + duration_s
+        self._calib_discarded = False
         self._calib_zones = sorted(set(zones)) if zones else None
         self._calib_stats = {mac: [] for mac, st in self.anchors.items()
                              if self._calib_zones is None or st.anchor.zone in self._calib_zones}
         self._clear_rooms()                       # declared empty: nothing held from before
+
+    def end_calibration(self, keep: bool, now: float) -> bool:
+        """End it before its time: with `keep` (from CALIB_KEEP_S on) what it learnt so far becomes
+        the baseline, else the previous one stays. Returns whether it was kept."""
+        if not self.calibrating:
+            return False
+        if keep and now - self._calib_from >= CALIB_KEEP_S:
+            self._finish_calibration()
+            return True
+        self._clear_rooms()
+        self._calib_until, self._calib_discarded = None, True
+        return False
 
     def _clear_rooms(self):
         for z in self._calib_zones or self.zones:
@@ -625,6 +641,8 @@ class Detector:
             "calib_until": self._calib_until,
             "calib_from": self._calib_from if self._calib_until is not None else None,
             "calib_zones": self._calib_zones if self._calib_until is not None else None,
+            "calib_keep_s": CALIB_KEEP_S,
+            "calib_discarded": self._calib_discarded,
             "calibrated": bool(self.calibration),
             "zones": zones,
             "phones": phones,

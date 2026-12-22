@@ -16,8 +16,8 @@ already measures, with a live 2D / 3D floor plan, a timeline and replay.
    - **Floor plan** opens the editor: import a picture or a 3D model of your
      home, draw the rooms and place the devices (from the model, by MIRA,
      or by hand). Nothing is written until you press Save.
-4. Leave the rooms empty and press **Calibrate** (5 minutes to 1 hour; the
-   longer, the steadier). Don't update or restart the add-on, or import a
+4. Leave the rooms empty and press **Calibrate** (10 minutes to 12 hours; a
+   long one that spans the evening or the night learns more). **End now** ends it early. Don't update or restart the add-on, or import a
    backup, while it runs: that stops it (the previous calibration stays).
    Saving settings is fine.
 
