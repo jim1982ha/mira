@@ -50,21 +50,29 @@ window.PresenceLabelPoint = _labelPoint;
 window.PlanFloors = function (lay) {
   const list = Array.isArray(lay && lay.floors) && lay.floors.length >= 2 ? lay.floors : [];
   const rf = (lay && lay.room_floors) || {}, af = (lay && lay.ap_floors) || {}, df = (lay && lay.dev_floors) || {};
-  const room = (name) => (list.length ? +rf[name] || 0 : 0);
-  // a device's floor: where it was put by hand, else its room's (rooms not drawn: the first floor)
-  const dev = (key, zone) => (!list.length ? 0 : key in df ? +df[key] || 0 : lay.rooms && zone in lay.rooms ? room(zone) : 0);
-  return { list, room, ap: (k) => (list.length ? +af[k] || 0 : 0), dev };
+  const rooms = (lay && lay.rooms) || {};
+  // the name a room is drawn under on a floor, or null. A room on several floors (a staircase) is
+  // drawn once on each, as "Staircase (Floor 1)", "Staircase (Floor 2)" (the editor names them so)
+  const on = (name, i) => {
+    if (name in rooms) return (+rf[name] || 0) === i || !list.length ? name : null;
+    return (list[i] && [list[i].name, `Floor ${i + 1}`].map((f) => `${name} (${f})`).find((n) => n in rooms && (+rf[n] || 0) === i)) || null;
+  };
+  // the floor a room is on: the lowest one it is drawn on; not drawn: the first floor
+  const room = (name) => Math.max(0, list.findIndex((_, i) => on(name, i)));
+  const drawn = (name) => name in rooms || list.some((_, i) => on(name, i));
+  // a device's floor: where it was put by hand, else its room's
+  const dev = (key, zone) => (!list.length ? 0 : key in df ? +df[key] || 0 : room(zone));
+  return { list, room, on, drawn, ap: (k) => (list.length ? +af[k] || 0 : 0), dev };
 };
 window.PresenceLayout = function (data, W, H) {
   const s = data.state, lay = data.layout || {};
   // the floor shown: data.floor (the editor), else the one picked in the live view
   const FL = window.PlanFloors(lay);
   const cur = FL.list.length ? Math.min(FL.list.length - 1, Math.max(0, +(data.floor ?? window.MIRA_FLOOR ?? 0) || 0)) : 0;
-  const zoneFloor = {};                                       // zones that have a room on the plan: its floor
-  for (const name of Object.keys(lay.rooms || {})) zoneFloor[name] = FL.room(name);
-  // a room on this floor; rooms not drawn yet show on the first floor
-  const here = (z) => (z in zoneFloor ? zoneFloor[z] === cur : cur === 0);
-  const zones = Object.keys(s.zones).filter(here);
+  // the rooms on this floor; rooms not drawn yet show on the first floor
+  const zones = Object.keys(s.zones).filter((z) => (FL.drawn(z) ? FL.on(z, cur) : cur === 0));
+  const zoneOf = {};                                          // name on the plan -> the room MIRA watches there
+  for (const z of zones) if (FL.on(z, cur)) zoneOf[FL.on(z, cur)] = z;
   const anchors = Object.entries(s.anchors).filter(([mac, a]) => FL.dev(mac, a.zone) === cur);
   const rooms = {}, extra = {};
   const image = (FL.list.length ? (FL.list[cur] || {}).image_url : lay.image_url) || null;
@@ -78,7 +86,7 @@ window.PresenceLayout = function (data, W, H) {
         rr.pts = r[4].map(([u, v]) => ({ x: r[0] + u * r[2], y: r[1] + v * r[3] }));
         rr.label = _labelPoint(rr.pts, rr);
       }
-      if (zones.includes(name)) rooms[name] = rr; else extra[name] = rr;
+      if (zoneOf[name]) rooms[zoneOf[name]] = rr; else extra[name] = rr;
     }
   }
   const missing = zones.filter((z) => !rooms[z]);

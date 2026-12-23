@@ -43,7 +43,11 @@ def test_the_sentence_says_who_is_where(zones, phones, title, detail):
 
 def test_a_whole_home_calibration_replaces_the_sentence_but_one_rooms_does_not():
     s = _state({"Office": ("movement", T)})
-    assert roomstate.headline({**s, "calibrating": True, "calib_zones": None})["title"] == "Learning the empty home"
+    whole = {**s, "calibrating": True, "calib_zones": None}
+    h = roomstate.headline(whole)
+    assert (h["title"], h["detail"]) == ("Learning the empty home", "Wi-Fi movement is ignored until the calibration ends.")
+    whole["zones"]["Office"]["sensor_online"] = True            # sensors keep working meanwhile, and it says so
+    assert roomstate.headline(whole)["detail"].endswith(" Cameras and motion sensors still count.")
     assert roomstate.headline({**s, "calibrating": True, "calib_zones": ["Hall"]})["title"] == "Movement in the Office"
 
 

@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.3.1
+
+- **A room on two floors is found on the plan again.** A 3D model with a staircase on both
+  floors is drawn as "Staircase (Floor 1)" and "Staircase (Floor 2)", and MIRA no longer saw
+  that both are your "Staircase": the room and its devices sat on a dark slab beside the home.
+  They are back in the staircase, on each floor, and in the plan editor too.
+- **A room that isn't on the plan** is a thin outline marked "(not on plan)" in 3D, not a slab.
+- **While the whole home calibrates, the sentence says what still works:** Wi-Fi movement is
+  ignored until the end, cameras and motion sensors still count.
+
 ## 0.3.0
 
 - **A new main page: the plan has the whole width.** The timeline used to give every room a

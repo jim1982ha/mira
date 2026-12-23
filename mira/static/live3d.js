@@ -190,7 +190,7 @@ function build() {
   const WALL = M ? 0.25 : 1.1, gap = 0.12;
   for (const [z, rm] of Object.entries(L.rooms)) {
     const w = rm.w * S - gap, d = rm.h * S - gap, c = P({ x: rm.x + rm.w / 2, y: rm.y + rm.h / 2 });
-    const onPic = (L.image || M) && !rm.unplaced;
+    const onPic = L.image || M;                                // a room not on the plan too: an outline beside the home, not a slab
     const floorMat = new THREE.MeshStandardMaterial(onPic
       ? { color: theme.spark, emissive: new THREE.Color(0), roughness: 0.85, transparent: true, opacity: 0.12, depthWrite: false }
       : { color: theme.card, emissive: new THREE.Color(0), roughness: 0.85 });
@@ -209,8 +209,8 @@ function build() {
     const walls = new THREE.Mesh(wallGeo, wallMat); walls.position.set(c.x, WALL / 2 + 0.11, c.z); g.add(walls);  // clear of the floor top (0.08): no z-fighting
     const edgeMat = new THREE.LineBasicMaterial({ color: theme.line, transparent: true, opacity: 0.9 });
     const edges = new THREE.LineSegments(new THREE.EdgesGeometry(wallGeo), edgeMat); edges.position.copy(walls.position); g.add(edges);
-    if (M || rm.pts) { walls.visible = false; edges.visible = false; }
-    const lab = label(z, "l3-room", true); lab.position.set(c.x - w / 2 + 0.3, WALL + 0.35, c.z - d / 2 + 0.2); lab.center.set(0, 1); g.add(lab);
+    if (M || rm.pts) { walls.visible = false; edges.visible = !!rm.unplaced; }
+    const lab = label(z + (rm.unplaced ? " (not on plan)" : ""), "l3-room", true); lab.position.set(c.x - w / 2 + 0.3, WALL + 0.35, c.z - d / 2 + 0.2); lab.center.set(0, 1); g.add(lab);
     if (rm.pts) {
       const v = P(rm.label); lab.position.set(v.x, (M ? 2.6 * M.k * M.perMeter : WALL) + 0.35, v.z); lab.center.set(0.5, 0.5);
     }

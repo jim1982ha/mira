@@ -59,7 +59,11 @@
   const pic = () => ed.pics[ed.floor] || (ed.pics[ed.floor] = { url: null, el: null, file: null });
   const nFloors = () => Math.max(1, ed.floors.length);
   const onFloor = (r) => (r.floor || 0) === ed.floor;
-  const zoneFloor = (z) => { const r = ed.rooms.find((x) => x.name === z); return r ? r.floor || 0 : 0; };
+  // which rooms are drawn, and on which floor: the live view's own rule, on the plan being edited
+  const planNow = () => window.PlanFloors({ floors: ed.floors, rooms: Object.fromEntries(ed.rooms.map((r) => [r.name, r])), room_floors: Object.fromEntries(ed.rooms.map((r) => [r.name, r.floor || 0])) });
+  const zoneFloor = (z) => planNow().room(z);
+  // the rooms of the floor shown that MIRA watches: name on the plan -> its name in MIRA
+  const watchedHere = () => { const FL = planNow(); return new Map(Object.keys(st.zones).map((z) => [FL.on(z, ed.floor), z]).filter(([n]) => n)); };
   const apFloor = (k) => +ed.apFloors[k] || 0;
   // a device's floor: put there by hand, else its room's (the same rule as PlanFloors.dev)
   const devFloor = (k, zone) => (k in ed.devFloors ? +ed.devFloors[k] || 0 : zoneFloor(zone));
@@ -431,8 +435,8 @@
   q("peRadarOff").onclick = () => { if (selRadar) { delete ed.radars[selRadar.key]; updateRadar(); draw(); } };
 
   function nextName() {
-    const used = new Set(ed.rooms.map((r) => r.name));
-    const z = Object.keys(st.zones).find((n) => !used.has(n));
+    const used = new Set(ed.rooms.map((r) => r.name)), FL = planNow();
+    const z = Object.keys(st.zones).find((n) => !FL.drawn(n));
     if (z) return z;
     let i = 1; while (used.has("Room " + i)) i++;
     return "Room " + i;
@@ -458,17 +462,17 @@
     q("peAddRoom").setAttribute("aria-pressed", String(drawing));
     if (r) {
       if (document.activeElement !== nameIn || nameIn.value.trim() !== r.name.trim()) nameIn.value = r.name;
-      const upm = planUpm(), n = Object.values(st.anchors).filter((a) => a.zone === r.name).length;
-      q("peRoomNote").textContent = [upm ? `${(r.w / upm).toFixed(1)} × ${(r.h / upm).toFixed(1)} m.` : "", st.zones[r.name] ? `${n} Wi-Fi device${n === 1 ? "" : "s"}.` : "No device watches it: it is a label.",
+      const upm = planUpm(), zone = watchedHere().get(r.name), n = Object.values(st.anchors).filter((a) => a.zone === zone).length;
+      q("peRoomNote").textContent = [upm ? `${(r.w / upm).toFixed(1)} × ${(r.h / upm).toFixed(1)} m.` : "", zone ? `${n} Wi-Fi device${n === 1 ? "" : "s"}.` : "No device watches it: it is a label.",
         "Drag it to move it, or a corner to resize it."].filter(Boolean).join(" ");
     }
     renderRooms(); fillDev(); renderDevs(); paintOffer(); draw();
   }
   // the rooms of the floor shown, then the rooms MIRA watches that are not drawn anywhere
   function renderRooms() {
-    const drawn = new Set(ed.rooms.map((x) => x.name)), abc = (a, b) => a.localeCompare(b, undefined, { sensitivity: "base", numeric: true });
-    const here = ed.rooms.map((r, i) => ({ r, i })).filter((x) => onFloor(x.r)).sort((a, b) => abc(a.r.name, b.r.name)), missing = Object.keys(st.zones).filter((z) => !drawn.has(z)).sort(abc);
-    q("peZones").innerHTML = here.map(({ r, i }) => `<button type="button" class="row1 ${st.zones[r.name] ? "" : "off"}" data-room="${i}"><i class="mk"></i><span class="nm">${esc(r.name || "(no name)")}</span><span class="mut">${st.zones[r.name] ? "" : "Label"}</span></button>`).join("")
+    const FL = planNow(), watched = watchedHere(), abc = (a, b) => a.localeCompare(b, undefined, { sensitivity: "base", numeric: true });
+    const here = ed.rooms.map((r, i) => ({ r, i })).filter((x) => onFloor(x.r)).sort((a, b) => abc(a.r.name, b.r.name)), missing = Object.keys(st.zones).filter((z) => !FL.drawn(z)).sort(abc);
+    q("peZones").innerHTML = here.map(({ r, i }) => `<button type="button" class="row1 ${watched.has(r.name) ? "" : "off"}" data-room="${i}"><i class="mk"></i><span class="nm">${esc(r.name || "(no name)")}</span><span class="mut">${watched.has(r.name) ? "" : "Label"}</span></button>`).join("")
       + (missing.length ? `<h4 class="grp">Not on the plan yet</h4>` + missing.map((z) => `<button type="button" class="row1" data-draw="${esc(z)}"><i class="mk"></i><span class="nm">${esc(z)}</span><span class="mut">Draw</span></button>`).join("") : "");
   }
   q("peZones").addEventListener("click", (e) => {
@@ -1131,10 +1135,11 @@
     }
     ctx.strokeStyle = C.line; ctx.lineWidth = 1; ctx.strokeRect(o.x, o.y, e.x - o.x, e.y - o.y);
 
+    const watched = watchedHere();
     ed.rooms.forEach((r, i) => {
       if (!onFloor(r)) return;
       const a = T(r.x, r.y), b = T(r.x + r.w, r.y + r.h), w = b.x - a.x, h = b.y - a.y;
-      const zone = !!st.zones[r.name], on = i === sel, rm = mode === "rooms", col = rm ? (zone ? C.fg : C.mut) : C.mut;
+      const zone = watched.has(r.name), on = i === sel, rm = mode === "rooms", col = rm ? (zone ? C.fg : C.mut) : C.mut;
       ctx.beginPath();
       let lx = a.x, ly = a.y;
       if (r.pts) {

@@ -351,7 +351,8 @@ function laneBar(c, state, x, w, y, tall = 15) {
 
 function openRoom(z) {
   selRoom = z;
-  if (last && last.layout && last.layout.rooms && z in last.layout.rooms) setFloor(window.PlanFloors(last.layout).room(z));   // show the floor it is on
+  const FL = floors();
+  if (FL.drawn(z) && !FL.on(z, window.MIRA_FLOOR || 0)) setFloor(FL.room(z));   // show a floor it is on
   if (window.liveSelect) window.liveSelect(z);
   if (window.live3dSelect) window.live3dSelect(z);
   showPanel("room");

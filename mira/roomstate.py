@@ -263,7 +263,9 @@ def headline(state: dict, spells: dict[str, tuple[str, float]] | None = None) ->
     if not zones:
         return say("No devices yet", "Add a few Wi-Fi devices that never move: each one watches its room.")
     if state.get("calibrating") and not state.get("calib_zones"):
-        return say("Learning the empty home", "The rooms show again when the calibration ends.")
+        sensors = any(v.get("sensor_online") for v in zones.values())
+        return say("Learning the empty home", "Wi-Fi movement is ignored until the calibration ends."
+                   + (" Cameras and motion sensors still count." if sensors else ""))
     known = {z: v for z, v in zones.items() if v.get("state") != "learning"}
     if not known:
         return say("Getting to know your home", "The rooms show once their quiet signal is learnt.")
