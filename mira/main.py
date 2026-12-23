@@ -13,7 +13,7 @@ import time
 from .config import load_config
 from .csi import STALE_S, CsiHub, HaCsiReader, MqttCsiReader, sensor_key, spells_from_history
 from .discover import Discovery
-from .detector import CHATTER_WINDOW_S, RAIN_FACTOR, Detector
+from .detector import SEED_S, RAIN_FACTOR, Detector
 from . import backup, devicestate, roomstate, roomsync
 from .history import History
 from .homeassistant import HomeAssistant
@@ -139,21 +139,25 @@ class Engine:
         self._rain_t, self._raining, self._seeded = old._rain_t, old._raining, True
 
     def seed_sensors(self, t: float) -> None:
-        """At a cold start, what each "needs a second sign" sensor did in the last half hour,
-        from Home Assistant's history, so it isn't trusted afresh after every restart."""
+        """At a cold start, what each "needs a second sign" sensor did in the last day,
+        from Home Assistant's history, so it isn't trusted afresh after every restart: how long
+        a mere blip of it lasts, and whether it kept firing with its room's other sensors quiet."""
         self._seeded = True
-        nodes = [n for n in self.cfg.csi_nodes if n.confirm and (n.moving_entity or n.motion_entity)]
+        rooms = {n.zone for n in self.cfg.csi_nodes if n.confirm}
+        nodes = [n for n in self.cfg.csi_nodes if n.zone in rooms and (n.moving_entity or n.motion_entity)]
         if not nodes or not self.ha.configured:
             return
         ent = {n.name: n.moving_entity or n.motion_entity for n in nodes}
         try:
-            rows = self.ha.history(sorted(set(ent.values())), t - CHATTER_WINDOW_S)
+            rows = self.ha.history(sorted(set(ent.values())), t - SEED_S)
         except Exception as e:  # noqa: BLE001 - HA down or old: start without the past
             log.warning("Sensor history from Home Assistant: %s", e)
             return
+        spells = {n.name: spells_from_history(ent[n.name], rows.get(ent[n.name], [])) for n in nodes}
         for n in nodes:
-            spells = spells_from_history(ent[n.name], rows.get(ent[n.name], []))
-            self.det.seed_sensor(sensor_key(n), spells, t)
+            if n.confirm:
+                others = [a for o in nodes if o is not n and o.zone == n.zone for a, _ in spells[o.name]]
+                self.det.seed_sensor(sensor_key(n), spells[n.name], t, others)
 
     def tick(self, t: float, readings: dict | None, raining: bool = False) -> dict:
         """One poll's readings (None if the poll failed) and whether the rain sensor says it

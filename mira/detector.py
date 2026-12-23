@@ -80,6 +80,7 @@ CHATTER_ON_S = 600.0       #     (on this long in all, or
 CHATTER_EDGES = 8          #      turned on this often) confirms nothing by itself
 CHATTER_MEMORY_S = 6 * 3600.0   # ... nor this long after, unless another sign agreed since; only where the
                                 #     room has another sensor that could agree
+SEED_S = 24 * 3600.0       # after a restart, how far back the sensors' recorded history is read
 CALIB_MAX_S = 12 * 3600.0  # the longest calibration
 CALIB_KEEP_S = 300.0       # ended early, a calibration is worth keeping from this long
 LINK_HOLD_MAX_S = 600.0   # Wi-Fi sensing alone keeps a room occupied at most this long after another source last agreed
@@ -159,10 +160,22 @@ class SecondSign:
         ls.append(length)
         del ls[:-20]
 
-    def seed(self, k: str, spells: list[tuple[float, float | None]], now: float) -> None:
+    def seed(self, k: str, spells: list[tuple[float, float | None]], now: float, others: list[float] = ()) -> None:
         """What a sensor did before MIRA started, from its recorded history: [(on, off or
-        None while still on)], oldest first. Fills the blip length and the chattering
-        window, so a restart doesn't make a chattering sensor count again for half an hour."""
+        None while still on)], oldest first. Fills the blip length, the chattering window
+        and when it last kept firing alone, so a restart doesn't make it trusted afresh.
+        `others`: when the room's other sensors turned on. The recorded history doesn't say
+        what the Wi-Fi saw, so any of them firing in that time or since clears the sensor."""
+        done = [(a, now if b is None else min(b, now)) for a, b in spells if a <= now]
+        for i in range(len(done) - 1, -1, -1):
+            end = done[i][1]
+            if now - end > CHATTER_MEMORY_S or any(o >= end - CHATTER_WINDOW_S for o in others):
+                break
+            lo = end - CHATTER_WINDOW_S
+            near = [x for x in done[:i + 1] if x[1] >= lo]
+            if sum(b - max(a, lo) for a, b in near) >= CHATTER_ON_S or sum(a >= lo for a, _ in near) >= CHATTER_EDGES:
+                self.chattered[k] = end
+                break
         lo = now - CHATTER_WINDOW_S
         for a, b in spells:
             if b is not None:
@@ -372,9 +385,9 @@ class Detector:
         span = min(RATE_WINDOW_S, t - (t if self.started is None else self.started))
         return None if span < 60 else len(st.fresh) * 60.0 / span
 
-    def seed_sensor(self, key: str, spells: list, now: float) -> None:
+    def seed_sensor(self, key: str, spells: list, now: float, others: list[float] = ()) -> None:
         """A "needs a second sign" sensor's recorded spells from before MIRA started (SecondSign.seed)."""
-        self._second.seed(key, spells, now)
+        self._second.seed(key, spells, now, others)
 
     # ------------------------------------------------------- settings saved
     def carry_over(self, old: "Detector") -> None:

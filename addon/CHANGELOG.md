@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.5
+
+- **After a restart, MIRA remembers how each "Needs a second sign" sensor behaves.** It now
+  reads the sensor's last day from Home Assistant instead of its last half hour: how long a
+  mere blip lasts (many motion sensors stay on for 30 seconds), and whether it kept firing
+  with nothing else moving in its room. A sensor that had been quiet before the restart could
+  fill a room with a single blip.
+
 ## 0.2.4
 
 - **Calibrate for as long as you like**, up to 12 hours: pick a length or choose your own

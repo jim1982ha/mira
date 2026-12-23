@@ -540,7 +540,7 @@ Where things live (each concept has one module; tests go through these interface
 | `discover.py` | Find devices: UniFi clients joined with Home Assistant, with a recommendation |
 | `history.py` | per-minute history, events, the same told as visits (`visits`) and the words of a replay (`story`), Wi-Fi vs sensor agreement and the threshold advice |
 | `web.py` | the route table (`handle()` is callable without a socket) and the live hand-off (`Shared`) |
-| `main.py` | `Engine` (source, Home Assistant and clock can be passed in; `tick(t, readings, raining)` returns the state; `adopt` takes over the previous engine's memory on a reload; `seed_sensors` reads the sensors' last half hour at a cold start) and the reload loop |
+| `main.py` | `Engine` (source, Home Assistant and clock can be passed in; `tick(t, readings, raining)` returns the state; `adopt` takes over the previous engine's memory on a reload; `seed_sensors` reads the sensors' last day at a cold start) and the reload loop |
 
 ## Limits
 
