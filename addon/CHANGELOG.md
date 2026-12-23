@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.3.3
+
+- **One look for every list.** In all the Settings pages, the side panels and the plan editor, a
+  group (a room, a day, a subject) is a shaded band, and what belongs to it is listed under it:
+  the name, its detail in small, its state on the right.
+- **Settings > Devices shows each room once,** with everything that watches it: its Wi-Fi devices
+  and its motion or presence sensors. Phones are a list like the others.
+- **Find devices is a page of its own** instead of a long section at the bottom of Devices.
+- The Floor plan page lists its devices by room, and its switches look like the main page's.
+
 ## 0.3.2
 
 - **Settings > Devices: rooms and devices no longer look alike.** Each room has its name in a

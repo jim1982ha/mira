@@ -504,11 +504,14 @@
     const all = allPoints(), many = ed.floors.length > 1, find = (q("peDevFind").value || "").trim().toLowerCase();
     const list = all.filter((p) => !find || [nameOf(p), p.zone || "", KIND_LABEL[p.kind]].join(" ").toLowerCase().includes(find))
       .sort((a, b) => nameOf(a).localeCompare(nameOf(b), undefined, { sensitivity: "base", numeric: true }));
-    q("peDevs").innerHTML = list.map((p) => {
+    const line = (p) => {
       const id = p.kind + ":" + p.key, shown = !ed.hidden.has(id);
       return `<button type="button" class="row1 ${shown ? "" : "off"}" data-pick="${esc(id)}"><i class="mk"></i><span class="nm">${esc(nameOf(p))}</span>
-        <span class="mut">${shown ? (many ? esc(floorName(ptFloor(p))) : "") : "Hidden"}</span><small>${esc(p.zone || KIND_LABEL[p.kind])}, ${SRC_LABEL[posSource(p.kind, p.key)]}</small></button>`;
-    }).join("") || `<p class="mut">${all.length ? "No device matches." : "No devices yet."}</p>`;
+        <span class="mut">${shown ? (many ? esc(floorName(ptFloor(p))) : "") : "Hidden"}</span><small>${KIND_LABEL[p.kind]}, ${SRC_LABEL[posSource(p.kind, p.key)]}</small></button>`;
+    };
+    // by room, as everywhere else; the access points last
+    const groups = [...new Set(list.map((p) => p.zone || ""))].sort(byName);
+    q("peDevs").innerHTML = groups.map((z) => `<h4 class="grp">${esc(z || "Access points")}</h4>` + list.filter((p) => (p.zone || "") === z).map(line).join("")).join("") || `<p class="mut">${all.length ? "No device matches." : "No devices yet."}</p>`;
   }
   /* Where a device's position comes from: moved by hand (or a pin kept from before, which the
    * model doesn't have), the 3D model, or MIRA's own placement in its room. */

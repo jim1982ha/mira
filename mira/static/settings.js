@@ -133,8 +133,8 @@
         <div class="st-edit-foot"><span>${known ? `MAC ${esc(d.mac)}` : ""}</span><button type="button" class="btn del" data-rm>Remove from MIRA</button></div></div></div>`;
   }
   // the closed line of a device or sensor: its name, how it does now, what it is
-  const headLine = (name, v, what, open) => `<button type="button" class="st-line" aria-expanded="${open}"><span class="nm">${esc(name || "New")}</span>
-      <span class="tag ${v && (v.level === "bad" || v.level === "warn") ? v.level : ""}">${v ? esc(v.level === "hot" || v.level === "stir" ? "Working" : v.label) : ""}</span><span class="what" data-sum>${esc(what)}</span><span class="pm"></span></button>`;
+  const headLine = (name, v, what, open) => `<button type="button" class="st-line" aria-expanded="${open}"><span class="st-name"><span class="nm">${esc(name || "New")}</span><small data-sum>${esc(what)}</small></span>
+      <span class="tag ${v && (v.level === "bad" || v.level === "warn") ? v.level : ""}">${v ? esc(v.level === "hot" || v.level === "stir" ? "Working" : v.label) : ""}</span><span class="pm"></span></button>`;
   const senText = (sn) => (sn && sn.kind ? senSummary(sn) : "Wi-Fi signal");
   // how the device does now, from the live state (app.js)
   function status(kind, key) {
@@ -143,20 +143,24 @@
     return it && (it.device || it.verdict);
   }
   function openRow(dev, on = true) { dev.classList.toggle("open", on); dev.querySelector(".st-line").setAttribute("aria-expanded", String(on)); }
-  /* Devices and sensors, by room: the room's name beside its rows (`.st-dev`), never among them. */
-  const group = (title, rows, cls = "") => `<section class="st-grp ${cls}"><h4 class="st-room">${esc(title)}</h4><div class="st-rows">${rows}</div></section>`;
-  function byRoom(list, row) {
-    const rooms = [...new Set(list.map((d) => d.zone || ""))].sort((a, b) => (a || "~").localeCompare(b || "~"));
-    return rooms.map((z) => group(z || "No room yet", list.filter((d) => (d.zone || "") === z).map((d) => row(d)).join(""))).join("");
+  /* Every settings page is made of blocks: a band with the group's title, its rows under it. */
+  const block = (title, rows, cls = "") => `<section class="blk ${cls}">${title ? `<h3 class="band">${title}</h3>` : ""}<div class="rows">${rows}</div></section>`;
+  /* What watches the home, one block per room: its Wi-Fi devices, then its other sensors. */
+  function byRoom(devices, sensors) {
+    const rooms = [...new Set([...devices, ...sensors].map((d) => d.zone || ""))].sort(byName);
+    const of = (list, z, row) => list.filter((d) => (d.zone || "") === z).map((d) => row(d)).join("");
+    return rooms.map((z) => block(esc(z || "No room yet"), of(devices, z, devRow) + of(sensors, z, senRow))).join("");
   }
-  function addRow(box, html) {                          // new rows go in one group at the end, until Save; returns the row
-    if (!box.querySelector(".st-new")) box.insertAdjacentHTML("beforeend", group("Added, not saved yet", "", "st-new"));
-    const rows = box.querySelector(".st-new .st-rows");
+  function addRow(html) {                               // new rows go in one block at the top, until Save; returns the row
+    const box = $("stDevices");
+    if (!box.querySelector(".st-new")) box.insertAdjacentHTML("afterbegin", block("Added, not saved yet", "", "st-new"));
+    const rows = box.querySelector(".st-new .rows");
     rows.insertAdjacentHTML("beforeend", html);
     return rows.lastElementChild;
   }
-  const addDevRow = (d, open = false) => addRow($("stDevices"), devRow(d, open));
-  const devEls = () => [...$("stDevices").querySelectorAll(".st-dev")];
+  const addDevRow = (d, open = false) => addRow(devRow(d, open));
+  const addPhoneRow = (p, open = false) => { $("stPhones").insertAdjacentHTML("beforeend", phoneRow(p, open)); return $("stPhones").lastElementChild; };
+  const devEls = () => [...$("stDevices").querySelectorAll(".st-dev[data-mac]")], senEls = () => [...$("stDevices").querySelectorAll(".st-dev[data-sen]")];
   function senRow(s, open = false) {
     return `<div class="st-dev${open ? " open" : ""}" data-sen="1">
       ${headLine(s.name, s.name ? status("csi", s.name) : null, senText(s.sensor || {}), open)}
@@ -165,10 +169,14 @@
         ${sensorBox(s.sensor, true, uiType(s.sensor) || "motion")}
         <div class="st-edit-foot"><span></span><button type="button" class="btn del" data-rm>Remove from MIRA</button></div></div></div>`;
   }
-  const phoneRow = (p) => `<div class="st-phone" data-phone="1">
-      <input data-f="name" value="${esc(p.name)}" maxlength="60" required aria-label="Phone name" placeholder="Name">
-      <input data-f="mac" value="${esc(p.mac)}" required pattern="${MAC}" spellcheck="false" aria-label="Phone MAC" placeholder="aa:bb:cc:dd:ee:ff">
-      <button type="button" class="btn del" data-rm>Remove</button></div>`;
+  function phoneRow(p, open = false) {
+    const home = typeof last !== "undefined" && last && (last.state.phones || {})[p.name];
+    return `<div class="st-dev${open ? " open" : ""}" data-phone="1">
+      ${headLine(p.name, home == null ? null : { label: home ? "Home" : "Away" }, p.mac ? `MAC ${p.mac}` : "Phone", open)}
+      <div class="st-edit"><div class="st-fields"><label>Name<input data-f="name" value="${esc(p.name)}" maxlength="60" required></label>
+        <label>MAC address<input data-f="mac" value="${esc(p.mac)}" required pattern="${MAC}" spellcheck="false" placeholder="aa:bb:cc:dd:ee:ff"></label></div>
+        <div class="st-edit-foot"><span></span><button type="button" class="btn del" data-rm>Remove from MIRA</button></div></div></div>`;
+  }
 
   function readSensor(box) {
     if (!box) return null;
@@ -187,7 +195,7 @@
       return { mac: f("mac"), name: f("name"), zone: f("zone"), ip: (cfg.devices.find((d) => d.mac === el.dataset.mac) || {}).ip || "",
         sensor: kind ? readSensor(el.querySelector(".st-sensor")) : null };
     });
-    const sensors = [...$("stSensors").querySelectorAll(".st-dev")].map((el) => ({ name: el.querySelector('[data-f="name"]').value.trim(),
+    const sensors = senEls().map((el) => ({ name: el.querySelector('[data-f="name"]').value.trim(),
       zone: el.querySelector('[data-f="zone"]').value.trim(), sensor: readSensor(el.querySelector(".st-sensor")) }));
     const phones = [...$("stPhones").children].map((el) => ({ name: el.querySelector('[data-f="name"]').value.trim(), mac: el.querySelector('[data-f="mac"]').value.trim() }));
     return { devices, sensors, phones, values: readOptions() };
@@ -214,7 +222,7 @@
   }
   function optGroups(opts) {
     const groups = [...new Set(opts.map((o) => o.group || ""))];
-    return groups.map((g) => `<div class="st-card">${g ? `<h3>${esc(g)}</h3>` : ""}${opts.filter((o) => (o.group || "") === g).map((o) => optField(o, cfg.values[o.key])).join("")}</div>`).join("");
+    return groups.map((g) => block(esc(g), opts.filter((o) => (o.group || "") === g).map((o) => optField(o, cfg.values[o.key])).join(""))).join("");
   }
   function readOptions() {
     return Object.fromEntries(cfg.options.map((o) => {
@@ -234,21 +242,19 @@
   }
   function render() {
     MAC = cfg.patterns.mac; ENT = cfg.patterns.entity; LIM = cfg.limits || LIM;
-    $("stDevices").innerHTML = byRoom(cfg.devices, devRow);
-    $("stSensors").innerHTML = byRoom(cfg.sensors, senRow);
-
-    $("stPhones").innerHTML = cfg.phones.map(phoneRow).join("");
+    $("stDevices").innerHTML = byRoom(cfg.devices, cfg.sensors);
+    $("stPhones").innerHTML = cfg.phones.map((p) => phoneRow(p)).join("");
     zonesList();
     $("stOpts").innerHTML = optGroups(cfg.options);
     const c = cfg.connections, s = cfg.secrets, yes = (b) => b ? `<span class="st-ok">✓ set</span>` : `<span class="st-bad">✗ not set</span>`;
     // as an add-on, secrets are the add-on's options and Home Assistant is reached through the Supervisor
-    const key = (env, opt) => cfg.addon ? opt : env, viaSup = cfg.addon && c.ha_url === "http://supervisor/core";
-    const card = (title, rows) => `<div class="st-card"><h3>${title}</h3>${rows.map(([k, v]) => `<div class="st-item"><span class="st-txt">${k}</span><span class="st-val">${v}</span></div>`).join("")}</div>`;
+    const key = (label, env, opt) => `<b>${label}</b><small><code>${cfg.addon ? opt : env}</code></small>`, viaSup = cfg.addon && c.ha_url === "http://supervisor/core";
+    const card = (title, rows) => block(title, rows.map(([k, v]) => `<div class="st-item"><span class="st-txt">${k[0] === "<" ? k : `<b>${k}</b>`}</span><span class="st-val">${v}</span></div>`).join(""));
     $("stConn").innerHTML = [
-      card("UniFi", [["Gateway", `${esc(c.unifi_host)} · site ${esc(c.unifi_site)}`], ["User", esc(c.unifi_username || "–")], [key("UNIFI_PASSWORD", "unifi_password"), yes(s.UNIFI_PASSWORD)]]),
+      card("UniFi", [["Gateway", `${esc(c.unifi_host)} · site ${esc(c.unifi_site)}`], ["User", esc(c.unifi_username || "–")], [key("Password", "UNIFI_PASSWORD", "unifi_password"), yes(s.UNIFI_PASSWORD)]]),
       card("Home Assistant", viaSup ? [["Connection", `<span class="st-ok">✓ through the Supervisor</span>`]]
-        : [["Address", esc(c.ha_url || "not set")], [key("HA_TOKEN", "ha_token"), yes(s.HA_TOKEN)]]),
-      card("MQTT", [["Broker", c.mqtt_enabled ? `${esc(c.mqtt_host)}:${esc(c.mqtt_port)}` : "off"], cfg.mqtt_from_addon ? ["Login", `<span class="st-ok">✓ from the Mosquitto add-on</span>`] : [key("MQTT_PASSWORD", "mqtt_password"), yes(s.MQTT_PASSWORD)]]),
+        : [["Address", esc(c.ha_url || "not set")], [key("Token", "HA_TOKEN", "ha_token"), yes(s.HA_TOKEN)]]),
+      card("MQTT", [["Broker", c.mqtt_enabled ? `${esc(c.mqtt_host)}:${esc(c.mqtt_port)}` : "off"], cfg.mqtt_from_addon ? ["Login", `<span class="st-ok">✓ from the Mosquitto add-on</span>`] : [key("Password", "MQTT_PASSWORD", "mqtt_password"), yes(s.MQTT_PASSWORD)]]),
     ].join("");
     $("stPath").textContent = cfg.path;
     $("stVer").textContent = cfg.version ? "MIRA v" + cfg.version : "";
@@ -257,7 +263,7 @@
     $("stRo").hidden = cfg.writable; $("stRo").textContent = cfg.writable ? "" : `Read only: ${cfg.reason}`;
     const rooms = typeof last !== "undefined" && last ? Object.keys(last.state.zones || {}).sort() : [];
     $("stCalRoom").innerHTML = `<option value="">The whole home</option>` + rooms.map((z) => `<option value="${esc(z)}">${esc(z)}</option>`).join("");
-    dlg.querySelectorAll(".st-body input, .st-body select").forEach((i) => { i.disabled = !cfg.writable && !i.closest('#fdWrap, [data-stp="plan"]') && i.id !== "bkHistory" && i.id !== "stCalRoom"; });
+    dlg.querySelectorAll(".st-body input, .st-body select").forEach((i) => { i.disabled = !cfg.writable && !i.closest('[data-stp="find"], [data-stp="plan"]') && i.id !== "bkHistory" && i.id !== "stCalRoom"; });
     dirty = false; say("");
   }
   $("stCalGo").onclick = () => window.askCalibration($("stCalRoom").value || null);
@@ -383,7 +389,7 @@
       else if (c.verdict === "phone") act = `<button type="button" class="btn" data-fd-phone="${esc(c.mac)}">Add as phone</button>`;
       else act = `<input class="fd-room" list="fdRooms" value="${esc(c.room)}" placeholder="${h.area ? "Room" : "Room: no area in Home Assistant, pick one"}" aria-label="Room for ${esc(c.name || c.mac)}"><button type="button" class="btn ${c.verdict === "recommended" ? "primary" : ""}" data-fd-add="${esc(c.mac)}">Add</button>`;
       return `<div class="fd">
-        <div class="fd-top"><span class="fd-name">${esc(h.name || c.name || c.hostname || c.mac)}<small>${esc([h.maker, h.model].filter(Boolean).join(" ") || c.oui)} · ${esc(c.mac)}${h.area ? " · HA area: " + esc(h.area) : ""}</small></span>
+        <div class="fd-top"><span class="fd-name">${esc(h.name || c.name || c.hostname || c.mac)}<small>${esc([[h.maker, h.model].filter(Boolean).join(" ") || c.oui, c.mac, h.area && "HA area: " + h.area].filter(Boolean).join(" · "))}</small></span>
           <span class="tag ${vc}">${vl}</span></div>
         <div class="fd-meta">${meta}</div>
         ${why.length ? `<ul class="fd-why">${why.map((r) => `<li>${esc(r)}</li>`).join("")}</ul>` : ""}
@@ -405,9 +411,9 @@
         <span class="tag ${vc}" title="${esc(c.reasons.join(" "))}">${vl}</span>${acts ? `<div class="fd-act">${acts}</div>` : ""}</div>`;
     };
     const attention = used.filter((c) => c.room_differs || ((c.ha || {}).sensor && sensorExtras(c.mac, c.ha.sensor).length)).length;
-    $("fdList").innerHTML = (groups.filter(([, l]) => l.length).map(([t, l]) => `<h4>${t} <span class="hint">${l.length}</span></h4>` + l.map(row).join("")).join("")
+    $("fdList").innerHTML = (groups.filter(([, l]) => l.length).map(([t, l]) => block(`${t} <span class="hint">${l.length}</span>`, l.map(row).join(""))).join("")
       || (q ? "" : `<p class="pe-note">No new device to add: every suitable Wi-Fi device is already in MIRA.</p>`))
-      + (used.length ? `<details class="fd-used"${attention || q ? " open" : ""}><summary><h4>Already in MIRA <span class="hint">${used.length}${attention ? ` · ${attention} to look at` : ""}</span></h4></summary>${used.map(line).join("")}</details>` : "")
+      + (used.length ? `<details class="blk"${attention || q ? " open" : ""}><summary class="band">Already in MIRA <span class="hint">${used.length}${attention ? ` · ${attention} to look at` : ""}</span><span class="pm"></span></summary><div class="rows">${used.map(line).join("")}</div></details>` : "")
       || `<p class="pe-note">No device matches.</p>`;
   }
   /* What Home Assistant offers for a device in use that its sensor in the form doesn't have yet. */
@@ -437,7 +443,7 @@
       say(`${h.name || c.name || c.mac} added to Devices. Press Save to apply.`);
     } else if (ph) {
       const c = disc.clients.find((x) => x.mac === ph.dataset.fdPhone);
-      $("stPhones").insertAdjacentHTML("beforeend", phoneRow({ name: (c.ha || {}).name || c.name || c.hostname || "Phone", mac: c.mac }));
+      addPhoneRow({ name: (c.ha || {}).name || c.name || c.hostname || "Phone", mac: c.mac });
       say("Phone added. Press Save to apply.");
     } else if (ex) {
       const c = disc.clients.find((x) => x.mac === ex.dataset.fdExtra), f = formSensor(ex.dataset.fdExtra), sug = (c.ha || {}).sensor || {};
@@ -465,24 +471,19 @@
       const err = $("error"); if (err) { err.hidden = false; err.textContent = "Could not load the settings: " + e.message; }
       return;
     }
-    render(); show(tab && tab !== "find" ? tab : "devices");
+    render(); show(tab || ((cfg.devices || []).length ? "devices" : "find"));   // no devices yet: start by finding some
     if (!dlg.open) dlg.showModal();
     clearInterval(bar); bar = setInterval(paintBar, 700);      // the plan editor's changes too
     loadEntities();
-    if (tab === "find" || !(cfg.devices || []).length) openFind();   // no devices yet: start by finding some
   }
-  /* Find on your network: a section of the Devices tab, loaded the first time it opens */
-  function openFind() {
-    show("devices");
-    const w = $("fdWrap"); w.open = true;
-    requestAnimationFrame(() => w.scrollIntoView({ behavior: "smooth", block: "start" }));
-  }
-  $("fdWrap").addEventListener("toggle", () => { if ($("fdWrap").open && !disc) loadDiscover(); });
-  $("stFindDev").onclick = openFind;
-  function show(tab) {
+  $("stFindDev").onclick = () => show("find");
+  $("fdBack").onclick = () => show("devices");
+  function show(tab) {                                          // "find" (Find devices) is a page under Devices
     cur = tab;
-    dlg.querySelectorAll("[data-st]").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.st === tab)));
-    const b = dlg.querySelector(`[data-st="${tab}"]`), row = b && b.parentElement;         // a phone: the tab row scrolls to show it
+    const nav = tab === "find" ? "devices" : tab;
+    if (tab === "find") { if (disc) renderDiscover(); else loadDiscover(); }
+    dlg.querySelectorAll("[data-st]").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.st === nav)));
+    const b = dlg.querySelector(`[data-st="${nav}"]`), row = b && b.parentElement;         // a phone: the tab row scrolls to show it
     if (row && row.scrollWidth > row.clientWidth) row.scrollTo({ left: b.offsetLeft - (row.clientWidth - b.offsetWidth) / 2, behavior: "smooth" });
     dlg.querySelector(".st-body").scrollTop = 0;
     dlg.querySelectorAll("[data-stp]").forEach((p) => { p.hidden = p.dataset.stp !== tab; });
@@ -491,11 +492,12 @@
   dlg.querySelectorAll("[data-st]").forEach((b) => { b.onclick = () => show(b.dataset.st); });
 
   dlg.addEventListener("input", (e) => { if (e.target.closest('[data-stp="backup"], [data-stp="plan"]')) return;   // not a setting (the plan tracks its own)
-    if (e.target.closest("#fdWrap") || e.target.id === "stCalRoom") return;   // a search, or what to calibrate
+    if (e.target.closest('[data-stp="find"]') || e.target.id === "stCalRoom") return;   // a search, or what to calibrate
     const t = e.target, dev = t.closest(".st-dev"), sb = t.closest(".st-sensor");
     dirty = true; said = false; paintBar();
     if (t.dataset.f === "zone") zonesList();
     if (dev && t.dataset.f === "name") dev.querySelector(".st-line .nm").textContent = t.value || "New";
+    if (dev && dev.dataset.phone && t.dataset.f === "mac") dev.querySelector("[data-sum]").textContent = `MAC ${t.value}`;
     if (sb) dev.querySelector("[data-sum]").textContent = senText(readSensor(sb));   // the line says what it now reads
     if (disc && (t.dataset.f === "zone" || t.id === "stOpt-rooms_from_ha")) renderSync(); });
   dlg.addEventListener("change", (e) => {
@@ -516,13 +518,13 @@
     const line = e.target.closest(".st-line");
     if (line) { const dev = line.closest(".st-dev"); openRow(dev, !dev.classList.contains("open")); return; }
     const x = e.target.closest("[data-rm]"); if (!x) return;
-    const grp = x.closest(".st-grp"); (x.closest(".st-dev") || x.closest(".st-phone")).remove();
-    if (grp && !grp.querySelector(".st-dev")) grp.remove();       // its last one: the room goes with it
+    const room = x.closest("#stDevices .blk"); x.closest(".st-dev").remove();
+    if (room && !room.querySelector(".st-dev")) room.remove();    // its last one: the room goes with it
     dirty = true; said = false; paintBar();
   });
   $("stAddDev").onclick = () => { addDevRow({ mac: "", name: "", zone: "" }, true).querySelector("input:not([type=hidden])").focus(); dirty = true; paintBar(); };
-  $("stAddSen").onclick = () => { addRow($("stSensors"), senRow({ name: "", zone: "", sensor: null }, true)).querySelector("input").focus(); dirty = true; paintBar(); };
-  $("stAddPhone").onclick = () => { $("stPhones").insertAdjacentHTML("beforeend", phoneRow({ name: "", mac: "" })); $("stPhones").lastElementChild.querySelector("input").focus(); dirty = true; paintBar(); };
+  $("stAddSen").onclick = () => { addRow(senRow({ name: "", zone: "", sensor: null }, true)).querySelector("input").focus(); dirty = true; paintBar(); };
+  $("stAddPhone").onclick = () => { addPhoneRow({ name: "", mac: "" }, true).querySelector("input").focus(); dirty = true; paintBar(); };
   /* Backup: download everything as a .zip; import shows what a file holds, then replaces MIRA's files with it */
   const bkLink = () => { $("bkExport").href = $("bkHistory").checked ? "api/export" : "api/export?history=0";
     $("bkExport").download = `mira-backup-${new Date().toISOString().slice(0, 10)}.zip`; };

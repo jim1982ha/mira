@@ -89,7 +89,6 @@ addEventListener("appinstalled", () => { $("installBtn").hidden = true; });
 
 /* ---------------- the order of the rooms ---------------- */
 /* Everywhere the same and never changing by itself: floor by floor, by name on each. */
-const byName = (a, b) => a.localeCompare(b, undefined, { sensitivity: "base", numeric: true });
 const floors = () => window.PlanFloors((last && last.layout) || {});
 function roomOrder(zones) { const FL = floors(); return [...zones].sort((a, b) => FL.room(a) - FL.room(b) || byName(a, b)); }
 

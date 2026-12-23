@@ -7,6 +7,8 @@ const hexA = (hex, a) => {
   return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`;
 };
 // whether two room names mean the same room: the server's rule too (mira/roomsync.py same_room)
+// names in the order a person expects (Room 2 before Room 10); "" (no room) last
+const byName = (a, b) => (a === "") - (b === "") || a.localeCompare(b, undefined, { sensitivity: "base", numeric: true });
 const sameRoom = (a, b) => String(a).trim().toLowerCase() === String(b).trim().toLowerCase();
 // The views' animation clock: it stops while MIRA.frozen() says so (a paused replay), so
 // walking figures and waves hold still while room states keep updating.

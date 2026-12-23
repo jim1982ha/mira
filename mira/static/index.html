@@ -187,33 +187,31 @@ try{const t=localStorage.getItem('mira.theme');if(['auto','light','dark'].includ
   </nav>
   <div class="st-body">
     <section data-stp="devices">
-      <div class="st-head"><div><h2>Devices</h2>
-        <p class="lead">What MIRA listens to, room by room. <span class="st-ha">HA</span> marks names and rooms that come from Home Assistant: change them there and MIRA follows within 10 minutes.</p></div>
-        <span class="st-btns"><button id="stAddDev" class="btn">Add by hand</button><button id="stFindDev" class="btn primary">Find devices</button></span></div>
+      <div class="st-head"><h2>Devices</h2>
+        <span class="st-btns"><button id="stAddDev" class="btn">Add device</button><button id="stAddSen" class="btn">Add sensor</button><button id="stFindDev" class="btn primary">Find devices</button></span></div>
+      <p class="lead">What watches each room: Wi-Fi devices, and motion or presence sensors. <span class="st-ha">HA</span> marks a name or room that comes from Home Assistant: change it there and MIRA follows within 10 minutes.</p>
       <div id="stDevices"></div>
-      <div class="st-sec-head"><h3>Other sensors</h3><button id="stAddSen" class="btn">Add sensor</button></div>
-      <p class="lead">Zigbee, Matter or camera motion, and radars that are not one of the Wi-Fi devices above.</p>
-      <div id="stSensors" data-empty="None yet. A motion sensor or a camera in a room makes MIRA see movement there at once."></div>
-      <div class="st-sec-head"><h3>Phones</h3><button id="stAddPhone" class="btn">Add phone</button></div>
-      <p class="lead">They say whether someone is home. Turn off the private Wi-Fi address on each phone.</p>
-      <div id="stPhones" data-empty="None yet."></div>
-      <details id="fdWrap" class="fd-wrap">
-        <summary><h3>Find on your network</h3></summary>
-        <p class="lead">Wi-Fi devices UniFi sees, best first. Good ones are always on, report often, and sit so people walk between them and their access point.
-          <b>Add</b> puts one in the list above; press Save to apply.</p>
-        <div class="fd-bar"><input id="fdSearch" type="search" placeholder="Search name, MAC, room, access point" aria-label="Search devices">
-          <button id="fdRefresh" class="btn">Refresh</button></div>
-        <div id="fdStatus" class="pe-note" role="status"></div>
-        <div id="fdSync" class="box" hidden></div>
-        <div id="fdAps" class="fd-aps"></div>
-        <div id="fdList"></div>
-        <datalist id="fdRooms"></datalist>
-      </details>
+      <section class="blk"><h3 class="band">Phones<button id="stAddPhone" class="btn">Add phone</button></h3>
+        <div id="stPhones" data-empty="No phone yet. Phones say whether someone is home."></div>
+        <p class="blk-note">They say whether someone is home. Turn off the private Wi-Fi address on each phone.</p></section>
       <datalist id="stZoneList"></datalist>
+    </section>
+    <section data-stp="find" hidden>
+      <button id="fdBack" class="btn bare back">‹ Devices</button>
+      <div class="st-head"><h2>Find devices</h2><span class="st-btns"><button id="fdRefresh" class="btn">Refresh</button></span></div>
+      <p class="lead">Wi-Fi devices UniFi sees, best first. Good ones are always on, report often, and sit so people walk between them and their access point.
+        <b>Add</b> puts one in Devices; press Save to apply.</p>
+      <input id="fdSearch" class="find" type="search" placeholder="Search name, MAC, room, access point" aria-label="Search devices">
+      <div id="fdStatus" class="pe-note" role="status"></div>
+      <div id="fdAps" class="fd-aps"></div>
+      <div id="fdSync" class="box" hidden></div>
+      <div id="fdList"></div>
+      <datalist id="fdRooms"></datalist>
     </section>
     <section data-stp="detection" hidden>
       <h2>Detection</h2>
-      <div class="st-card"><h3>Calibration</h3>
+      <p class="lead">How MIRA decides that a room is in use. The usual values suit most homes.</p>
+      <div class="blk"><h3 class="band">Calibration</h3>
         <div class="st-item"><span class="st-txt"><b>Learn the empty home</b><small id="stCalNote">Leave the rooms empty, from 10 minutes to 12 hours, so MIRA learns their quiet signal. Do it again after moving furniture or devices.</small></span>
           <span class="st-ctl st-btns"><select id="stCalRoom" aria-label="What to calibrate"></select><button id="stCalGo" type="button" class="btn">Calibrate</button></span></div></div>
       <div id="stOpts"></div>   <!-- drawn from the settings table (mira/options.py) -->
@@ -222,8 +220,8 @@ try{const t=localStorage.getItem('mira.theme');if(['auto','light','dark'].includ
       <div class="pe-bar">
         <input id="peFile" type="file" accept="image/png,image/jpeg,image/webp" hidden>
         <input id="peGlb" type="file" accept=".glb,model/gltf-binary" hidden>
-        <div class="seg" id="peMode" role="group" aria-label="What to edit"><button data-mode="devices" aria-pressed="true">Devices</button><button data-mode="rooms" aria-pressed="false">Rooms</button></div>
-        <div id="peFloors" class="seg pe-floors" role="group" aria-label="Floor" hidden></div>
+        <div class="pair" id="peMode" role="group" aria-label="What to edit"><button data-mode="devices" aria-pressed="true">Devices</button><button data-mode="rooms" aria-pressed="false">Rooms</button></div>
+        <div id="peFloors" class="pair pe-floors" role="group" aria-label="Floor" hidden></div>
         <span class="grow"></span>
         <button id="peUndo" class="btn" title="Undo (Ctrl + Z)" disabled>Undo</button>
         <button id="peRedo" class="btn" title="Redo (Ctrl + Shift + Z)" disabled>Redo</button>
@@ -294,7 +292,7 @@ try{const t=localStorage.getItem('mira.theme');if(['auto','light','dark'].includ
             <label id="peDevFloorRow" class="pe-field" hidden>Floor<select id="peDevFloor"></select></label>
             <label class="dm-row"><span>Show on the plan</span><input id="peDevShow" type="checkbox" class="st-switch"></label>
             <div id="peRadarBox" hidden>
-              <h4>People this radar sees</h4>
+              <h4 class="grp">People this radar sees</h4>
               <p class="pe-note">Turn it to match the way it really faces. The dots show what it sees now: stand somewhere and check your dot lands on you.</p>
               <button id="peRadarOn" class="btn">Show people from this radar</button>
               <div id="peRadarSet">
@@ -322,13 +320,14 @@ try{const t=localStorage.getItem('mira.theme');if(['auto','light','dark'].includ
     </section>
     <section data-stp="backup" hidden>
       <h2>Backup</h2>
-      <div class="st-card"><h3>Save a copy</h3>
+      <p class="lead">Everything MIRA knows about your home in one file, to keep or to move to another MIRA.</p>
+      <div class="blk"><h3 class="band">Save a copy</h3>
         <div class="st-item"><span class="st-txt"><b>Include history</b><small>the timeline, events and week view</small></span>
           <span class="st-ctl"><input id="bkHistory" type="checkbox" class="st-switch" checked aria-label="Include history"></span></div>
         <div class="st-item"><span class="st-txt"><b>Download a backup</b><small>Devices, rooms, sensors, phones, detection settings, addresses, the floor plan with its image or 3D model,
           and the calibration, in one .zip file. Passwords and tokens are not in it: they stay in <span class="secrets-at">the .env file</span>.</small></span>
           <span class="st-ctl"><a id="bkExport" class="btn" href="api/export" download>Download</a></span></div></div>
-      <div class="st-card"><h3>Restore</h3>
+      <div class="blk"><h3 class="band">Restore</h3>
         <div class="st-item"><span class="st-txt"><b>Restore a backup</b><small>Replaces everything above with what the file holds. You see what is in it before anything changes,
           and the current files are kept in a backup-before-import folder in MIRA's data folder.</small></span>
           <span class="st-ctl"><label class="btn" for="bkFile">Choose file</label><input id="bkFile" type="file" accept=".zip,application/zip" hidden></span></div>

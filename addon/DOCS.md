@@ -9,7 +9,7 @@ already measures, with a live 2D / 3D floor plan, a timeline and replay.
 2. Enter your console's address and that login below (`unifi_host`,
    `unifi_username`, `unifi_password`) and start the add-on.
 3. Open **MIRA** from the sidebar, then Settings (the sliders button):
-   - **Devices → Find on your network** lists your Wi-Fi clients with a
+   - **Devices → Find devices** lists your Wi-Fi clients with a
      recommendation. Add the always-on ones that never move. Motion and
      presence sensors (cameras, radars, Wi-Fi sensing boards) are added on
      the same tab.
