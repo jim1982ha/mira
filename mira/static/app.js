@@ -864,7 +864,10 @@ function replayState(t) {
     zones[z] = { ...row, ready: true, last_motion: null, sensor_moving: null, replay: true };   // motion / occupied come with the row
   }
   const anchors = {};
-  for (const [m, a] of Object.entries(live.state.anchors)) anchors[m] = { ...a, score: zones[a.zone] ? zones[a.zone].score : 0 };
+  for (const [m, a] of Object.entries(live.state.anchors)) {
+    const z = zones[a.zone] || {};
+    anchors[m] = { ...a, score: z.wifi_score ?? z.score ?? 0, counts: !!z.motion && z.wifi_motion !== false };
+  }
   const csi = {};
   for (const [n, c] of Object.entries(live.state.csi || {})) {
     const zs = zones[c.zone] || {};

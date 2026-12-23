@@ -231,13 +231,14 @@ def test_device_verdicts():
     det = {"window_s": 180, "min_samples": 3, "learn_s": 600, "sensor_stale_s": 30}
     base = {"age": 5, "n": 9, "flat": False, "rate": 4.0, "std": 0.5, "base_std": 0.4, "roams": 0, "score": 0.2}
     state = {"detector": det, "threshold": 1.5, "radios": {},
-             "anchors": {"ok": dict(base), "hot": {**base, "score": 2.0}, "slow": {**base, "rate": 0.5},
+             "anchors": {"ok": dict(base), "hot": {**base, "score": 2.0}, "stir": {**base, "score": 2.0, "counts": False},
+                         "slow": {**base, "rate": 0.5},
                          "gone": {**base, "age": 900}, "learn": {**base, "base_std": None}, "flat": {**base, "flat": True}},
              "csi": {"r": {"online": True, "kind": "radar", "motion": True, "missing": []},
                      "m": {"online": False, "kind": "radar", "missing": ["binary_sensor.x"]}}}
     annotate(state)
     labels = {k: a["verdict"]["label"] for k, a in state["anchors"].items()}
-    assert labels == {"ok": "Working", "hot": "Disturbed now", "slow": "Too few readings", "gone": "No new readings",
+    assert labels == {"ok": "Working", "hot": "Disturbed now", "stir": "Changing", "slow": "Too few readings", "gone": "No new readings",
                       "learn": "Learning", "flat": "Signal never changes"}
     assert "15 min" in state["anchors"]["gone"]["verdict"]["text"] and "10 min" in state["anchors"]["learn"]["verdict"]["text"]
     assert state["csi"]["r"]["now"] == "sees someone" and state["csi"]["m"]["verdict"]["label"] == "Entity not found"

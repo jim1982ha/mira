@@ -1,5 +1,6 @@
 /* MIRA. One sheet of paper: the plan leads, thin lines divide, colour only speaks for the home.
- * Each colour has one job: --hot movement, --ok a room in use, --bad a fault, --spark the Wi-Fi.
+ * Each colour has one job: --hot movement, --ok a room in use, --bad a fault, --spark the Wi-Fi
+ * (--stir: a path whose signal changes, too little to count).
  * Buttons and selections are ink (--accent). Values stay plain hex: the canvases read them. */
 @font-face { font-family: "IBM Plex Sans"; src: url("fonts/ibm-plex-sans-latin-ext-wght-normal.woff2") format("woff2"); font-weight: 100 700; font-display: swap;
   unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
@@ -8,19 +9,19 @@
 :root {
   --bg: #F2F4F2; --card: #FFFFFF; --fg: #171C1B; --mut: #59625F; --line: #D9DEDB; --chip: #F2F4F2;
   --accent: #171C1B; --accent-fg: #FFFFFF; --hot: #C2560A; --score: #C2560A; --ok: #23734F; --bad: #B01E33;
-  --spark: #5B83AD; --sense: #5B83AD; --brand: #0B6FB8; --lift: 0 6px 24px rgba(20,30,28,.14); color-scheme: light;
+  --spark: #5B83AD; --stir: #B58A1E; --sense: #5B83AD; --brand: #0B6FB8; --lift: 0 6px 24px rgba(20,30,28,.14); color-scheme: light;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     --bg: #0C0F10; --card: #15191A; --fg: #E6EAE8; --mut: #9AA5A1; --line: #2C3335; --chip: #1E2425;
     --accent: #E6EAE8; --accent-fg: #15191A; --hot: #FF9A4A; --score: #FF9A4A; --ok: #5CC496; --bad: #FF7587;
-    --spark: #6F9AC6; --sense: #6F9AC6; --brand: #5FB4F0; --lift: 0 8px 28px rgba(0,0,0,.5); color-scheme: dark;
+    --spark: #6F9AC6; --stir: #E8C25E; --sense: #6F9AC6; --brand: #5FB4F0; --lift: 0 8px 28px rgba(0,0,0,.5); color-scheme: dark;
   }
 }
 :root[data-theme="dark"] {
   --bg: #0C0F10; --card: #15191A; --fg: #E6EAE8; --mut: #9AA5A1; --line: #2C3335; --chip: #1E2425;
   --accent: #E6EAE8; --accent-fg: #15191A; --hot: #FF9A4A; --score: #FF9A4A; --ok: #5CC496; --bad: #FF7587;
-  --spark: #6F9AC6; --sense: #6F9AC6; --brand: #5FB4F0; --lift: 0 8px 28px rgba(0,0,0,.5); color-scheme: dark;
+  --spark: #6F9AC6; --stir: #E8C25E; --sense: #6F9AC6; --brand: #5FB4F0; --lift: 0 8px 28px rgba(0,0,0,.5); color-scheme: dark;
 }
 
 * { box-sizing: border-box; }
@@ -170,7 +171,8 @@ select.open { outline: 2px solid var(--accent); outline-offset: 1px; }
 .lg { width: 16px; height: 16px; margin: 3px 0 0 3px; }
 .lg.walk { background: color-mix(in srgb, var(--hot) 25%, transparent); border: 2px solid var(--hot); }
 .lg.stand { background: color-mix(in srgb, var(--ok) 25%, transparent); border: 2px solid var(--ok); }
-.lg.wave { width: 22px; height: 1.5px; margin: 10px 0 0; background: var(--spark); }
+.lg.wave { width: 22px; height: 2px; margin: 10px 0 0; background: var(--spark); }
+.lg.stir { width: 22px; height: 2px; margin: 10px 0 0; background: var(--stir); }
 .lg.hot { width: 22px; height: 4px; margin: 9px 0 0; background: var(--hot); }
 .lg.dev, .lg.off { width: 13px; height: 13px; margin: 5px 0 0 4px; border: 2px solid var(--spark); border-radius: 50%; }
 .lg.off { border-color: var(--bad); }

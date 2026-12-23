@@ -218,6 +218,14 @@ window.PresenceLayout = function (data, W, H) {
 /* Where a room's status figure walks on its most disturbed signal line, given the
  * part of the line inside the room [lo, hi] (fractions from the access point): the
  * middle half of it. 2D and 3D both use this, so the figure is at the same spot. */
+/* A signal path's look, eased from frame to frame: `stir` 0..1, its signal changes (blue to pale
+ * amber, still thin); `hot` 0..1, that counts as movement (orange, thick, bending). The server
+ * decides what counts (`counts`): a change can be over the threshold and still not be enough. */
+window.LinkEase = function (L, a, thr) {
+  const sc = a.score || 0, on = a.counts ?? sc >= thr, to = (k, v) => { L[k] = (L[k] || 0) + (v - (L[k] || 0)) * 0.08; };
+  to("sc", sc); to("hot", on ? 1 : 0); to("stir", Math.max(0, Math.min(1, 2 * sc / thr - 1)));
+  return L;
+};
 window.DeviceLost = (a) => !!a && (a.verdict || {}).level === "bad";   // its Wi-Fi says nothing (the server decides)
 /* Which of a room's devices the status figure walks towards: the most disturbed one.
  * A tie (within 0.2, so noise doesn't make it hop) goes to the longest line, which

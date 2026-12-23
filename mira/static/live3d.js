@@ -94,7 +94,7 @@ function dotTexture() {
 const DOT = dotTexture();
 
 let world = null, data = null, key = "", framed = false;
-const zoneAnim = {}, linkScore = {};
+const zoneAnim = {}, linkLook = {};
 const S = 0.2; // plan unit -> world unit
 
 // imported 3D model of the home (GLB), kept across rebuilds
@@ -162,7 +162,7 @@ function build() {
   const g = new THREE.Group(); scene.add(g);
   const cx = L.pw / 2, cz = L.ph / 2;
   const P = (p, y = 0) => new THREE.Vector3((p.x - cx) * S, y, (p.y - cz) * S);
-  const theme = { card: col("--card"), line: col("--line"), spark: col("--spark"), sense: col("--sense"), hot: col("--score"), ok: col("--ok"), fg: col("--fg"), accent: col("--accent"), bg: col("--card"), bad: col("--bad") };
+  const theme = { card: col("--card"), line: col("--line"), spark: col("--spark"), sense: col("--sense"), hot: col("--score"), stir: col("--stir"), ok: col("--ok"), fg: col("--fg"), accent: col("--accent"), bg: col("--card"), bad: col("--bad") };
   scene.fog = new THREE.Fog(theme.bg, 30, 90);
 
   // ground
@@ -449,7 +449,7 @@ function frame(now) {
     A.walk += ((zs.state === "movement" ? 1 : 0) - A.walk) * 0.06;
     A.stand += ((zs.state === "occupied" ? 1 : 0) - A.stand) * 0.04;
   }
-  for (const [m, a] of Object.entries(s.anchors)) linkScore[m] = (linkScore[m] || 0) + ((a.score || 0) - (linkScore[m] || 0)) * 0.08;
+  for (const [m, a] of Object.entries(s.anchors)) window.LinkEase(linkLook[m] || (linkLook[m] = {}), a, thr);
 
   // rings from the UDR
   world.rings.forEach((m, i) => {
@@ -479,9 +479,9 @@ function frame(now) {
 
   // beams
   for (const [mac, Lk] of Object.entries(world.links)) {
-    const sc = linkScore[mac] || 0, k = Math.min(1, sc / thr);
-    const amp = reduce ? 0 : (0.04 + Math.min(sc, 8) * 0.09) * world.sz, phase = time / (380 - 200 * k);
-    const lost = window.DeviceLost(s.anchors[mac]), c = lost ? T.bad.clone() : T.spark.clone().lerp(T.hot, k);   // can't be heard: red, and no line to it
+    const { sc = 0, hot: k = 0, stir = 0 } = linkLook[mac] || {};
+    const amp = reduce ? 0 : (0.04 + k * Math.min(sc, 8) * 0.09) * world.sz, phase = time / (380 - 200 * k);
+    const lost = window.DeviceLost(s.anchors[mac]), c = lost ? T.bad.clone() : T.spark.clone().lerp(T.stir, stir).lerp(T.hot, k);   // can't be heard: red, and no line to it
     const pos = Lk.geo.attributes.position.array;
     // packets one every 2.5 sizes whatever the beam's length (a fixed count made short beams solid, long ones dotted)
     const size = (0.5 + 0.3 * k) * Math.max(0.5, world.sz), n = Math.max(3, Math.min(N, Math.round(Lk.start.distanceTo(Lk.end) * 1.15 / (size * 1.6))));

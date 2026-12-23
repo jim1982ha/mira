@@ -48,6 +48,11 @@ def anchor_verdict(a: dict, det: dict, threshold: float, multi_ap: bool) -> dict
         return _v("warn", f"Switched access point {a['roams']}×",
                   "Each switch restarts its window. If it keeps switching, lock it to one access point in UniFi.")
     score = a.get("score") or 0.0
+    if score >= threshold and not a.get("counts", True):
+        why = ("Its signal is weak, so it only backs up a room that something else flagged." if a.get("weak") else
+               "One device must change more than that to count by itself, unless another sign in its room agrees.")
+        return _v("stir", "Changing", f"Its signal is changing, but not enough to count as movement (score {score:.1f}, "
+                  f"threshold {threshold:.1f}). {why}")
     if score >= threshold:
         return _v("hot", "Disturbed now", f"Score {score:.1f} is over the threshold {threshold:.1f}: something is moving in its path.")
     return _v("ok", "Working", f"Score {score:.1f} (threshold {threshold:.1f}).")

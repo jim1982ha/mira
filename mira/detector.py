@@ -611,7 +611,7 @@ class Detector:
         radar_presence = {z: f["presence"] for z, f in sensors.items()}
         sensor_online = {z: True for z in sensors}
 
-        zones = {}
+        zones, counted = {}, {}                       # counted: per room, whether its strong / weak devices' movement counts
         learning = set(self._calib_zones or self.zones) if self.calibrating else set()
         for z in self.zones:
             # what each source says about the room; roomstate.verdict decides and says why
@@ -626,6 +626,7 @@ class Detector:
             for k, at in (("last_motion", self.last_motion), ("last_direct", self.last_direct)):
                 if v[k] is not None:
                     at[z] = v[k]
+            counted[z] = (v["wifi_motion"], "weak" in v["rules"])
             zones[z] = {
                 **{k: v[k] for k in ("state", "motion", "occupied", "ready", "last_motion", "rules")},
                 "score": round(zone_score[z], 2),
@@ -674,6 +675,8 @@ class Detector:
                     "rate": None if (r := self._rate(st, t)) is None else round(r, 1),
                     "age": None if not st.last_seen else round(t - st.last_seen),
                     "flat": st.flat, "weak": st.weak,
+                    # over the threshold and part of what flags its room (else it only moved a little)
+                    "counts": st.score >= c.motion_threshold and bool(counted.get(st.anchor.zone, (False, False))[st.weak]),
                 } for st in self.anchors.values()
             },
         }

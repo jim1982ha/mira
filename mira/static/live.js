@@ -42,7 +42,7 @@
   const anim = {}; // per zone: {walk, stand, score, drift}
   const people = {}; // per tracked radar target: {x, y, gait, phase, face, seen}
   const track = window.PeopleTracker();
-  const linkScore = {};
+  const links = {};                                            // per device: its path's look (LinkEase)
   let selected = null;                                          // room opened in the side panel
   let names = !!window.MIRA_NAMES, rooms = !!window.MIRA_ROOMS;  // Display menu: device names, room chips
   let waves = "on";                                             // on | dim (replay: figures stay readable) | off
@@ -51,7 +51,7 @@
   const font = (weight, px) => `${weight} ${px * u}px ${FONT}`;
 
   const mix = (a, b, t) => {
-    const p = (h) => { const n = parseInt(h.replace("#", ""), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; };
+    const p = (h) => { if (h[0] !== "#") return h.match(/\d+/g).map(Number); const n = parseInt(h.replace("#", ""), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; };
     const A = p(a), B = p(b);
     return `rgb(${A.map((v, i) => Math.round(v + (B[i] - v) * t)).join(",")})`;
   };
@@ -235,7 +235,7 @@
     const s = data.state, thr = s.threshold || 3;
     const dt = Math.min(0.05, Math.max(0, (time - (lastFrame || time)) / 1000)); lastFrame = time;
     const C = { fg: css("--fg"), mut: css("--mut"), line: css("--line"), card: css("--card"),
-      spark: css("--spark"), sense: css("--sense"), hot: css("--score"), ok: css("--ok"), bad: css("--bad"), accent: css("--accent"), bg: css("--bg") };
+      spark: css("--spark"), sense: css("--sense"), hot: css("--score"), stir: css("--stir"), ok: css("--ok"), bad: css("--bad"), accent: css("--accent"), bg: css("--bg") };
     u = view.z ** -0.7;
     const card = C.card.replace("#", ""), dark = parseInt(card.slice(0, 2), 16) < 128;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -248,7 +248,7 @@
       const tw = zs.state === "movement" ? 1 : 0, ts = zs.state === "occupied" ? 0.85 : 0;
       A.walk += (tw - A.walk) * 0.06; A.stand += (ts - A.stand) * 0.04; A.score += (zs.score - A.score) * 0.08;
     }
-    for (const [m, a] of Object.entries(s.anchors)) linkScore[m] = (linkScore[m] || 0) + ((a.score || 0) - (linkScore[m] || 0)) * 0.08;
+    for (const [m, a] of Object.entries(s.anchors)) window.LinkEase(links[m] || (links[m] = {}), a, thr);
 
     // floor-plan picture
     const pic = plan.imgBox && img;
@@ -321,11 +321,11 @@
     for (const [mac, p] of Object.entries(plan.anchors)) {
       const src = plan.radios[plan.link[mac]] || (Object.keys(plan.radios).length ? plan.udr : null);
       if (!src) continue;                                        // no radio on this floor: no path
-      const sc = linkScore[mac] || 0, k = Math.min(1, sc / thr);
+      const { sc = 0, hot: k = 0, stir = 0 } = links[mac] || {};
       const lost = window.DeviceLost(s.anchors[mac]);   // MIRA can't hear it: no path to draw
       const amp = reduce ? 0 : 1 + k * Math.min(sc, 8) * Math.max(1.6, plan.sc * 0.55);
       const phase = reduce ? 0 : time / (420 - 220 * k);
-      const col = mix(C.spark, C.hot, k);
+      const col = mix(mix(C.spark, C.stir, stir), C.hot, k);
       if (waves !== "off" && !lost) {
         // replay: thin, faint and flat, so the figures in the rooms stay easy to follow
         const dim = waves === "dim", a2 = dim ? 0 : amp;

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.7
+
+- **A signal path is orange only when its change counts as movement.** A change too small to
+  count (one device alone, or a weak signal with nothing else agreeing) now shows as a thin
+  amber line. It used to turn the path orange in a room MIRA rightly showed as empty. The
+  Devices tab says "Changing" and why, and the ⓘ legend explains the three colours.
+
 ## 0.2.6
 
 - **A replay shows when it was**, such as "Yesterday 11:56", instead of how long ago

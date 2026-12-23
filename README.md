@@ -211,7 +211,8 @@ Each colour has one job: **orange** is movement, **green** is a room in use,
 **red** is a fault (a device MIRA can't hear), thin **blue** lines are the
 Wi-Fi. A picture of the plan is shown with less colour, so a room in use stands
 out. Each device is linked to its access point by a signal path; when someone
-crosses it, it swells, bends and turns orange. Sensors are hexagons. Each room
+crosses it, it swells, bends and turns orange. A thin **amber** path is changing, but not
+enough to count as movement. Sensors are hexagons. Each room
 shows a figure (1.80 m tall in a 3D model): **walking** when there's movement,
 **standing** when the room is still in use, nothing when it's empty. In 3D, the
 part of a path hidden behind a wall shows as a faint dashed line. The ⓘ button

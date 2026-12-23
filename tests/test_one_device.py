@@ -75,3 +75,29 @@ def test_another_sign_makes_it_trusted_again():
     _blips(s, 0.0, 20, 100.0)
     s.apply(2100.0, {"Bell": _cam(False), "Door": _cam(True, confirm=False)}, {})
     assert _blips(s, 2100 + CHATTER_WINDOW_S + 600, 2, 60.0)
+
+
+def _counts(det, rows):
+    """Per moment: (is a device over the threshold, does its change count, does the room move)."""
+    out = []
+    for i, row in enumerate(rows):
+        det.ingest(i * 30.0, {m: Reading(rssi=v, counter=i + 1) for m, v in zip(det.anchors, row)})
+        st = det.evaluate(i * 30.0)
+        out.append((st["anchors"][A]["score"] >= 1.5, st["anchors"][A]["counts"], st["zones"]["Store"]["motion"]))
+    return out
+
+
+def test_a_device_says_whether_its_change_counts():
+    """The plan draws a path orange only when it does, so it never contradicts the room."""
+    restless = _counts(_det(), [(v,) for v in RESTLESS * 20])
+    assert any(over for over, _, _ in restless) and not any(counts for _, counts, _ in restless)
+    person = _counts(_det(), [(-63,)] * 10 + [(v,) for v in (-63, -70, -58, -69, -60, -71)])
+    assert person[-1] == (True, True, True)
+    assert all(moves for _, counts, moves in person if counts)
+
+
+def test_a_weak_device_alone_does_not_count():
+    det = _det()
+    det.cfg.weak_dbm = -60                                        # its -63 dBm is now a weak signal
+    weak = _counts(det, [(-63,)] * 10 + [(v,) for v in (-63, -70, -58, -69, -60, -71)])
+    assert weak[-1] == (True, False, False)

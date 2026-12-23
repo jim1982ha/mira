@@ -134,7 +134,7 @@
   }
   // the closed line of a device or sensor: its name, how it does now, what it is
   const headLine = (name, v, what, open) => `<button type="button" class="st-line" aria-expanded="${open}"><span class="nm">${esc(name || "New")}</span>
-      <span class="tag ${v && (v.level === "bad" || v.level === "warn") ? v.level : ""}">${v ? esc(v.level === "hot" ? "Working" : v.label) : ""}</span><span class="what" data-sum>${esc(what)}</span><span class="pm"></span></button>`;
+      <span class="tag ${v && (v.level === "bad" || v.level === "warn") ? v.level : ""}">${v ? esc(v.level === "hot" || v.level === "stir" ? "Working" : v.label) : ""}</span><span class="what" data-sum>${esc(what)}</span><span class="pm"></span></button>`;
   const senText = (sn) => (sn && sn.kind ? senSummary(sn) : "Wi-Fi signal");
   // how the device does now, from the live state (app.js)
   function status(kind, key) {
