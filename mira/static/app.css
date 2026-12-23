@@ -261,8 +261,7 @@ dialog.setdlg[open] { display: flex; flex-direction: column;
   padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
 .setdlg:focus { outline: none; }
 .setdlg p { margin: 0; }
-.st-acro { color: var(--mut); }
-.st-acro b { font-weight: 600; color: var(--brand); }
+.setdlg .brand b { font-weight: inherit; color: var(--brand); }
 .st-main { flex: 1; min-height: 0; display: grid; grid-template-columns: 210px minmax(0, 1fr); }
 .st-tabs { display: flex; flex-direction: column; padding: 16px 0; border-right: 1px solid var(--line); overflow: auto; }
 .st-tabs button { padding: 10px 20px; border: 0; background: none; text-align: left; color: var(--mut); cursor: pointer; }
@@ -423,8 +422,8 @@ body.wall .tools .btn { min-height: 44px; } body.wall .tools .btn.icon { width: 
 }
 @media (max-width: 640px) {
   .top { padding: 8px 12px; gap: 4px; } .brand { margin-right: 6px; } .setdlg .top { gap: 8px; }
-  .brand .name, .topcal, .homebtn #phones, .setdlg .brand .name { display: none; }
-  .st-acro { font-size: 13px; line-height: 1.25; }
+  body > .top .brand .name, .topcal, .homebtn #phones { display: none; }
+  .setdlg .brand .name { line-height: 1.25; }
   .actions { gap: 2px; }
   .say { padding: 16px 16px 6px; } .say h1 { font-size: 23px; }
   .tools { padding: 4px 8px 4px 16px; }

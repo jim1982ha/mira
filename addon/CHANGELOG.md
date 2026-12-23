@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.10
+
+- **Settings: the top bar shows the full name**, "Motion & Indoor Radio Analytics", in the size
+  and weight "MIRA" had. The short name is no longer repeated next to it.
+
 ## 0.2.9
 
 - **The 3D home no longer turns dark** after the browser resets its graphics (after sleep, or a
