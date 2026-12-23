@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.2
+
+- **Settings > Devices: rooms and devices no longer look alike.** Each room has its name in a
+  column of its own, with its devices beside it, and there is more space between the lines. On
+  a phone the room is a band above its devices.
+- **"Other sensors" is sorted by room too:** you see where each sensor is without opening it.
+
 ## 0.3.1
 
 - **A room on two floors is found on the plan again.** A 3D model with a staircase on both

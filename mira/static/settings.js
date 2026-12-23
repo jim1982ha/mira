@@ -143,19 +143,20 @@
     return it && (it.device || it.verdict);
   }
   function openRow(dev, on = true) { dev.classList.toggle("open", on); dev.querySelector(".st-line").setAttribute("aria-expanded", String(on)); }
-  /* Devices, grouped under their room. Rows are `.st-dev`; the room headings are only labels. */
-  function addDevRow(d, open = false) {                 // new rows go under one "Added" heading at the end, until Save
-    if (!$("stAdded")) $("stDevices").insertAdjacentHTML("beforeend", `<h3 class="st-room" id="stAdded">Added, not saved yet</h3>`);
-    $("stDevices").insertAdjacentHTML("beforeend", devRow(d, open));
-  }
-  const devEls = () => [...$("stDevices").querySelectorAll(".st-dev")];
-  function renderDevices(list) {
+  /* Devices and sensors, by room: the room's name beside its rows (`.st-dev`), never among them. */
+  const group = (title, rows, cls = "") => `<section class="st-grp ${cls}"><h4 class="st-room">${esc(title)}</h4><div class="st-rows">${rows}</div></section>`;
+  function byRoom(list, row) {
     const rooms = [...new Set(list.map((d) => d.zone || ""))].sort((a, b) => (a || "~").localeCompare(b || "~"));
-    $("stDevices").innerHTML = rooms.map((z) => {
-      const ds = list.filter((d) => (d.zone || "") === z);
-      return `<h3 class="st-room">${esc(z || "No room yet")}</h3>` + ds.map((d) => devRow(d)).join("");
-    }).join("");
+    return rooms.map((z) => group(z || "No room yet", list.filter((d) => (d.zone || "") === z).map((d) => row(d)).join(""))).join("");
   }
+  function addRow(box, html) {                          // new rows go in one group at the end, until Save; returns the row
+    if (!box.querySelector(".st-new")) box.insertAdjacentHTML("beforeend", group("Added, not saved yet", "", "st-new"));
+    const rows = box.querySelector(".st-new .st-rows");
+    rows.insertAdjacentHTML("beforeend", html);
+    return rows.lastElementChild;
+  }
+  const addDevRow = (d, open = false) => addRow($("stDevices"), devRow(d, open));
+  const devEls = () => [...$("stDevices").querySelectorAll(".st-dev")];
   function senRow(s, open = false) {
     return `<div class="st-dev${open ? " open" : ""}" data-sen="1">
       ${headLine(s.name, s.name ? status("csi", s.name) : null, senText(s.sensor || {}), open)}
@@ -186,7 +187,7 @@
       return { mac: f("mac"), name: f("name"), zone: f("zone"), ip: (cfg.devices.find((d) => d.mac === el.dataset.mac) || {}).ip || "",
         sensor: kind ? readSensor(el.querySelector(".st-sensor")) : null };
     });
-    const sensors = [...$("stSensors").children].map((el) => ({ name: el.querySelector('[data-f="name"]').value.trim(),
+    const sensors = [...$("stSensors").querySelectorAll(".st-dev")].map((el) => ({ name: el.querySelector('[data-f="name"]').value.trim(),
       zone: el.querySelector('[data-f="zone"]').value.trim(), sensor: readSensor(el.querySelector(".st-sensor")) }));
     const phones = [...$("stPhones").children].map((el) => ({ name: el.querySelector('[data-f="name"]').value.trim(), mac: el.querySelector('[data-f="mac"]').value.trim() }));
     return { devices, sensors, phones, values: readOptions() };
@@ -233,8 +234,8 @@
   }
   function render() {
     MAC = cfg.patterns.mac; ENT = cfg.patterns.entity; LIM = cfg.limits || LIM;
-    renderDevices(cfg.devices);
-    $("stSensors").innerHTML = cfg.sensors.map((x) => senRow(x)).join("");
+    $("stDevices").innerHTML = byRoom(cfg.devices, devRow);
+    $("stSensors").innerHTML = byRoom(cfg.sensors, senRow);
 
     $("stPhones").innerHTML = cfg.phones.map(phoneRow).join("");
     zonesList();
@@ -515,10 +516,12 @@
     const line = e.target.closest(".st-line");
     if (line) { const dev = line.closest(".st-dev"); openRow(dev, !dev.classList.contains("open")); return; }
     const x = e.target.closest("[data-rm]"); if (!x) return;
-    (x.closest(".st-dev") || x.closest(".st-phone")).remove(); dirty = true; said = false; paintBar();
+    const grp = x.closest(".st-grp"); (x.closest(".st-dev") || x.closest(".st-phone")).remove();
+    if (grp && !grp.querySelector(".st-dev")) grp.remove();       // its last one: the room goes with it
+    dirty = true; said = false; paintBar();
   });
-  $("stAddDev").onclick = () => { addDevRow({ mac: "", name: "", zone: "" }, true); $("stDevices").lastElementChild.querySelector("input:not([type=hidden])").focus(); dirty = true; paintBar(); };
-  $("stAddSen").onclick = () => { $("stSensors").insertAdjacentHTML("beforeend", senRow({ name: "", zone: "", sensor: null }, true)); $("stSensors").lastElementChild.querySelector("input").focus(); dirty = true; paintBar(); };
+  $("stAddDev").onclick = () => { addDevRow({ mac: "", name: "", zone: "" }, true).querySelector("input:not([type=hidden])").focus(); dirty = true; paintBar(); };
+  $("stAddSen").onclick = () => { addRow($("stSensors"), senRow({ name: "", zone: "", sensor: null }, true)).querySelector("input").focus(); dirty = true; paintBar(); };
   $("stAddPhone").onclick = () => { $("stPhones").insertAdjacentHTML("beforeend", phoneRow({ name: "", mac: "" })); $("stPhones").lastElementChild.querySelector("input").focus(); dirty = true; paintBar(); };
   /* Backup: download everything as a .zip; import shows what a file holds, then replaces MIRA's files with it */
   const bkLink = () => { $("bkExport").href = $("bkHistory").checked ? "api/export" : "api/export?history=0";
