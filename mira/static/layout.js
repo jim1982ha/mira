@@ -10,7 +10,7 @@ window.ROOM_STATE = {
   nodata: { label: "No data", cls: "" },
   learning: { label: "Learning", cls: "" },
   movement: { label: "Movement", cls: "hot" },
-  occupied: { label: "Occupied", cls: "ok" },
+  occupied: { label: "In use", cls: "ok" },
   empty: { label: "Empty", cls: "" },
 };
 const _inPoly = (p, pts) => {

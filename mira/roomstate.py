@@ -223,6 +223,25 @@ def _names(rooms: list[str]) -> str:
     return _join(rooms if more <= 0 else [*rooms[:MANY_ROOMS], f"{more} more"])
 
 
+def _others(still: list[str], empty: int, was: bool = False) -> str:
+    """After a sentence on the rooms with movement: "The Hall is also in use. The other 2 rooms are empty."
+    `still`: rooms in use without movement; `empty`: how many are empty."""
+    one, many = ("was", "were") if was else ("is", "are")
+    out = []
+    if still:
+        w = _where(still)
+        out.append(f"{w[0].upper()}{w[1:]} {one if len(still) == 1 else many} also in use.")
+    if empty:
+        out.append(f"The other room {one} empty." if empty == 1 else f"The other {empty} rooms {many} empty.")
+    return " ".join(out)
+
+
+def _at_home(phones: dict) -> str:
+    """The phones at home, as a sentence: "Ann's phone is home." ("" when none is)."""
+    on = [p for p, home in phones.items() if home]
+    return f"{_names(on)} {'is' if len(on) == 1 else 'are'} home." if on else ""
+
+
 def wall(moving: list[str], still: list[str], home: bool, phones: bool, past: bool = False, ago_: str = "") -> tuple[str, str]:
     """The wall view's words: a state read from across the room, and under it where. `ago_`: how
     long ago the last movement was, when nothing moves."""
@@ -239,6 +258,8 @@ def headline(state: dict, spells: dict[str, tuple[str, float]] | None = None) ->
     zones, now = state["zones"], state["t"]
     say = lambda title, detail="", t=None, big=None: {"title": title, "detail": detail, "t": t,  # noqa: E731
                                                       "wall": list(big or (title, detail))}
+    who = _at_home(state.get("phones") or {})
+    tell = lambda detail: " ".join(x for x in (detail + "." if detail and who and detail[-1] != "." else detail, who) if x)  # noqa: E731
     if not zones:
         return say("No devices yet", "Add a few Wi-Fi devices that never move: each one watches its room.")
     if state.get("calibrating") and not state.get("calib_zones"):
@@ -258,12 +279,14 @@ def headline(state: dict, spells: dict[str, tuple[str, float]] | None = None) ->
     if used:
         still = [moves[z] for z in used if z in moves]
         big = wall(moving, used[len(moving):], True, bool(phones), ago_=ago(max(still), now) if still else "")
+        if moving:
+            empty = sum(v["state"] == "empty" for v in known.values())
+            return say(f"Movement in {_where(moving)}", tell(_others(used[len(moving):], empty)), big=big)
         return say(f"Someone is in {_where(used)}",
-                   f"Movement in {_where(moving)} right now" if moving else
-                   f"Last movement {ago(max(still), now)}" if still else "A sensor sees someone there", big=big)
+                   tell(f"Last movement {ago(max(still), now)}" if still else "A sensor sees someone there"), big=big)
     big = (wall([], [], any(phones.values()), bool(phones))[0], past[0])
     if any(phones.values()):
-        return say("Home, but no movement in any room", *past, big)
+        return say("Home, but no movement in any room", tell(past[0]), past[1], big)
     return say("Nobody is home" if phones else "No movement in any room", *past, big)
 
 
@@ -272,8 +295,10 @@ def headline_minute(states: dict[str, str], home: bool, phones: bool) -> tuple[s
     whether phones tell."""
     moving = [z for z, s in states.items() if s == "movement"]
     used = moving + [z for z, s in states.items() if s == "occupied"]
+    if moving:
+        return f"Movement in {_where(moving)}", _others(used[len(moving):], sum(s == "empty" for s in states.values()), was=True)
     if used:
-        return f"Someone was in {_where(used)}", f"Movement in {_where(moving)}" if moving else "No movement in this minute"
+        return f"Someone was in {_where(used)}", "No movement in this minute"
     if home:
         return "Home, but no movement in any room", ""
     return "Nobody was home" if phones else "No movement in any room", ""

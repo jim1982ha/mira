@@ -16,7 +16,7 @@ already measures, with a live 2D / 3D floor plan, a timeline and replay.
    - **Floor plan** opens the editor: import a picture or a 3D model of your
      home, draw the rooms and place the devices (from the model, by MIRA,
      or by hand). Nothing is written until you press Save.
-4. Leave the rooms empty and press **Calibrate** (10 minutes to 12 hours; a
+4. Leave the rooms empty and press the calibrate icon, a house with a signal in it (10 minutes to 12 hours; a
    long one that spans the evening or the night learns more). **End now** ends it early. Don't update or restart the add-on, or import a
    backup, while it runs: that stops it (the previous calibration stays).
    Saving settings is fine.
@@ -36,10 +36,12 @@ In Settings → Detection, **Weak devices** keeps devices with a weak signal
 rain sensor and your outdoor rooms) makes outdoor Wi-Fi devices need twice
 the change while it rains.
 
-The Live view says who is where in one sentence, beside a 2D / 3D plan, a
-timeline with replay, and side tabs (Rooms, Devices, Events, Week). The button left
-of ⓘ stops or starts the 3D view turning by itself. Orange is
-movement, green a room in use, red a fault; a thin amber line is a signal that changes too little to count. The button right of ⓘ opens the
+The Live view says who is where in one sentence, over a 2D / 3D plan. Under it: the
+whole home's timeline with replay, and every room with its own. Click a room for the
+reasons, or **Devices**, **Events** or **Week** in the top bar: a side panel slides
+over the plan. The button right of **Display** stops or starts the 3D view turning by
+itself; the MIRA logo explains the drawing. Orange is
+movement, green a room in use, red a fault; a thin amber line is a signal that changes too little to count. The last button of the top bar opens the
 **wall view**: the home's state in large letters with the rooms under it, the time and the plan in full screen, for a wall
 tablet (Esc leaves it); its **Replay** button plays, pauses and rewinds the day. On a phone, Calibrate is in Settings → Detection.
 

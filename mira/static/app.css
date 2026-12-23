@@ -63,7 +63,12 @@ summary::-webkit-details-marker { display: none; }
 .seg { display: flex; gap: 18px; }
 .seg button { border: 0; border-bottom: 2px solid transparent; background: none; padding: 6px 1px 5px; min-height: 36px; color: var(--mut); cursor: pointer; white-space: nowrap; }
 .seg button:hover { color: var(--fg); }
-.seg button[aria-pressed="true"], .seg button[aria-selected="true"] { color: var(--fg); font-weight: 500; border-color: var(--accent); }
+.seg button:is([aria-pressed="true"], [aria-selected="true"], [aria-expanded="true"]) { color: var(--fg); font-weight: 500; border-color: var(--accent); }
+/* one of a few: a frame around the choices, the chosen one filled */
+.pair { display: flex; flex: none; gap: 2px; padding: 2px; border: 1px solid var(--line); border-radius: 6px; }
+.pair button { min-height: 30px; padding: 0 11px; border: 0; border-radius: 4px; background: none; color: var(--mut); white-space: nowrap; cursor: pointer; }
+.pair button:hover { color: var(--fg); }
+.pair button[aria-pressed="true"] { background: var(--accent); color: var(--accent-fg); font-weight: 500; }
 input:not([type="checkbox"], [type="radio"], [type="range"]), select { width: 100%; min-width: 0; min-height: 38px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 4px; background: var(--card); }
 input::placeholder { color: var(--mut); opacity: .75; }
 input[type="checkbox"]:not(.st-switch), input[type="radio"], input[type="range"] { accent-color: var(--accent); margin: 0; flex: none; }
@@ -102,16 +107,14 @@ details[open] > summary.row1 { border-bottom-color: transparent; }
 .top { display: flex; align-items: center; gap: 8px; min-height: 56px; padding: 8px 20px; border-bottom: 1px solid var(--line); background: var(--card); }
 .brand { display: flex; align-items: center; gap: 9px; margin-right: 14px; }
 .brand img { display: block; } .brand .name { font-weight: 600; letter-spacing: .04em; }
-.homebtn { border: 0; background: none; padding: 6px 0; margin-right: 10px; cursor: pointer; text-align: left; }
-.homebtn #phones:not(:empty) { margin-left: 8px; }
+button.brand { min-height: 40px; padding: 0 6px; margin: 0 8px 0 -6px; border: 0; border-radius: 6px; background: none; cursor: pointer; }
+button.brand:hover, button.brand[aria-expanded="true"] { background: var(--chip); }
+.vr { flex: none; width: 1px; height: 22px; margin: 0 6px; background: var(--line); }
 .notice { color: var(--mut); }
 .notice.badc { color: var(--bad); }
-.actions { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+.actions { display: flex; align-items: center; gap: 8px; margin-left: auto; }     /* Settings' own bar */
 .calwrap, .dispwrap { position: relative; display: flex; }
-.calwrap .calmore { padding-inline: 9px; margin-left: -1px; border-radius: 0 4px 4px 0; }
-.topcal #calibBtn { border-radius: 4px 0 0 4px; }
-.topcal.due .btn { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
-.topcal.due .calmore { border-left-color: var(--mut); }
+.topcal.due .btn { background: var(--accent); color: var(--accent-fg); }
 .banner { padding: 10px 20px; border-bottom: 1px solid var(--line); background: var(--chip); }
 .banner.bad { color: var(--bad); }
 .calib-row { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 14px; }
@@ -142,29 +145,34 @@ dialog .cal-ends { margin: 14px 0 0; }
 .suggest .sg-item.off { opacity: .45; pointer-events: none; }
 select.open { outline: 2px solid var(--accent); outline-offset: 1px; }
 
-/* ---------- the live page: plan and timeline on the left, the sentence and the panel on the right ---------- */
+/* ---------- the live page: the plan, under it the timeline and the rooms; the side panel slides over the plan ---------- */
 @media (min-width: 1000px) {
   body { height: 100dvh; display: flex; flex-direction: column; overflow: hidden; }
   body > .top, body > .banner { flex: none; }
-  .app { flex: 1; min-height: 0; display: grid;
-    grid-template-columns: minmax(0, 1fr) 1px var(--pw, 372px); grid-template-rows: auto minmax(0, 1fr) 1px var(--th, auto);
-    grid-template-areas: "stage sv say" "stage sv panel" "sh sv panel" "tl sv panel"; }
+  .app { position: relative; flex: 1; min-height: 0; display: grid; grid-template: "say" auto "stage" minmax(0, 1fr) "tl" auto "rooms" auto / minmax(0, 1fr); }
+  .app.open .say { padding-right: calc(var(--pw) + 20px); }
+  .panel { grid-area: 1 / 1 / 3 / 2; justify-self: end; width: var(--pw, 360px); }
+  /* 3D: the sentence stands over the picture (2D plans have words of their own there) */
+  body.v3d:not(.wall) .say { grid-area: stage; z-index: 3; justify-self: start; align-self: start; max-width: 60%; pointer-events: none;
+    text-shadow: 0 0 3px var(--card), 0 0 3px var(--card), 0 0 6px var(--card), 0 0 10px var(--card); }
+  body.v3d:not(.wall) .app.open .say { max-width: calc(100% - var(--pw)); padding-right: 20px; }
 }
-.say { grid-area: say; padding: 20px 20px 14px; }
-.say h1 { font-size: 24px; line-height: 1.22; font-weight: 500; letter-spacing: -.01em; text-wrap: balance; }
+.say { grid-area: say; padding: 16px 20px 10px; }
+.say h1 { font-size: 26px; line-height: 1.18; font-weight: 600; letter-spacing: -.01em; text-wrap: balance; }
 .say p { margin-top: 5px; color: var(--mut); }
-.say p:empty::before { content: "\00a0"; }       /* the tabs under it hold still */
+.say p:empty::before { content: "\00a0"; }
+.say .notice { margin-top: 6px; pointer-events: auto; }
 #wallClock { display: none; }
 .stage { grid-area: stage; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
-.tools { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; padding: 8px 12px 8px 20px; }
-.tools .seg + .seg { margin-left: 16px; }
-.planbox { position: relative; flex: 1; min-height: 0; overflow: hidden; }
+.planbox { position: relative; flex: 1; min-height: 0; overflow: hidden; isolation: isolate; }   /* the 3D names keep their stacking to themselves */
 #live, #live3d { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 #live3d { overflow: hidden; touch-action: none; }
 #live3d canvas { display: block; }
 .live-zoom { position: absolute; right: 16px; bottom: 14px; z-index: 3; }
-.replaytag { position: absolute; z-index: 3; top: 8px; left: 50%; transform: translateX(-50%); max-width: calc(100% - 24px); padding: 4px 12px; border-radius: 4px; background: var(--accent); color: var(--accent-fg); font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
-.legend { position: absolute; z-index: 4; top: 0; right: 12px; width: min(380px, calc(100% - 24px)); max-height: calc(100% - 12px); overflow: auto; padding: 14px 16px; border: 1px solid var(--line); border-radius: 6px; background: var(--card); box-shadow: var(--lift); }
+.replaytag { position: absolute; z-index: 3; bottom: 12px; left: 50%; transform: translateX(-50%); max-width: calc(100% - 24px); padding: 4px 12px; border-radius: 4px; background: var(--accent); color: var(--accent-fg); font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
+.legend { width: min(440px, calc(100vw - 24px)); padding: 14px 18px; }
+.legend h3 { padding: 6px 0; }
+#legendClose { float: right; margin-right: -8px; }
 .legend ul { display: grid; gap: 8px; margin: 10px 0; }
 .legend li { display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: 10px; align-items: start; }
 .legend p { color: var(--mut); }
@@ -176,8 +184,7 @@ select.open { outline: 2px solid var(--accent); outline-offset: 1px; }
 .lg.hot { width: 22px; height: 4px; margin: 9px 0 0; background: var(--hot); }
 .lg.dev, .lg.off { width: 13px; height: 13px; margin: 5px 0 0 4px; border: 2px solid var(--spark); border-radius: 50%; }
 .lg.off { border-color: var(--bad); }
-
-@media (min-width: 1000px) { body:not(.wall) .replaytag { display: none; } }   /* the timeline and the sentence say it */
+.lg.lane { width: 22px; height: 15px; margin: 3px 0 0; background: linear-gradient(var(--hot), var(--hot)) 0 100% / 9px 15px no-repeat, linear-gradient(var(--ok), var(--ok)) 100% 100% / 13px 6px no-repeat, var(--chip); }
 
 /* 3D labels */
 .labels3d { position: absolute; inset: 0; pointer-events: none; }
@@ -190,44 +197,58 @@ select.open { outline: 2px solid var(--accent); outline-offset: 1px; }
 .l3-udr { font-size: 13px; } .l3-dev { font-size: 13px; font-weight: 400; }
 .labels3d.no-names .l3-dev, .labels3d.no-rooms .l3-room, .labels3d.no-rooms .l3-udr { display: none; }
 
-/* timeline */
-.timeline { grid-area: tl; min-height: 0; overflow: auto; padding: 6px 20px 10px; }
-.tl-bar { display: flex; align-items: center; gap: 10px; min-height: 40px; }
-.tl-time { flex: 1; min-width: 0; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.tl-bar .seg { margin-left: 8px; }
-#lanes { display: block; width: 100%; touch-action: none; }
-.tl-key { font-size: 14px; color: var(--mut); }
+/* the timeline: the whole home on one line, and the replay */
+.timeline { grid-area: tl; display: flex; align-items: center; gap: 16px; padding: 8px 20px 6px 14px; border-top: 1px solid var(--line); }
+.play { flex: none; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 22px; background: var(--accent); color: var(--accent-fg); cursor: pointer; }
+.play:hover { opacity: .85; }
+.tlane { position: relative; display: block; flex: 1; min-width: 0; }
+.tlane canvas { display: block; width: 100%; height: 24px; }
+#lanes { height: 38px; margin-top: 4px; cursor: ew-resize; touch-action: none; }
+.replaying .tlane::after { content: ""; position: absolute; top: -2px; left: var(--ph, 0); width: 2px; height: 28px; margin-left: -1px; background: var(--accent); pointer-events: none; }
+.replaying .timeline .tlane::after { top: 0; height: 24px; }
+#tlRange { width: auto; flex: none; border-color: transparent; background-color: transparent; }
+#rdLane { height: 50px; } .replaying #roomDetail .tlane::after { height: 34px; }
 
-/* the lines between the plan and the side panel / timeline: drag to resize */
+/* the rooms, always all of them: floor by floor, by name (app.js fitRooms sets --cols) */
+.rooms { grid-area: rooms; display: grid; grid-template-columns: repeat(var(--cols, 1), minmax(0, 1fr)); max-height: 45vh; overflow: hidden auto; }
+.rm { position: relative; display: flex; flex-direction: column; min-width: 0; padding: 7px 8px 10px 10px; border: 0; border-top: 1px solid var(--line); border-right: 1px solid var(--line); background: none; text-align: left; cursor: pointer; }
+.rm:hover { background: var(--chip); }
+.rm.nf::before { content: ""; position: absolute; inset: 0 auto 0 -1px; width: 2px; background: var(--mut); }
+.rm[aria-expanded="true"] { box-shadow: inset 0 0 0 2px var(--accent); }
+.rm:focus-visible { outline-offset: -4px; }
+.rm .fl { min-height: 20px; font-size: 13px; color: var(--mut); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rm b { font-weight: 600; line-height: 1.22; overflow-wrap: break-word; }
+.rm .tlane { flex: none; margin-top: auto; padding-top: 7px; } .replaying .rm .tlane::after { top: 5px; }
+.rm .st { margin-top: 6px; font-size: 13px; line-height: 1.3; color: var(--mut); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rm .st.hot { color: var(--hot); font-weight: 600; } .rm .st.ok { color: var(--ok); font-weight: 600; }
+.tight .rm { padding-inline: 7px 4px; } .tight .rm b { font-size: 14px; }
+.tighter .rm b { font-size: 13px; } .tighter .rm .st { font-size: 12px; }
+.rooms .none { display: flex; align-items: center; gap: 20px; padding: 16px 20px; border-top: 1px solid var(--line); }
+
+/* a line to drag: the side panel's edge, and the plan editor's */
 .split { position: relative; z-index: 2; touch-action: none; background: var(--line); }
 .split::before { content: ""; position: absolute; inset: -6px; }         /* a wider grab area than the line */
 .split:hover, .split:focus-visible, .split.drag { background: var(--accent); box-shadow: 0 0 0 1px var(--accent); outline: none; }
-.split-v { grid-area: sv; cursor: col-resize; } .split-h { grid-area: sh; cursor: row-resize; }
+.split-v { cursor: col-resize; }
 body.splitting { user-select: none; }
 body.splitting * { pointer-events: none !important; }                       /* the plan and the 3D view don't take the drag */
 body.splitting .split.drag { pointer-events: auto !important; }
 body.splitting:has(.split-v.drag), body.splitting:has(.split-v.drag) * { cursor: col-resize !important; }
-body.splitting:has(.split-h.drag), body.splitting:has(.split-h.drag) * { cursor: row-resize !important; }
-.app.no-panel .panel, .app.no-tl .timeline { display: none; }
-@media (min-width: 1000px) {                                               /* hidden: the sentence moves over the plan, the bar stays to bring it back */
-  .app.no-panel { grid-template-columns: minmax(0, 1fr) 7px; grid-template-areas: "say sv" "stage sv" "sh sv" "tl sv"; }
-  .app.no-panel .say { padding: 14px 20px 6px; border-bottom: 0; }
-  .app.no-tl { grid-template-rows: auto minmax(0, 1fr) 7px 0; }
-}
 
 /* ---------- side panel ---------- */
-.panel { grid-area: panel; scroll-margin-top: 57px; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
-.ptabs { flex: none; gap: 20px; padding: 0 20px; border-bottom: 1px solid var(--line); overflow-x: auto; scrollbar-width: none; }
-.ptabs button { min-height: 44px; margin-bottom: -1px; }
+.panel { position: relative; z-index: 5; min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--card); }
+#splitPanel { position: absolute; inset: 0 auto 0 0; width: 1px; } #splitPanel::before { inset: 0 -6px; }
+.pt { flex: none; display: flex; align-items: center; gap: 8px; min-height: 56px; padding: 8px 10px 4px 20px; }
+.pt h2 { flex: 1; min-width: 0; font-weight: 600; overflow-wrap: break-word; }
+.pt-x { display: flex; gap: 8px; } .pt select { width: auto; max-width: 55%; }
+.ptabs { margin-right: 4px; }
 .badge { margin-left: 6px; font-size: 13px; font-weight: 500; color: var(--mut); }
 .badge.bad { color: var(--bad); }
 .pbody { flex: 1; min-height: 0; overflow: auto; padding: 0 20px 20px; }
-.phead { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px 12px; padding: 10px 0; }
+#devSummary { padding-bottom: 8px; } #hmHint { padding-bottom: 8px; }
 .foot { display: grid; gap: 8px; justify-items: start; padding: 18px 0 0; color: var(--mut); font-size: 14px; }
 .note { padding: 12px 0; color: var(--mut); }
-#roomDetail h2 { font-size: 21px; font-weight: 600; }
-#roomDetail .back, .pe-sel .back { margin-top: 10px; }
-.now { margin-top: 2px; }
+.pe-sel .back { margin-top: 10px; }
 .why { display: grid; gap: 4px; margin: 6px 0 12px; color: var(--mut); }
 .chart { display: block; width: 100%; height: 78px; }
 .chart.sm { height: 44px; }
@@ -241,9 +262,10 @@ table.thr th, table.thr td { padding: 5px 0; border-bottom: 1px solid var(--line
 table.thr :first-child { text-align: left; }
 table.thr tr.cur td { font-weight: 600; }
 .tune p { margin: 8px 0; font-size: 14px; }
-.heatmap { display: grid; grid-template-columns: minmax(60px, 96px) repeat(24, minmax(0, 1fr)); gap: 1px; align-items: center; font-size: 14px; margin-bottom: 10px; }
+.heatmap { display: grid; grid-template-columns: minmax(60px, 128px) repeat(24, minmax(0, 1fr)); gap: 1px; align-items: center; font-size: 14px; margin-bottom: 10px; }
 .heatmap .hm-z { padding-right: 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.heatmap .hm-c { height: 22px; background: var(--chip); }
+.heatmap .hm-c { height: 24px; background: var(--chip); }
+.heatmap .hm-gap { grid-column: 1 / -1; height: 6px; }
 .heatmap .hm-h { color: var(--mut); font-size: 13px; white-space: nowrap; }
 #hmHint { font-size: 14px; }
 
@@ -383,9 +405,11 @@ dialog.setdlg[open] { display: flex; flex-direction: column;
 #peRadarBox { display: grid; gap: 10px; padding-top: 14px; border-top: 1px solid var(--line); } #peRadarSet { display: grid; gap: 10px; } #peRadarBox .btn { justify-self: start; }
 
 /* ---------- wall view: the sentence, the time and the plan ---------- */
+/* the sentence first, then the top bar with what a wall tablet needs, then the plan */
 body.wall { height: 100dvh; display: flex; flex-direction: column; overflow: hidden; }
-body.wall > .top, body.wall .panel, body.wall .timeline, body.wall .split, body.wall .dispwrap, body.wall #infoBtn { display: none; }
-body.wall .app { flex: 1; min-height: 0; display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr); grid-template-areas: "say" "stage"; }
+body.wall .app { display: contents; }
+body.wall .say { order: 1; flex: none; } body.wall > .top { order: 2; } body.wall .stage { order: 3; flex: 1; }
+body.wall > .top > :not(#viewSeg, #floorSeg, #wallReplay, #wallBar, #turnBtn, #wallBtn, .grow), body.wall :is(.panel, .timeline, .rooms, .notice) { display: none; }
 body.wall .say { --big: clamp(28px, 4.2vw, 64px); display: flex; justify-content: space-between; align-items: flex-start; gap: 32px; padding: 24px 32px 4px; }
 body.wall .say > div { flex: 1; min-width: 0; }
 body.wall .say h1, body.wall #wallClock { font-size: var(--big); line-height: 1.08; letter-spacing: -.02em; }
@@ -393,27 +417,30 @@ body.wall .say h1, body.wall #wallClock { font-size: var(--big); line-height: 1.
 body.wall .say h1 { display: grid; align-content: end; max-width: none; height: calc(var(--big) * 1.08); font-size: calc(var(--big) * var(--fit, 1)); }
 body.wall .say p { font-size: clamp(16px, 1.6vw, 24px); height: 1.45em; line-height: 1.45; min-height: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 body.wall #wallClock { display: block; color: var(--mut); white-space: nowrap; }
-body.wall .tools { padding-inline: 32px 20px; min-height: 60px; }
+body.wall > .top { position: static; flex-wrap: nowrap; padding-inline: 32px 20px; min-height: 60px; border: 0; }
 /* its replay: one quiet button; while replaying, the controls fill the row's empty part and the
  * sentence and the clock say the rest (the plan keeps its size, nothing covers it) */
 body:not(.wall) :is(#wallReplay, #wallBar), body.wall .replaytag { display: none; }
-body.wall .tools:has(#wallBar:not([hidden])) .grow { display: none; }
-body.wall .tools .btn { min-height: 44px; } body.wall .tools .btn.icon { width: 44px; }
+body.wall > .top:has(#wallBar:not([hidden])) .grow { display: none; }
+body.wall > .top .btn { min-height: 44px; } body.wall > .top .btn.icon { width: 44px; } body.wall .pair button { min-height: 38px; }
 #wallRew[aria-pressed="true"] { border-color: transparent; box-shadow: none; background: var(--chip); }
-.wallbar { flex: 1; min-width: 0; display: flex; align-items: center; gap: 4px; margin-left: 24px; }
+.wallbar { flex: 1; min-width: 0; display: flex; align-items: center; gap: 4px; margin-left: 16px; }
 #wallStrip { flex: 1; min-width: 0; width: 0; height: 44px; margin: 0 16px 0 12px; cursor: ew-resize; touch-action: none; }
 #wallWhen { min-width: 9.5em; font-variant-numeric: tabular-nums; margin-right: 12px; text-align: right; white-space: nowrap; }
 
 /* ---------- tablets and phones: one column, the sentence first ---------- */
 @media (max-width: 999px) {
-  body > .top { position: sticky; top: 0; z-index: 10; }
-  body:not(.wall) .split:not(.pe-split) { display: none; }
+  body > .top { position: sticky; top: 0; z-index: 10; flex-wrap: wrap; row-gap: 6px; }
+  /* two rows: the logo, the panels and the icons; then what the plan shows */
+  body:not(.wall) > .top > .grow { order: 1; flex: 1 0 100%; height: 0; margin-bottom: -6px; }
+  body:not(.wall) > .top > :is(#viewSeg, #floorSeg, .dispwrap, #turnBtn) { order: 2; } body:not(.wall) > .top > .dispwrap { margin-left: auto; }
+  body:not(.wall) > .top > .ptabs { margin-left: auto; }
+  body > .top > .vr { display: none; }
   body:not(.wall) .app { display: flex; flex-direction: column; }
-  body:not(.wall) .say { order: 0; } body:not(.wall) .stage { order: 1; } body:not(.wall) .panel { order: 2; } body:not(.wall) .timeline { order: 3; }
-  body:not(.wall) .app.no-panel .panel { display: flex; } body:not(.wall) .app.no-tl .timeline { display: block; }
   body:not(.wall) .planbox { flex: none; aspect-ratio: var(--plan-ar, 1.4); min-height: 240px; max-height: 60vh; }   /* the plan's own shape (live.js) */
-  .panel, .timeline { border-top: 1px solid var(--line); }
-  .pbody { overflow: visible; }
+  .rooms { max-height: none; }
+  .panel { position: fixed; z-index: 30; inset: 0 0 0 auto; width: min(100%, max(var(--pw, 420px), 420px)); border-left: 1px solid var(--line); overscroll-behavior: contain; padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); }
+  #splitPanel { display: none; }
   .st-main { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
   .st-tabs { flex-direction: row; gap: 20px; padding: 0 16px; border-right: 0; border-bottom: 1px solid var(--line); overflow-x: auto; scrollbar-width: none; }
   .st-tabs button { flex: none; padding: 11px 0 9px; border-bottom: 2px solid transparent; }
@@ -422,17 +449,16 @@ body.wall .tools .btn { min-height: 44px; } body.wall .tools .btn.icon { width: 
 }
 @media (max-width: 640px) {
   .top { padding: 8px 12px; gap: 4px; } .brand { margin-right: 6px; } .setdlg .top { gap: 8px; }
-  body > .top .brand .name, .topcal, .homebtn #phones { display: none; }
+  body > .top .brand .name, .topcal { display: none; } button.brand { margin-right: 0; }
+  .ptabs { gap: 14px; } .pair button { padding: 0 9px; }
   .setdlg .brand .name { line-height: 1.25; }
-  .actions { gap: 2px; }
   .say { padding: 16px 16px 6px; } .say h1 { font-size: 23px; }
-  .tools { padding: 4px 8px 4px 16px; }
-  .ptabs, .pbody, .timeline { padding-inline: 16px; }
+  .pbody { padding-inline: 16px; } .pt { padding-left: 16px; } .timeline { padding-inline: 12px; gap: 10px; }
   body.wall .say { padding: 16px 16px 0; display: block; }
   body.wall .say h1 { height: calc(var(--big) * 2.16); }                      /* narrow: two lines at full size */
-  body.wall .tools { padding-inline: 16px 8px; }
+  body.wall > .top { flex-wrap: wrap; padding-inline: 16px 8px; }
   .wallbar { order: 1; flex: 1 0 100%; margin: 0 0 0 -12px; }                /* a phone: a row of its own */
-  body.wall .tools:has(#wallBar:not([hidden])) .grow { display: block; }
+  body.wall > .top:has(#wallBar:not([hidden])) .grow { display: block; }
   #wallStrip { margin-inline: 8px 12px; } #wallWhen { display: none; }
   .l3-dev { display: none; }
   input:not([type="checkbox"], [type="radio"], [type="range"]), select, .st-edit input, .st-edit select { font-size: 16px; }   /* iOS zooms into smaller fields */

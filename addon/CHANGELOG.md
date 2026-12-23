@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.3.0
+
+- **A new main page: the plan has the whole width.** The timeline used to give every room a
+  line and take half of the page in a home with many rooms. Now it is one line for the whole
+  home, and under it a bar shows every room with its own small timeline and its state.
+- **The rooms keep their place:** floor by floor, by name, on one line. A phone or an upright
+  tablet uses several lines; no room is ever hidden.
+- **The side panel opens when you ask:** click a room, or Devices, Events or Week in the top
+  bar. It slides over the plan; Esc or × closes it, and its left edge resizes it.
+- **The sentence says more:** "Movement in the Office. The Hall is also in use. The other 3
+  rooms are empty.", and whose phone is home. The Home / Away button is gone.
+- **Top bar:** 2D / 3D and the floors are switches; Calibrate is an icon that offers the whole
+  home or one room; the MIRA logo opens "Reading the plan" (the ⓘ button is gone); the wall
+  view button is the last one.
+
 ## 0.2.10
 
 - **Settings: the top bar shows the full name**, "Motion & Indoor Radio Analytics", in the size

@@ -1,7 +1,7 @@
 "use strict";
-/* MIRA dashboard: the live plan (2D / 3D) is the centre; one timeline under it
- * drives replay; a side panel explains rooms, checks devices, lists events and
- * shows the busy hours. Everything shown comes from /api/state (live) or the
+/* MIRA dashboard: the live plan (2D / 3D) is the centre; under it one timeline for the
+ * whole home drives replay, and a bar shows every room. A side panel, closed until asked
+ * for, explains a room, checks devices, lists events and shows the busy hours. Everything shown comes from /api/state (live) or the
  * stored per-minute history (replay); nothing is made up for display. */
 const $ = (id) => document.getElementById(id);
 // Keys carry a "mira." prefix: inside Home Assistant (add-on panel) the page shares
@@ -16,7 +16,7 @@ let tlHours = +store.get("tlHours", 6);
 let tlEvents = [];          // events shown as pins on the timeline
 let agreement = null;       // Wi-Fi vs sensor agreement, per room
 let selRoom = null;         // room open in the panel
-let ptab = store.get("ptab", "rooms");
+let ptab = null;            // what the side panel shows: "room" (selRoom), "devices", "events", "week", or null: closed
 let view = store.get("view", "2d");
 let wavesOn = store.get("waves2", "on") !== "off";            // new key: everyone starts with waves on
 let turnOn = store.get("turn", matchMedia("(prefers-reduced-motion: reduce)").matches ? "off" : "on") === "on";   // the 3D view turns when left alone
@@ -35,6 +35,11 @@ function dayLabel(t) {
 const when = (t) => { const d = dayLabel(t); return (d === "Today" ? "" : d + " ") + fmtTime(t); };
 // a server text with a time in it: `{t}` in the text, the time beside it
 const timed = (text, t) => String(text || "").replace("{t}", t ? when(t) : "");
+// the same in little room: "08:43", "Yest. 22:54", "Mon, 21 Dec"
+const whenShort = (t, tight) => {
+  const d = dayLabel(t), at = fmtTime(t);
+  return d === "Today" ? at : d === "Yesterday" ? (tight && at.length > 5 ? d : "Yest. " + at) : d;       // "Yest. 11:34 pm" is too long for a narrow room
+};
 const mins = (s) => { const m = s / 60; return m >= 1 ? (Math.round(m * 10) / 10) + " min" : Math.round(s) + " s"; };
 const n1 = (v) => (v == null ? "–" : (+v).toFixed(1));
 const pct = (a, b) => (b ? Math.round((100 * a) / b) + "%" : "–");
@@ -47,6 +52,10 @@ const THEME_ICON = {
   light: SVG('<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>'),
   dark: SVG('<path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/>'),
 };
+const ICON_CLOSE = '<path d="m6.5 6.5 11 11M17.5 6.5l-11 11"/>';
+// calibrating: MIRA learns the Wi-Fi of the empty home
+$("calibBtn").innerHTML = SVG('<path d="M3 11.2 12 3.5l9 7.7"/><path d="M5.5 9.2v11.3h13V9.2"/><path d="M8.5 13.5a5 5 0 0 1 7 0"/><circle cx="12" cy="16.8" r="1.2" fill="currentColor"/>');
+$("panelClose").innerHTML = $("legendClose").innerHTML = SVG(ICON_CLOSE);
 $("setBtn").innerHTML = SVG('<path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/>');
 function applyTheme(t) {
   if (!THEMES.includes(t)) t = "auto";
@@ -78,9 +87,15 @@ addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); deferred = 
 $("installBtn").onclick = async () => { if (!deferred) return; deferred.prompt(); await deferred.userChoice; deferred = null; $("installBtn").hidden = true; };
 addEventListener("appinstalled", () => { $("installBtn").hidden = true; });
 
+/* ---------------- the order of the rooms ---------------- */
+/* Everywhere the same and never changing by itself: floor by floor, by name on each. */
+const byName = (a, b) => a.localeCompare(b, undefined, { sensitivity: "base", numeric: true });
+const floors = () => window.PlanFloors((last && last.layout) || {});
+function roomOrder(zones) { const FL = floors(); return [...zones].sort((a, b) => FL.room(a) - FL.room(b) || byName(a, b)); }
+
 /* ---------------- calibration ---------------- */
-/* The button calibrates the whole home; its ▾ menu calibrates one room, whose devices
-   relearn while the other rooms keep their baseline (you can stay in another room). */
+/* The button offers the whole home, or one room, whose devices relearn while the other
+   rooms keep their baseline (you can stay in another room). Both ask before starting. */
 let calZone = null;
 function askCalibration(zone) {
   calZone = zone;
@@ -107,19 +122,17 @@ for (const id of ["calibDur", "calibH", "calibM"]) $(id).addEventListener("input
 $("calibCancel").onclick = () => $("calibDlg").close("");
 setInterval(() => { if ($("calibDlg").open) paintCalibEnds(); }, 20000);
 window.askCalibration = askCalibration;                         // Settings > Detection offers it too
-function closeCalibMenu() { $("calibMenu").hidden = true; $("calibMore").setAttribute("aria-expanded", "false"); }
-$("calibBtn").onclick = () => askCalibration(null);
-$("calibMore").onclick = () => {
+function closeCalibMenu() { $("calibMenu").hidden = true; $("calibBtn").setAttribute("aria-expanded", "false"); }
+$("calibBtn").onclick = () => {
   if (!$("calibMenu").hidden) { closeCalibMenu(); return; }
-  const zones = last ? Object.keys(last.state.zones).sort() : [];
-  $("calibMenu").innerHTML = `<div class="mh">Calibrate one room</div>` + (zones.length
-    ? zones.map((z) => `<button type="button" class="mi" data-zone="${esc(z)}">${esc(z)}</button>`).join("")
-    : `<div class="mh">No rooms yet</div>`);
-  $("calibMenu").hidden = false; $("calibMore").setAttribute("aria-expanded", "true"); fitPop($("calibMenu"));
+  const zones = last ? roomOrder(Object.keys(last.state.zones)) : [], item = (z, text) => `<button type="button" class="mi" data-zone="${esc(z)}">${esc(text)}</button>`;
+  $("calibMenu").innerHTML = `<div class="mh">Calibrate</div>` + item("", "The whole home")
+    + (zones.length ? `<div class="mh">Or one room</div>` + zones.map((z) => item(z, z)).join("") : "");
+  $("calibMenu").hidden = false; $("calibBtn").setAttribute("aria-expanded", "true"); fitPop($("calibMenu"));
 };
-$("calibMenu").onclick = (e) => { const b = e.target.closest("[data-zone]"); if (b) askCalibration(b.dataset.zone); };
-document.addEventListener("pointerdown", (e) => { if (!$("calibMenu").hidden && !e.target.closest(".calwrap")) closeCalibMenu(); });
-document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("calibMenu").hidden) { closeCalibMenu(); $("calibMore").focus(); } });
+$("calibMenu").onclick = (e) => { const b = e.target.closest("[data-zone]"); if (b) askCalibration(b.dataset.zone || null); };
+document.addEventListener("pointerdown", (e) => { if (!$("calibMenu").hidden && !e.target.closest(".topcal")) closeCalibMenu(); });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("calibMenu").hidden) { closeCalibMenu(); $("calibBtn").focus(); } });
 $("calibDlg").addEventListener("close", async () => {
   if ($("calibDlg").returnValue !== "ok") return;
   const s = calibSeconds(); if (s == null) return;
@@ -154,8 +167,8 @@ function setCalibration(s) {
 }
 function renderCalibration() {
   $("calibBanner").hidden = !calib;
-  $("calibBtn").disabled = $("calibMore").disabled = !!calib;
-  if (!calib) { $("calibBtn").textContent = "Calibrate"; if ($("calibEndDlg").open) $("calibEndDlg").close(""); return; }
+  $("calibBtn").disabled = !!calib; $("calibBtn").title = calib ? "Calibrating" : "Calibrate";
+  if (!calib) { if ($("calibEndDlg").open) $("calibEndDlg").close(""); return; }
   const what = calib.zones ? calib.zones.join(", ") : null;
   $("calibWhat").textContent = what ? `Calibrating ${what}` : "Calibrating the whole home";
   $("calibKeep").textContent = what ? `Keep ${what} empty; the other rooms keep working` : "Keep every room empty";
@@ -163,7 +176,6 @@ function renderCalibration() {
   const two = (n) => String(n).padStart(2, "0"), h = Math.floor(left / 3600), m = Math.floor(left / 60) % 60;
   const clock = h ? `${h} h ${two(m)} min` : `${m}:${two(left % 60)}`;
   $("calibLeft").textContent = left ? `${clock} left, until ${fmtTime(calib.until)}` : "finishing…";
-  $("calibBtn").textContent = `Calibrating ${clock}`;
   const span = calib.until - calib.from;
   $("calibFill").style.width = `${span > 0 ? Math.min(100, (100 * (now() - calib.from)) / span) : 0}%`;
 }
@@ -236,11 +248,7 @@ const verdict = (x) => x.device || x.verdict || { level: "info", label: "…", t
 
 /* ---------------- header and the sentence ---------------- */
 function renderHeader(d) {
-  const s = d.state, phones = Object.entries(s.phones || {}), home = phones.filter(([, on]) => on).map(([p]) => p), away = phones.filter(([, on]) => !on).map(([p]) => p);
-  $("homeText").textContent = s.anyone_home ? "Home" : "Away";
-  $("phones").textContent = home.join(", ");
-  $("homePill").title = [home.length ? `On the Wi-Fi: ${home.join(", ")}` : "", away.length ? `Away: ${away.join(", ")}` : ""].filter(Boolean).join(" · ")
-    || "Someone is home when a phone is on the Wi-Fi or a room is in use";
+  const s = d.state;
   setCalibration(s);
   const note = s.notice || {};
   $("statusPill").hidden = !note.text; $("statusPill").textContent = note.text || ""; $("statusPill").classList.toggle("badc", !!note.fault);
@@ -288,61 +296,57 @@ function fill(box, html) {
   return true;
 }
 
-/* ---------------- rooms panel ---------------- */
+/* ---------------- the rooms bar ---------------- */
 function shown() { return replay == null ? last : replayState(replay); }
-const ROOM_RANK = { movement: 0, occupied: 1, learning: 2, empty: 3, nodata: 4 };
-// the line under a room's name: the server's words, live or for the replayed minute
+// a room's line in the panel: the server's words, live or for the replayed minute
 function roomLine(z, zs) {
   if (!zs.replay) return zs.line ? timed(zs.line.text, zs.line.t) : "";
   const r = zs.state === "nodata" ? null : runAt(tl && tl.lines[z], replay);
   return r ? timed(r[1], r[2]) : "Nothing recorded";
 }
 
-function renderRooms(d) {
-  const s = d.state;
-  if (selRoom && s.zones[selRoom]) return renderRoomDetail(d);
-  $("roomDetail").hidden = true; $("roomList").hidden = false;
-  const list = $("roomList"), zones = Object.keys(s.zones), key = zones.join("\u0001");
-  // the rows are built once and then only updated: a replay changes the minute many times a second
-  if (list.dataset.key !== key) {
-    list.dataset.key = key; list.dataset.order = "";
-    list.innerHTML = zones.length ? zones.map((z) => `<button class="row1 room" data-z="${esc(z)}"><i class="mk"></i><span class="nm">${esc(z)}</span><span class="tag"></span><small></small></button>`).join("")
-      : `<p class="note">Open Settings and find a few Wi-Fi devices that never move: each one watches its room.</p><button class="btn primary" id="firstDevs">Find devices</button>`;
-    list.querySelectorAll(".room").forEach((b) => (b.onclick = () => openRoom(b.dataset.z)));
+// what a room says in the bar: its state, or since when it is empty
+function roomTag(zs) {
+  return zs.state === "empty" && !zs.replay && zs.line && zs.line.t ? whenShort(zs.line.t, $("roomBar").classList.contains("tight")) : roomState(zs).label;
+}
+/* Every room, always, in the same place: on one line where there is width for it, else on several. */
+function renderRoomBar(d) {
+  const s = d.state, box = $("roomBar"), FL = floors(), zones = roomOrder(Object.keys(s.zones));
+  const key = JSON.stringify([zones, FL.list.map((f) => f.name), zones.map(FL.room)]);
+  if (box.dataset.key !== key) {
+    box.dataset.key = key;
+    const floor = (i) => (zones.length && FL.list.length && (!i || FL.room(zones[i]) !== FL.room(zones[i - 1])) ? FL.list[FL.room(zones[i])].name : "");
+    box.innerHTML = zones.map((z, i) => `<button class="rm${i && floor(i) ? " nf" : ""}" data-z="${esc(z)}">${FL.list.length ? `<small class="fl">${esc(floor(i))}</small>` : ""}<b>${esc(z)}</b><span class="tlane"><canvas></canvas></span><span class="st"></span></button>`).join("")
+      || `<div class="none"><p>Open Settings and find a few Wi-Fi devices that never move: each one watches its room.</p><button class="btn primary" id="firstDevs">Find devices</button></div>`;
+    box.querySelectorAll(".rm").forEach((b) => (b.onclick = () => (selRoom === b.dataset.z ? closePanel() : openRoom(b.dataset.z))));
     if ($("firstDevs")) $("firstDevs").onclick = () => $("findDevs").click();
+    fitRooms(); drawRoomLanes();
   }
-  const rows = [...list.querySelectorAll(".room")];
-  for (const b of rows) {
-    const z = b.dataset.z, zs = s.zones[z], st = roomState(zs), text = roomLine(z, zs);
-    b.className = `row1 room ${st.cls ? "" : "off"}`;
-    b.children[0].className = `mk ${st.cls}`;
-    const tag = b.children[2]; tag.className = `tag ${st.cls === "ok" ? "on" : st.cls}`; if (tag.textContent !== st.label) tag.textContent = st.label;
-    if (b.children[3].textContent !== text) b.children[3].textContent = text;
-  }
-  // rooms in use first; the order waits while one has the keyboard, and during a replay
-  const order = [...zones].sort((a, b) => ROOM_RANK[s.zones[a].state] - ROOM_RANK[s.zones[b].state]);
-  if (list.dataset.order !== order.join("\u0001") && !playing && !list.contains(document.activeElement)) {
-    list.dataset.order = order.join("\u0001");
-    for (const z of order) list.append(rows.find((b) => b.dataset.z === z));
+  for (const b of box.querySelectorAll(".rm")) {
+    const z = b.dataset.z, zs = s.zones[z], cls = roomState(zs).cls, tag = b.lastElementChild, text = roomTag(zs), line = roomLine(z, zs);
+    if (tag.textContent !== text) tag.textContent = text;
+    tag.className = `st ${cls}`;
+    const say = `${z}: ${line || text}`;
+    if (b.title !== say) { b.title = say; b.setAttribute("aria-label", say); }
+    b.setAttribute("aria-expanded", String(z === selRoom));
   }
 }
+/* How many rooms on a line: all of them, unless their names would no longer fit; then several
+ * lines of the same length. Smaller letters before a second line. */
+function fitRooms() {
+  const box = $("roomBar"), n = box.querySelectorAll(".rm").length, w = box.clientWidth;
+  if (!n || !w) return;
+  const most = Math.max(1, Math.floor(w / (matchMedia("(max-width: 999px)").matches ? 104 : 74)));
+  const cols = Math.ceil(n / Math.ceil(n / most)), wide = w / cols;
+  box.style.setProperty("--cols", cols);
+  box.classList.toggle("tight", wide < 104); box.classList.toggle("tighter", wide < 86);
+}
+new ResizeObserver(() => { fitRooms(); drawRoomLanes(); }).observe($("roomBar"));
 
-/* A room's states around a replay minute: 45 min before, 15 after; the line is that minute. */
-function roomStrip(cv, z, t) {
-  const r = devicePixelRatio || 1, w = cv.clientWidth, h = cv.clientHeight;
-  if (!w || !h) return;
-  if (cv.width !== Math.round(w * r)) { cv.width = Math.round(w * r); cv.height = Math.round(h * r); }
-  const c = cv.getContext("2d"); c.setTransform(r, 0, 0, r, 0, 0); c.clearRect(0, 0, w, h);
-  const from = Math.floor(t / 60) * 60 - 45 * 60, to = from + 60 * 60, X = (u) => ((u - from) / (to - from)) * w, y = h - 8;
-  c.fillStyle = css("--line"); c.fillRect(0, y, w, 1);
-  const idx = tl && tl.index[z];
-  if (idx) for (let u = from; u < to; u += 60) { const row = idx.get(u); if (row) laneBar(c, row.state, X(u), Math.max(1, X(u + 60) - X(u)), y); }
-  c.fillStyle = css("--accent"); c.fillRect(X(Math.floor(t / 60) * 60) - 1, 0, 2, h);
-}
 // one minute (or a stretch) of a room: tall for movement, low for in use, so it reads without colour too
-function laneBar(c, state, x, w, y) {
-  if (state === "movement") { c.fillStyle = css("--hot"); c.fillRect(x, y - 15, w, 15); }
-  else if (state === "occupied") { c.fillStyle = css("--ok"); c.fillRect(x, y - 6, w, 6); }
+function laneBar(c, state, x, w, y, tall = 15) {
+  if (state === "movement") { c.fillStyle = css("--hot"); c.fillRect(x, y - tall, w, tall); }
+  else if (state === "occupied") { c.fillStyle = css("--ok"); c.fillRect(x, y - Math.round(tall * 0.42), w, Math.round(tall * 0.42)); }
 }
 
 function openRoom(z) {
@@ -350,17 +354,15 @@ function openRoom(z) {
   if (last && last.layout && last.layout.rooms && z in last.layout.rooms) setFloor(window.PlanFloors(last.layout).room(z));   // show the floor it is on
   if (window.liveSelect) window.liveSelect(z);
   if (window.live3dSelect) window.live3dSelect(z);
-  showPanel("rooms");
+  showPanel("room");
   $("roomDetail").closest(".pbody").scrollTop = 0;
   if (!agreement || now() - agreement.at > 300) loadAgreement();
   loadRoomVisits(z);
-  if (matchMedia("(max-width: 999px)").matches) document.querySelector(".panel").scrollIntoView({ behavior: "smooth", block: "start" });
 }
-function closeRoom() {
+function deselectRoom() {
   selRoom = null;
   if (window.liveSelect) window.liveSelect(null);
   if (window.live3dSelect) window.live3dSelect(null);
-  renderAll();
 }
 window.onRoomPick = (z) => { if (!document.body.classList.contains("wall")) openRoom(z); };
 $("live").addEventListener("click", (e) => { const z = window.liveHit && window.liveHit(e.clientX, e.clientY); if (z) window.onRoomPick(z); });
@@ -407,35 +409,33 @@ function renderRoomDetail(d) {
   const devs = devicesIn(live, z), sens = sensorsIn(live, z);
   const pts = (d.scores[z] || []).map((p) => [p[0], p[2] ?? p[1]]);
   const box = $("roomDetail"), mode = replay == null ? "live" : "replay";
-  $("roomList").hidden = true; box.hidden = false;
   // built once per room and mode, then updated in place: rebuilding it all each minute made the panel jump
   if (box.dataset.key !== z + "|" + mode) {
     box.dataset.key = z + "|" + mode;
     box.innerHTML = `
-      <button class="btn bare back" id="backRooms">‹ All rooms</button>
-      <h2>${esc(z)}</h2><p class="now" id="rdNow"></p>
+      <p class="now" id="rdNow"></p>
       <ul class="why" id="rdWhy"></ul>
-      ${mode === "replay" ? `<canvas id="rdStrip" class="chart sm" aria-label="The room over the hour around the replay time"></canvas><p class="cap">45 min before and 15 min after; the line is the minute shown.</p>`
-        : `<canvas id="roomChart" class="chart"></canvas><p class="cap">How disturbed the Wi-Fi is, <span id="rdSpan"></span>. Over the dashed line counts as movement.</p>`}
+      <span class="tlane"><canvas id="rdLane" data-hours></canvas></span>
       <div id="rdRest"></div>
-      <details class="tune"><summary class="grp">Numbers</summary><dl class="nums"><dt>Score</dt><dd id="rdScore"></dd><dt>Threshold</dt><dd id="rdThr"></dd></dl></details>`;
-    $("backRooms").onclick = closeRoom;
+      <details class="tune" id="rdNums"><summary class="grp">Numbers</summary><dl class="nums"><dt>Score</dt><dd id="rdScore"></dd><dt>Threshold</dt><dd id="rdThr"></dd></dl>
+      ${mode === "live" ? `<canvas id="roomChart" class="chart"></canvas><p class="cap">How disturbed the Wi-Fi is, <span id="rdSpan"></span>. Over the dashed line counts as movement.</p>` : ""}</details>`;
+    $("rdNums").ontoggle = () => renderAll();
+    drawRoomLanes();
   }
   const set = (id, t) => { const el = $(id); if (el.textContent !== t) el.textContent = t; };
   $("rdNow").className = `now tag ${st.cls === "ok" ? "on" : st.cls}`; $("rdNow").style.whiteSpace = "normal";
   const said = roomLine(z, zs); set("rdNow", said.startsWith(st.label) || !said ? (said || st.label) + "." : `${st.label}. ${said}.`);
   fill($("rdWhy"), roomWhy(z, zs).filter((l) => !l.startsWith("Replay:")).map((l) => `<li>${esc(l)}</li>`).join(""));
   set("rdScore", zs.wifi_score == null ? "not recorded" : n1(zs.wifi_score)); set("rdThr", n1(thr));
-  if (mode === "replay") roomStrip($("rdStrip"), z, replay);
-  else { set("rdSpan", spanLabel(pts)); spark($("roomChart"), pts, css("--hot"), thr); }
+  if (mode === "live") { set("rdSpan", spanLabel(pts)); spark($("roomChart"), pts, css("--hot"), thr); }
   const v2 = (v) => (v.level === "bad" || v.level === "warn" ? v.level : "");
   const nowTag = mode === "replay" ? ", as they are now" : "";
-  const rest = `<h4 class="grp">Devices${nowTag}</h4>
+  const rest = `<h4 class="grp">Visits</h4>
+    ${roomVisits.z === z && roomVisits.list.length ? roomVisits.list.map((v) => visitRow(v, true)).join("") : `<p class="mut">None yet.</p>`}
+    <h4 class="grp">Devices${nowTag}</h4>
     ${devs.map(([mac, a]) => { const v = verdict(a); return `<button class="row1" data-dev="${esc(mac)}"><i class="mk ${v2(v) && "bad"}"></i><span class="nm">${esc(a.name)}</span><span class="tag ${v2(v)}">${esc(roomSays(live, mac, v))}</span></button>`; }).join("")}
     ${sens.filter(([, n]) => !n.on_device).map(([name, n]) => { const v = verdict(n); return `<button class="row1" data-dev="s:${esc(name)}"><i class="mk ${v2(v) && "bad"}"></i><span class="nm">${esc(name)}</span><span class="tag ${v2(v)}">${esc(sensorText(n))}</span></button>`; }).join("")}
     ${devs.length || sens.length ? "" : `<p class="mut">No devices in this room.</p>`}
-    <h4 class="grp">Visits</h4>
-    ${roomVisits.z === z && roomVisits.list.length ? roomVisits.list.map((v) => visitRow(v, true)).join("") : `<p class="mut">None yet.</p>`}
     ${agreementHtml(z, live)}`;
   const rd = $("rdRest");
   if (fill(rd, rest)) {
@@ -468,9 +468,10 @@ function renderDevices(d) {
       + `<p class="cap">Signal, ${spanLabel(d.series[mac] || [])}</p><canvas class="chart sm" data-mac="${esc(mac)}"></canvas>`); } }))
     .concat(Object.entries(s.csi || {}).filter(([, n]) => !n.on_device).map(([name, n]) => ({ k: "s:" + name, name, zone: n.zone, v: verdict(n), find: kindName(n) + " sensor", html(sub) {
       return row(this.k, name, sub, this.v, `<p>${esc(this.v.text)}</p>` + dl([["Type", kindName(n)], n.score != null && ["Score", n.score]])); } })));
-  const find = ($("devFind").value || "").trim().toLowerCase(), abc = (a, b) => a.localeCompare(b, undefined, { sensitivity: "base", numeric: true });
-  const hit = items.filter((i) => !find || [i.name, i.zone, i.find].join(" ").toLowerCase().includes(find)).sort((a, b) => abc(a.name, b.name));
-  const look = hit.filter((i) => NEEDS(i.v)), ok = hit.filter((i) => !NEEDS(i.v)), zones = [...new Set(ok.map((i) => i.zone || "No room"))].sort(abc);
+  const find = ($("devFind").value || "").trim().toLowerCase();
+  const hit = items.filter((i) => !find || [i.name, i.zone, i.find].join(" ").toLowerCase().includes(find)).sort((a, b) => byName(a.name, b.name));
+  const look = hit.filter((i) => NEEDS(i.v)), ok = hit.filter((i) => !NEEDS(i.v)), zones = roomOrder(new Set(ok.map((i) => i.zone).filter(Boolean)));
+  if (ok.some((i) => !i.zone)) zones.push("No room");
   const html = (look.length ? `<h4 class="grp">Needs a look</h4>` + look.map((i) => i.html(`${i.zone || "No room"}. ${i.v.text}`)).join("") : "")
     + zones.map((z) => `<h4 class="grp">${esc(z)}</h4>` + ok.filter((i) => (i.zone || "No room") === z).map((i) => i.html("")).join("")).join("");
   if (fill($("devList"), html || `<p class="mut">${find ? "No device matches." : "No devices yet."}</p>`)) {
@@ -505,7 +506,6 @@ function drawDevCharts() {
 $("devFind").addEventListener("input", () => { if (last) renderDevices(last); });
 
 /* ---------------- events panel: one line per visit ---------------- */
-const HOME_LANE = "Home";            // timeline row: a phone on the Wi-Fi or any room in use
 let evFilter = "", visits = [], lastEventT = 0, unseen = 0;
 async function loadEvents(seen) {
   try {
@@ -526,7 +526,7 @@ function visitRow(v, inRoom = false) {
 }
 const wireVisits = (box) => box.querySelectorAll("[data-t]").forEach((b) => (b.onclick = () => jumpTo(+b.dataset.t)));
 function renderEvents() {
-  const zones = last ? Object.keys(last.state.zones) : [], ef = $("evFilter"), key = zones.join("|");
+  const zones = last ? roomOrder(Object.keys(last.state.zones)) : [], ef = $("evFilter"), key = zones.join("|");
   if (ef.dataset.key !== key) {
     ef.dataset.key = key;
     ef.innerHTML = `<option value="">All rooms</option>` + zones.map((z) => `<option value="${esc(z)}">${esc(z)}</option>`).join("");
@@ -594,11 +594,13 @@ async function loadHeatmap() {
 }
 function renderHeatmap() {
   if (!hmData) return;
-  const zones = last ? Object.keys(last.state.zones) : Object.keys(hmData.zones);
+  const zones = roomOrder(Object.keys(last ? last.state.zones : hmData.zones));
   const max = Math.max(1, ...Object.values(hmData.zones).flat());
   let html = `<div class="hm-z"></div>` + Array.from({ length: 24 }, (_, h) => `<div class="hm-h">${h % 6 === 0 ? h : ""}</div>`).join("");
-  for (const z of zones) {
+  const FL = floors();
+  for (const [i, z] of zones.entries()) {
     const row = hmData.zones[z] || new Array(24).fill(0);
+    if (i && FL.room(z) !== FL.room(zones[i - 1])) html += `<div class="hm-gap"></div>`;      // the next floor
     html += `<div class="hm-z" title="${esc(z)}">${esc(z)}</div>` + row.map((v, h) => {
       const a = v / max;
       return `<div class="hm-c" title="${esc(z)}, ${h}:00–${h + 1}:00: ${v.toFixed(1)} min of movement a day" style="${a > 0.02 ? `background:color-mix(in srgb, var(--hot) ${Math.round(12 + a * 88)}%, var(--chip))` : ""}"></div>`;
@@ -608,19 +610,41 @@ function renderHeatmap() {
   $("hmHint").textContent = hmDays === 1 ? "Movement in each hour today; stronger means more." : `Movement in each hour of the day; stronger means more. From the ${hmData.days} day${hmData.days > 1 ? "s" : ""} with data in the last ${hmDays}.`;
 }
 
-/* ---------------- panel tabs ---------------- */
+/* ---------------- the side panel ---------------- */
+const PANELS = { devices: "Devices", events: "Events", week: "Week" };
+let panelFrom = null;                    // what opened it: the keyboard goes back there
 function showPanel(p) {
-  ptab = p; store.set("ptab", p);
-  document.querySelectorAll(".ptabs button").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.p === p)));
-  for (const k of ["rooms", "devices", "events", "week"]) $("p-" + k).hidden = k !== p;
+  if (!ptab) panelFrom = document.activeElement;
+  ptab = p; $("panel").hidden = false;
+  if (p !== "room" && selRoom) deselectRoom();
+  $("panel").dataset.p = p; sizePanel();
+  $("panelTitle").textContent = p === "room" ? selRoom : PANELS[p];
+  document.querySelectorAll("[data-for]").forEach((e) => (e.hidden = e.dataset.for !== p));
+  for (const k of ["room", "devices", "events", "week"]) $("p-" + k).hidden = k !== p;
+  paintTabs();
   if (p === "events") loadEvents(true);
   if (p === "week") loadHeatmap();
   renderAll();
 }
-document.querySelectorAll(".ptabs button").forEach((b) => (b.onclick = () => { if (b.dataset.p === "rooms" && ptab === "rooms" && selRoom) closeRoom(); showPanel(b.dataset.p); }));
+function closePanel() {
+  if (!ptab) return;
+  const inside = $("panel").contains(document.activeElement);
+  ptab = null; $("panel").hidden = true; deselectRoom(); paintTabs(); renderAll();
+  if (inside && panelFrom && panelFrom.isConnected) panelFrom.focus({ preventScroll: true });
+}
+function paintTabs() {
+  document.querySelector(".app").classList.toggle("open", !!ptab);
+  document.querySelectorAll(".ptabs button").forEach((b) => b.setAttribute("aria-expanded", String(b.dataset.p === ptab)));
+}
+document.querySelectorAll(".ptabs button").forEach((b) => (b.onclick = () => (ptab === b.dataset.p ? closePanel() : showPanel(b.dataset.p))));
+$("panelClose").onclick = closePanel;
+// Esc closes what is on top first: a dialog, a menu, a search being typed, then the panel
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape" || !ptab || document.body.classList.contains("wall") || document.querySelector("dialog[open], .top .menu:not([hidden]), .suggest") || e.target.value) return;
+  closePanel();
+}, true);
 $("statusPill").onclick = () => { if (last && !last.state.attention && !last.state.calibrated) askCalibration(null); else showPanel("devices"); };
 $("findDevs").onclick = () => dispatchEvent(new Event("mira:find-devices"));
-$("homePill").onclick = () => { if (selRoom) closeRoom(); showPanel("rooms"); };
 function segInit(id, attr, cb) {
   $(id).querySelectorAll("button").forEach((b) => (b.onclick = () => {
     $(id).querySelectorAll("button").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
@@ -635,7 +659,9 @@ function renderAll() {
   renderHeader(last);
   const d = shown();
   renderSay(d);
-  if (ptab === "rooms") renderRooms(d);
+  if (selRoom && !d.state.zones[selRoom]) closePanel();
+  renderRoomBar(d);
+  if (selRoom) renderRoomDetail(d);
   renderDevices(last);
 }
 async function tick() {
@@ -669,8 +695,8 @@ function emit(d) {
   if (view === "3d" && window.live3dUpdate) window.live3dUpdate(d);
 }
 function setView(v) {
-  view = v; store.set("view", v); $("turnBtn").hidden = v !== "3d";
-  document.querySelectorAll(".stage .seg [data-view]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.view === v)));
+  view = v; store.set("view", v); $("turnBtn").hidden = v !== "3d"; document.body.classList.toggle("v3d", v === "3d");
+  document.querySelectorAll("#viewSeg [data-view]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.view === v)));
   $("live").hidden = v !== "2d"; $("live3d").hidden = v !== "3d";
   if (v === "3d" && !window.live3dUpdate && !threeLoading) {
     threeLoading = true;
@@ -679,7 +705,7 @@ function setView(v) {
   }
   if (last) emit(shown());
 }
-document.querySelectorAll(".stage .seg [data-view]").forEach((b) => (b.onclick = () => setView(b.dataset.view)));
+document.querySelectorAll("#viewSeg [data-view]").forEach((b) => (b.onclick = () => setView(b.dataset.view)));
 /* Floor picker: a home on several floors shows one floor at a time (layout.floors) */
 window.MIRA_FLOOR = +store.get("floor", 0) || 0;
 let floorsKey = "";
@@ -728,10 +754,10 @@ function paintTurn() {
   b.title = say; b.setAttribute("aria-label", say); b.classList.toggle("off", !turnOn);
 }
 $("turnBtn").onclick = () => { turnOn = !turnOn; store.set("turn", turnOn ? "on" : "off"); paintTurn(); if (window.live3dTurn) window.live3dTurn(turnOn); };
-$("infoBtn").innerHTML = SVG('<circle cx="12" cy="12" r="9.5"/><path d="M12 11v6"/><circle cx="12" cy="7.6" r=".6" fill="currentColor"/>');
 $("infoBtn").onclick = () => { const open = $("legend").hidden; $("legend").hidden = !open; $("infoBtn").setAttribute("aria-expanded", String(open)); fitPop($("legend")); };
 
 document.addEventListener("pointerdown", (e) => { if (!$("legend").hidden && !e.target.closest("#legend, #infoBtn")) closeLegend(); });
+$("legendClose").onclick = () => { closeLegend(); $("infoBtn").focus(); };
 document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("legend").hidden) { closeLegend(); $("infoBtn").focus(); } });
 
 /* wall view: who is where and the plan, full screen (#wall) */
@@ -745,81 +771,35 @@ function applyWall() {
   fitSay();
   setTimeout(() => { drawLanes(); if (last) emit(shown()); }, 50);
 }
-/* Resize the side panel and the timeline by dragging the bars between them and the plan.
- * Dragged nearly shut, or double-clicked, a part hides; the bar stays to bring it back.
- * Sizes are kept on this device. */
-(function splits() {
-  const app = document.querySelector(".app");
-  const parts = {
-    panel: { bar: $("splitPanel"), v: "--pw", min: 280, max: () => app.clientWidth * 0.6, def: 372, key: "pw",
-      at: (e, r) => r.right - e.clientX },
-    tl: { bar: $("splitTl"), v: "--th", min: 90, max: () => app.clientHeight * 0.7, def: null, key: "th",
-      at: (e, r) => r.bottom - e.clientY },
-  };
-  // the plan's canvases follow their own size (ResizeObserver); the timeline redraws on "resize",
-  // at most every 120 ms while dragging and once at the end
-  let redrawAt = 0, redrawTimer = 0;
-  const redraw = (now) => {
-    clearTimeout(redrawTimer);
-    if (now || Date.now() - redrawAt > 120) { redrawAt = Date.now(); dispatchEvent(new Event("resize")); }
-    else redrawTimer = setTimeout(() => redraw(true), 120);
-  };
-  function set(name, px, keep = true) {          // px: a size, 0 hidden, null automatic (the timeline's own height)
-    const p = parts[name];
-    app.classList.toggle(name === "panel" ? "no-panel" : "no-tl", px === 0);
-    if (px) app.style.setProperty(p.v, Math.round(px) + "px"); else app.style.removeProperty(p.v);
-    if (keep) store.set(p.key, px == null ? "" : String(Math.round(px)));
-    if (px) p.last = px;
-    p.bar.setAttribute("aria-valuetext", px === 0 ? "hidden" : px ? Math.round(px) + " px" : "automatic");
-    redraw();
-  }
-  // an event picked for replay: the timeline it plays on comes back if it was hidden
-  window.showTimeline = () => { if (app.classList.contains("no-tl")) set("tl", parts.tl.last || null); };
-  for (const [name, p] of Object.entries(parts)) {
-    const saved = store.get(p.key, "");
-    if (saved !== "") set(name, Math.min(+saved, p.max()) || 0, false);
-    p.bar.addEventListener("pointerdown", (e) => {
-      if (e.button) return;
-      e.preventDefault();
-      try { p.bar.setPointerCapture(e.pointerId); } catch (err) { /* the window listeners below still follow it */ }
-      p.bar.classList.add("drag"); document.body.classList.add("splitting");
-      const r = app.getBoundingClientRect();
-      // the size follows the pointer from where it was grabbed (no jump on the first move)
-      const el = name === "panel" ? document.querySelector(".panel") : document.querySelector(".timeline");
-      const hidden = app.classList.contains(name === "panel" ? "no-panel" : "no-tl");
-      const start = hidden ? 0 : (name === "panel" ? el.offsetWidth : el.offsetHeight), grab = p.at(e, r);
-      let frame = 0, want = start, moved = false;
-      const apply = (keep) => set(name, want < p.min * 0.6 ? 0 : Math.min(p.max(), Math.max(p.min, want)), keep);
-      const move = (ev) => {
-        if (ev.pointerId !== e.pointerId) return;
-        want = start + p.at(ev, r) - grab; moved = moved || Math.abs(want - start) > 2;
-        if (moved && !frame) frame = requestAnimationFrame(() => { frame = 0; apply(false); });
-      };
-      const up = (ev) => {
-        if (ev.pointerId !== e.pointerId) return;
-        removeEventListener("pointermove", move); removeEventListener("pointerup", up); removeEventListener("pointercancel", up);
-        p.bar.removeEventListener("lostpointercapture", up);
-        cancelAnimationFrame(frame); frame = 0;
-        p.bar.classList.remove("drag"); document.body.classList.remove("splitting");
-        if (moved) { apply(true); redraw(true); }                    // kept once, at the end
-      };
-      addEventListener("pointermove", move); addEventListener("pointerup", up); addEventListener("pointercancel", up);
-      p.bar.addEventListener("lostpointercapture", up);
-    });
-    p.bar.addEventListener("dblclick", () => {
-      const hidden = app.classList.contains(name === "panel" ? "no-panel" : "no-tl");
-      set(name, hidden ? (p.last || p.def) : 0);
-    });
-    p.bar.addEventListener("keydown", (e) => {
-      const grow = { panel: ["ArrowLeft", "ArrowRight"], tl: ["ArrowUp", "ArrowDown"] }[name];
-      if (!grow.includes(e.key)) return;
-      e.preventDefault();
-      const el = name === "panel" ? document.querySelector(".panel") : document.querySelector(".timeline");
-      const cur = app.classList.contains(name === "panel" ? "no-panel" : "no-tl") ? 0 : (name === "panel" ? el.offsetWidth : el.offsetHeight);
-      const next = cur + (e.key === grow[0] ? 30 : -30);
-      set(name, next < p.min ? (e.key === grow[0] ? p.min : 0) : Math.min(p.max(), next));
-    });
-  }
+/* The side panel's width, kept on this device: dragged by its edge, or with the arrow keys on it.
+ * The Week needs more room than the others, so it has its own. */
+const PANEL = { key: () => (ptab === "week" ? "pwWeek" : "pwSide"), def: () => (ptab === "week" ? 600 : 360), min: 300, max: () => document.querySelector(".app").clientWidth * 0.7 };
+function sizePanel(px) {
+  const w = Math.round(Math.max(PANEL.min, Math.min(PANEL.max(), px || +store.get(PANEL.key(), 0) || PANEL.def())));
+  document.querySelector(".app").style.setProperty("--pw", w + "px");
+  if (px) store.set(PANEL.key(), w);
+  requestAnimationFrame(() => { drawRoomLanes(); drawDevCharts(); });
+}
+(function panelEdge() {
+  const bar = $("splitPanel");
+  bar.addEventListener("pointerdown", (e) => {
+    if (e.button) return;
+    e.preventDefault(); try { bar.setPointerCapture(e.pointerId); } catch (err) { /* finished pointer */ }
+    // the size follows the pointer from where it was grabbed (no jump on the first move)
+    const start = $("panel").offsetWidth, from = e.clientX;
+    bar.classList.add("drag"); document.body.classList.add("splitting");
+    const move = (ev) => { if (ev.pointerId === e.pointerId && Math.abs(ev.clientX - from) > 2) sizePanel(start + from - ev.clientX); };
+    const up = (ev) => {
+      if (ev.pointerId !== e.pointerId) return;
+      for (const [k, f] of [["pointermove", move], ["pointerup", up], ["pointercancel", up]]) removeEventListener(k, f);
+      bar.classList.remove("drag"); document.body.classList.remove("splitting");
+    };
+    for (const [k, f] of [["pointermove", move], ["pointerup", up], ["pointercancel", up]]) addEventListener(k, f);
+  });
+  bar.addEventListener("keydown", (e) => {
+    const by = { ArrowLeft: 30, ArrowRight: -30 }[e.key];
+    if (by) { e.preventDefault(); sizePanel($("panel").offsetWidth + by); }
+  });
 })();
 const WALL_IN = '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>', WALL_OUT = '<path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/>';
 function leaveWall() { history.replaceState(null, "", location.pathname + location.search); applyWall(); if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); }
@@ -847,8 +827,9 @@ async function loadTimeline() {
     if (replay != null) { setReplay.lastMinute = null; setReplay(replay); }
   } catch (e) { /* offline */ }
 }
-segInit("tlRange", "h", (h) => { tlHours = h; store.set("tlHours", h); loadTimeline(); });
-document.querySelectorAll("#tlRange button").forEach((b) => b.setAttribute("aria-pressed", String(+b.dataset.h === tlHours)));
+if (![6, 24].includes(tlHours)) tlHours = 24;
+$("tlRange").value = tlHours;
+$("tlRange").onchange = () => { tlHours = +$("tlRange").value; store.set("tlHours", tlHours); loadTimeline(); };
 setInterval(() => { if (!document.hidden) loadTimeline(); }, 60000);
 
 /* A past minute, from what was stored for it (the server sends each minute's state
@@ -889,13 +870,13 @@ function setReplay(t, ff = false) {
   const hadFocus = $("wallBar").contains(document.activeElement);
   $("wallBar").hidden = isLive; $("wallReplay").hidden = !isLive;
   if (isLive && hadFocus) $("wallReplay").focus();
-  $("tlTime").textContent = isLive ? "Live" : fmtReplay(t) + (ff ? ", skipping a quiet stretch" : "");
+  document.body.classList.toggle("replaying", !isLive);
   $("lanes").setAttribute("aria-valuetext", isLive ? "Live" : fmtReplay(t));
-  if (isLive) { stopPlay(); setReplay.lastMinute = null; if (last) emit(last); renderAll(); drawLanes(); return; }
+  if (isLive) { stopPlay(); setReplay.lastMinute = null; if (last) emit(last); renderAll(); paintHead(); return; }
   const minute = Math.floor(t / 60);
   const d = replayState(t);
   const any = d && Object.values(d.state.zones).some((z) => z.state !== "nodata");
-  $("replayTag").textContent = any ? "Replay, " + fmtReplay(t) : "No data recorded, " + fmtReplay(t);
+  $("replayTag").textContent = (any ? "Replay, " : "No data recorded, ") + fmtReplay(t) + (ff ? ", skipping a quiet stretch" : "");
   if (minute !== setReplay.lastMinute) {
     setReplay.lastMinute = minute; emit(d);
     // the side panel at most 4 times a second while playing (the plan follows every minute)
@@ -904,12 +885,20 @@ function setReplay(t, ff = false) {
     if (!playing || since > 250) { setReplay.panelAt = performance.now(); renderAll(); }
     else setReplay.panelTimer = setTimeout(() => { setReplay.panelAt = performance.now(); renderAll(); }, 250 - since);
   }
-  drawLanes();
+  paintHead();
+}
+/* The replayed minute, as a line across the timeline and every room's own (app.css draws it at --ph). */
+function paintHead() {
+  if (replay != null) { const { start, end } = tlSpan(); document.querySelector(".app").style.setProperty("--ph", Math.max(0, Math.min(100, (100 * (replay - start)) / (end - start))).toFixed(2) + "%"); }
+  drawStrip();
 }
 function jumpTo(t) {
-  if (window.showTimeline) window.showTimeline();
-  if (!tl || t < tl.start) { tlHours = 24; document.querySelectorAll("#tlRange button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.h === "24"))); }
-  if (now() - t > 24 * 3600) { $("tlTime").textContent = "Replay only covers the last 24 hours"; return; }
+  if (matchMedia("(max-width: 999px)").matches) { closePanel(); scrollTo({ top: 0, behavior: "smooth" }); }     // the panel covers the plan there
+  if (now() - t > 24 * 3600) {
+    if (replay == null) { $("replayTag").textContent = "Replay only covers the last 24 hours"; $("replayTag").hidden = false; setTimeout(() => { if (replay == null) $("replayTag").hidden = true; }, 4000); }
+    return;
+  }
+  if (!tl || t < tl.start) { tlHours = 24; $("tlRange").value = 24; }
   stopPlay();
   const go = () => setReplay(Math.max(tl ? tl.start : 0, Math.min(t, now() - 60)));
   if (!tl || t < tl.start) loadTimeline().then(go); else go();
@@ -930,56 +919,41 @@ function stateRuns(z, start, end) {
   return out;
 }
 
-/* lanes: one row per room, a bar per minute of movement (tall) or use (low); the home on top */
-let lanesGeo = null;
-function drawLanes() {
-  drawStrip();
-  const cv = $("lanes"), w = cv.clientWidth;
-  if (!w || !last) return;
-  const r = devicePixelRatio || 1, live = Object.keys(last.state.zones);
-  // rooms that no longer exist keep a lane while they have history in the range
-  const gone = tl ? Object.keys(tl.zones).filter((z) => !live.includes(z) && tl.zones[z].some((row) => row.state !== "empty")) : [];
-  const lanes = [HOME_LANE].concat(live, gone), lane = 22, top = 2, h = top + lanes.length * lane + 22;
-  const laneY = (i) => top + i * lane;
-  cv.style.height = h + "px"; cv.width = w * r; cv.height = h * r;
+/* the whole home on one line: every room's runs; movement last, so a room in use never hides it */
+function homeRuns(start, end) {
+  const runs = Object.keys((tl && tl.zones) || {}).flatMap((z) => stateRuns(z, start, end)), of = (st) => runs.filter((q) => q.state === st);
+  return [...of("occupied"), ...of("movement")];
+}
+/* One stretch of time as a lane on a canvas, with the hours under it if asked. A bar is never
+ * thinner than `thin` pixels: a visit of a minute still shows in a room's small lane. */
+function drawTime(cv, runs, { hours = false, bands = [], thin = 1 } = {}) {
+  const w = cv.clientWidth, h = cv.clientHeight;
+  if (!w || !h) return;
+  const r = devicePixelRatio || 1, lane = hours ? h - 20 : h, { start, end } = tlSpan(), X = (t) => ((t - start) / (end - start)) * w;
+  cv.width = Math.round(w * r); cv.height = Math.round(h * r);
   const c = cv.getContext("2d"); c.scale(r, r);
-  c.font = `400 14px ${FONT}`; c.textBaseline = "alphabetic";
-  const left = Math.min(w * 0.3, 150, Math.max(...lanes.map((z) => c.measureText(z).width)) + 16);
-  const fit = (z) => { if (c.measureText(z).width <= left - 10) return z; let t = z; while (t && c.measureText(t + "…").width > left - 10) t = t.slice(0, -1); return t + "…"; };
-  const { start, end } = tlSpan();
-  const X = (t) => left + ((t - start) / (end - start)) * (w - left - 2);
-  lanesGeo = { left, w, start, end, top, lane, lanes, X, laneY };
-  const mut = css("--mut"), fg = css("--fg"), line = css("--line"), acc = css("--accent");
-  // calibrations: a faint band across every row (they are not a room's or the home's event)
-  for (const [a, b] of calibrations(start, end)) { c.fillStyle = acc; c.globalAlpha = 0.08; c.fillRect(X(Math.max(a, start)), top, Math.max(2, X(b) - X(Math.max(a, start))), lanes.length * lane); c.globalAlpha = 1; }
-  lanes.forEach((z, i) => {
-    const y = laneY(i) + lane - 1;
-    c.textAlign = "left"; c.fillStyle = !i || gone.includes(z) ? mut : fg; c.font = `${z === selRoom ? 600 : 400} 14px ${FONT}`;
-    c.fillText(fit(z), 0, y - 5);
-    c.fillStyle = line; c.fillRect(left, y, w - left, 1);
-    if (!i) {                                                       // the home: a line while someone is there, "away" in the gaps
-      const spans = ((tl && tl.home) || []).filter(([a, b]) => b > start && a < end).map(([a, b]) => [Math.max(a, start), Math.min(b, end)]);
-      c.fillStyle = mut;
-      for (const [a, b] of spans) c.fillRect(X(a), y - 3, Math.max(1, X(b) - X(a)), 3);
-      c.font = `400 13px ${FONT}`;
-      let from = start; const said = c.measureText("away").width + 10;
-      if (tl) for (const [a, b] of spans.concat([[end, end]])) { if (X(a) - X(from) > said) c.fillText("away", X(from) + 5, y - 5); from = b; }
-      return;
-    }
-    for (const q of stateRuns(z, start, end)) laneBar(c, q.state, X(q.a), Math.max(1, X(q.b) - X(q.a)), y);
-  });
-  // hour labels
-  c.fillStyle = mut; c.font = `400 13px ${FONT}`; c.textAlign = "center";
-  const step = tlHours <= 6 ? 3600 : 3 * 3600, d0 = new Date(start * 1000); d0.setMinutes(0, 0, 0);
-  while (d0.getTime() / 1000 < start || (step > 3600 && d0.getHours() % 3)) d0.setHours(d0.getHours() + 1);
-  let lastEnd = left - 8;                                     // a narrow screen: skip labels that would touch
-  for (let t = d0.getTime() / 1000; t < end; t += step) {
-    const label = new Date(t * 1000).toLocaleTimeString([], { hour: "numeric" }), x = X(t), half = c.measureText(label).width / 2;
-    if (x + half < w && x - half > lastEnd + 8) { c.fillText(label, x, h - 5); lastEnd = x + half; }
+  c.fillStyle = css("--chip"); c.fillRect(0, 0, w, lane);
+  for (const [a, b] of bands) { c.fillStyle = css("--accent"); c.globalAlpha = 0.12; c.fillRect(X(Math.max(a, start)), 0, Math.max(2, X(b) - X(Math.max(a, start))), lane); c.globalAlpha = 1; }
+  for (const q of runs) { const wide = Math.max(thin, X(q.b) - X(q.a)); laneBar(c, q.state, Math.min(X(q.a), w - wide), wide, lane, lane); }
+  if (!hours) return;
+  c.fillStyle = css("--mut"); c.font = `400 13px ${FONT}`; c.textAlign = "center"; c.textBaseline = "alphabetic";
+  const step = (tlHours <= 6 ? 1 : w < 420 ? 6 : 3), d0 = new Date(start * 1000); d0.setMinutes(0, 0, 0);
+  while (d0.getTime() / 1000 < start || d0.getHours() % step) d0.setHours(d0.getHours() + 1);
+  let lastEnd = -8;                                           // a narrow lane: skip labels that would touch
+  for (let t = d0.getTime() / 1000; t < end; t += step * 3600) {
+    const label = fmtTime(t), x = X(t), half = c.measureText(label).width / 2;
+    if (x + half < w && x - half > lastEnd + 8) { c.fillText(label, x, h - 4); lastEnd = x + half; }
   }
-  // playhead
-  const px = Math.min(w - 2, replay == null ? X(end) : X(replay));
-  c.fillStyle = acc; c.fillRect(px, 0, 2, top + lanes.length * lane);
+}
+function drawLanes() {
+  const { start, end } = tlSpan();
+  drawTime($("lanes"), homeRuns(start, end), { hours: true, bands: calibrations(start, end) });
+  drawRoomLanes(); paintHead();
+}
+function drawRoomLanes() {
+  const { start, end } = tlSpan();
+  document.querySelectorAll("#roomBar .rm").forEach((b) => drawTime(b.querySelector("canvas"), stateRuns(b.dataset.z, start, end), { thin: 2 }));
+  if (selRoom && $("rdLane")) drawTime($("rdLane"), stateRuns(selRoom, start, end), { hours: true });
 }
 /* [start, end] of each calibration in the range, from its started / finished events. */
 function calibrations(start, end) {
@@ -991,29 +965,14 @@ function calibrations(start, end) {
   if (from != null) out.push([from, last && last.state.calibrating ? end : from + 60]);
   return out.filter(([a, b]) => b >= start && a <= end);
 }
-function laneTime(clientX) {
-  const g = lanesGeo, b = $("lanes").getBoundingClientRect(), x = clientX - b.left;
-  return g.start + Math.max(0, Math.min(1, (x - g.left) / (g.w - g.left - 2))) * (g.end - g.start);
-}
-let dragging = false;
-$("lanes").addEventListener("pointerdown", (e) => {
-  if (!lanesGeo) return;
-  const b = $("lanes").getBoundingClientRect(), x = e.clientX - b.left, y = e.clientY - b.top;
-  if (x < lanesGeo.left - 4) { const i = lanesGeo.lanes.findIndex((_, k) => y >= lanesGeo.laneY(k) && y < lanesGeo.laneY(k) + lanesGeo.lane), z = lanesGeo.lanes[i]; if (z && last.state.zones[z]) openRoom(z); return; }
-  stopPlay(); dragging = true;
-  try { $("lanes").setPointerCapture(e.pointerId); } catch (err) { /* synthetic or finished pointer */ }
-  const t = laneTime(e.clientX); setReplay(t > lanesGeo.end - 90 ? null : t);
-});
+/* pointing at the timeline: which rooms were in use then, or who came or left */
 $("lanes").addEventListener("pointermove", (e) => {
-  if (!lanesGeo) return;
-  if (dragging) { const t = laneTime(e.clientX); setReplay(t > lanesGeo.end - 90 ? null : t); return; }
-  const b = $("lanes").getBoundingClientRect(), x = e.clientX - b.left, y = e.clientY - b.top;
-  $("lanes").style.cursor = x < lanesGeo.left - 4 ? "pointer" : "ew-resize";
-  // the home's row: who came or left, near the pointer
-  const ev = y < lanesGeo.top + lanesGeo.lane && tlEvents.find((q) => (q.kind === "arrive" || q.kind === "leave") && Math.abs(lanesGeo.X(q.t) - x) < 7);
-  $("lanes").title = ev ? `${ev.detail}, ${when(ev.t)}` : "";
+  if (!tl || e.buttons) return;
+  const b = $("lanes").getBoundingClientRect(), { start, end } = tlSpan(), t = start + ((e.clientX - b.left) / b.width) * (end - start), near = ((end - start) / b.width) * 5;
+  const ev = tlEvents.find((q) => (q.kind === "arrive" || q.kind === "leave") && Math.abs(q.t - t) < near);
+  const busy = roomOrder(Object.keys(tl.zones)).filter((z) => stateRuns(z, start, end).some((q) => q.state !== "empty" && q.state !== "nodata" && q.a <= t + near && q.b >= t - near));
+  $("lanes").title = [when(t), ev && ev.detail, busy.join(", ")].filter(Boolean).join(" · ");
 });
-addEventListener("pointerup", () => { dragging = false; });
 function timeKeys(e) {
   const { start, end } = tlSpan(), cur = replay ?? end, step = 300;
   if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) return;
@@ -1022,7 +981,6 @@ function timeKeys(e) {
   else if (e.key === "ArrowRight") setReplay(cur + step >= end - 90 ? null : cur + step);
   else setReplay(e.key === "End" ? null : firstRecorded() || start);
 }
-$("lanes").addEventListener("keydown", timeKeys);
 function firstRecorded() {
   let first = Infinity;
   if (tl) for (const rows of Object.values(tl.zones)) if (rows.length) first = Math.min(first, rows[0].t);
@@ -1067,8 +1025,8 @@ async function startPlay(dir) {
 const togglePlay = () => (playing ? stopPlay() : startPlay(1));
 $("playBtn").onclick = togglePlay;
 function paintPlay() {
-  $("playBtn").textContent = playing ? "Pause" : "Replay";
-  const say = playing ? "Pause" : "Play";
+  const say = playing ? "Pause" : "Play", big = playing ? "Pause (space)" : "Replay (space). Quiet stretches are skipped quickly.";
+  if ($("playBtn").title !== big) { $("playBtn").innerHTML = SVG(playing ? ICON_PAUSE : ICON_PLAY); $("playBtn").title = big; $("playBtn").setAttribute("aria-label", playing ? "Pause" : "Replay"); }
   if ($("wallPlay").title !== say) { $("wallPlay").innerHTML = SVG(playing ? ICON_PAUSE : ICON_PLAY); $("wallPlay").title = say; $("wallPlay").setAttribute("aria-label", say); }
   $("wallRew").setAttribute("aria-pressed", String(playing && playDir < 0));
 }
@@ -1092,14 +1050,12 @@ function drawStrip() {
   const c = cv.getContext("2d"), { start, end } = tlSpan(), X = (t) => ((t - start) / (end - start)) * w, y = h / 2 + 8;
   c.setTransform(r, 0, 0, r, 0, 0); c.clearRect(0, 0, w, h);
   c.fillStyle = css("--line"); c.fillRect(0, y, w, 1);
-  // every room on the same line; movement last, so it is never hidden by a room in use
-  const runs = Object.keys((tl && tl.zones) || {}).flatMap((z) => stateRuns(z, start, end));
-  for (const state of ["occupied", "movement"]) for (const q of runs) if (q.state === state) laneBar(c, state, X(q.a), Math.max(1, X(q.b) - X(q.a)), y);
+  for (const q of homeRuns(start, end)) laneBar(c, q.state, X(q.a), Math.max(1, X(q.b) - X(q.a)), y);
   c.fillStyle = css("--accent"); c.fillRect(Math.max(0, Math.min(w - 2, X(replay) - 1)), y - 22, 2, 28);
 }
-/* Drag along the line; let go at its right end for live (not before: the line would vanish under the finger). */
-(function stripDrag() {
-  const cv = $("wallStrip"); let on = false, want = null;
+/* Drag along the line (this one, or the timeline); let go at its right end for live (not before: the line would vanish under the finger). */
+for (const cv of [$("wallStrip"), $("lanes")]) {
+  let on = false, want = null;
   const go = (e) => {
     const b = cv.getBoundingClientRect(), { start, end } = tlSpan();
     want = start + Math.max(0, Math.min(1, (e.clientX - b.left) / b.width)) * (end - start);
@@ -1110,7 +1066,7 @@ function drawStrip() {
   cv.addEventListener("pointerup", () => { if (on && want > tlSpan().end - 90) setReplay(null); on = false; });
   cv.addEventListener("pointercancel", () => { on = false; });
   cv.addEventListener("keydown", timeKeys);
-})();
+}
 /* a wall tablet left on a paused replay goes back to live: it would show the past as if it were now */
 let touchedAt = Date.now();
 for (const k of ["pointerdown", "pointermove", "keydown", "wheel"]) addEventListener(k, () => { touchedAt = Date.now(); }, { passive: true, capture: true });
@@ -1129,6 +1085,5 @@ if (document.fonts) document.fonts.load(`500 14px ${FONT}`).then(() => { drawLan
 applyTheme(document.documentElement.dataset.theme || "auto");
 paintWaves(); paintNames(); paintRooms(); paintNotifBtn();
 paintTurn(); setView(view);
-showPanel(["rooms", "devices", "events", "week"].includes(ptab) ? ptab : "rooms");
 applyWall();
 tick().then(loadTimeline);

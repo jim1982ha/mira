@@ -32,18 +32,20 @@ try {
   await page.setViewport({ width: 1440, height: 900 });
   await page.goto(url, { waitUntil: "load" }); await wait(5000);
   await shot("1-live");
-  await js(() => document.querySelector(".room")?.click()); await wait(2000);
+  await js(() => document.querySelector(".rm")?.click()); await wait(2000);
   await shot("2-room");
   await js(() => document.querySelector('.ptabs [data-p="devices"]').click()); await wait(800);
   await js(() => document.querySelector("#devList summary")?.click()); await wait(600);
   await shot("3-devices");
-  const b = await page.$eval("#lanes", (g) => { const r = g.getBoundingClientRect(); return [r.right, r.top]; });
-  await page.mouse.click(b[0] - 120, b[1] + 36); await wait(2500);          // a minute about 30 min ago
-  await js(() => document.querySelector('.ptabs [data-p="rooms"]').click()); await wait(1500);
+  const b = await page.$eval("#lanes", (g) => { const r = g.getBoundingClientRect(); return [r.right, r.top, r.width]; });
+  await page.mouse.click(b[0] - b[2] / 12, b[1] + 8); await wait(2500);          // a minute about 30 min ago
+  await js(() => document.querySelector(".rm")?.click()); await wait(1500);
   await shot("4-replay");
-  const why = await js(() => [...document.querySelectorAll("#sayTitle, #roomDetail .why li, #roomList small")].map((e) => e.textContent).join(" "));
+  const why = await js(() => [...document.querySelectorAll("#sayTitle, #roomDetail .why li, .rm .st")].map((e) => e.textContent).join(" "));
   if (why.trim() === "…") errs.push("replay: the room explanation never arrived");
   await js(() => document.getElementById("liveBtn").click());
+  for (const p of ["events", "week"]) { await js((k) => document.querySelector(`.ptabs [data-p="${k}"]`).click(), p); await wait(900); await shot(`4-${p}`); }
+  await js(() => document.getElementById("panelClose").click());
   await js(() => document.querySelector('[data-view="3d"]').click()); await wait(6000);
   await shot("5-3d");
   await js(() => document.querySelector('[data-view="2d"]').click());

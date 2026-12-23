@@ -19,13 +19,19 @@ def _state(zones, phones=None, t=T, **k):
     ({}, {}, "No devices yet", "Add a few"),
     ({"Office": ("learning", None)}, {}, "Getting to know your home", "quiet signal"),
     ({"Office": ("movement", T), "Living Room": ("occupied", T - 300)}, {},
-     "Someone is in the Office and the Living Room", "Movement in the Office right now"),
+     "Movement in the Office", "The Living Room is also in use."),
+    ({"Office": ("movement", T), "Hall": ("occupied", T), "Den": ("empty", None), "Bath": ("empty", None)}, {},
+     "Movement in the Office", "The Hall is also in use. The other 2 rooms are empty."),
+    ({"Office": ("movement", T), "Den": ("empty", None), "Attic": ("learning", None)}, {"Ann": True, "Bo": True, "Cy": False},
+     "Movement in the Office", "The other room is empty. Ann and Bo are home."),
+    ({"Office": ("occupied", T - 300)}, {"Ann": True}, "Someone is in the Office", "Last movement 5 min ago. Ann is home."),
     ({"Office": ("occupied", T - 300)}, {}, "Someone is in the Office", "Last movement 5 min ago"),
-    ({"Emma's room": ("movement", T), "Room 2": ("movement", T)}, {}, "Someone is in Emma's room and Room 2", "Movement"),
+    ({"Emma's room": ("movement", T), "Room 2": ("movement", T)}, {}, "Movement in Emma's room and Room 2", ""),
     ({"Outdoor 2F": ("movement", T), "Onsen Outdoor": ("movement", T)}, {},
-     "Someone is in Outdoor 2F and Onsen Outdoor", "Movement in Outdoor 2F"),
-    ({f"R{c}": ("movement", T) for c in "abcd"}, {}, "Someone is in 4 rooms", "Movement in 4 rooms"),
-    ({"Office": ("empty", T - 600)}, {"Ann": True}, "Home, but no movement in any room", "Last movement in the Office, 10 min ago"),
+     "Movement in Outdoor 2F and Onsen Outdoor", ""),
+    ({f"R{c}": ("movement", T) for c in "abcd"}, {}, "Movement in 4 rooms", ""),
+    ({"Office": ("empty", T - 600)}, {"Ann": True}, "Home, but no movement in any room",
+     "Last movement in the Office, 10 min ago. Ann is home."),
     ({"Office": ("empty", T - 7200)}, {"Ann": False}, "Nobody is home", "Last movement in the Office, {t}"),
     ({"Office": ("empty", None)}, {}, "No movement in any room", ""),
 ])
@@ -38,7 +44,7 @@ def test_the_sentence_says_who_is_where(zones, phones, title, detail):
 def test_a_whole_home_calibration_replaces_the_sentence_but_one_rooms_does_not():
     s = _state({"Office": ("movement", T)})
     assert roomstate.headline({**s, "calibrating": True, "calib_zones": None})["title"] == "Learning the empty home"
-    assert roomstate.headline({**s, "calibrating": True, "calib_zones": ["Hall"]})["title"] == "Someone is in the Office"
+    assert roomstate.headline({**s, "calibrating": True, "calib_zones": ["Hall"]})["title"] == "Movement in the Office"
 
 
 @pytest.mark.parametrize("zones,phones,title,detail", [
@@ -135,7 +141,7 @@ def test_the_story_has_the_words_of_every_replayed_minute(tmp_path):
     s = h.story(T, T + 3000, {"Ann": True}, ["Office"])
     at = lambda runs, m: [r for r in runs if r[0] <= T + 60 * m][-1][1:]  # noqa: E731
     assert at(s["headlines"], 5)[0] == "Home, but no movement in any room"
-    assert at(s["headlines"], 10) == ["Someone was in the Office", "Movement in the Office"]
+    assert at(s["headlines"], 10) == ["Movement in the Office", ""]
     assert at(s["headlines"], 13) == ["Someone was in the Office", "No movement in this minute"]
     assert at(s["headlines"], 35)[0] == "Nobody was home"
     assert at(s["headlines"], 45)[0] == "Home, but no movement in any room"

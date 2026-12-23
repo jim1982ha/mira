@@ -94,11 +94,12 @@ Settings screen saves `config.yaml` there. Secrets come from `.env`, never from
    picture or a 3D model (.glb) of your home, draw and name the rooms, and
    place the router and devices. Until then each room is drawn as a plain
    box; *Sample plan* in the editor gives a starting point.
-4. **Calibrate:** leave the rooms empty and press **Calibrate**. 10 minutes is a good
+4. **Calibrate:** leave the rooms empty and press the calibrate icon (a house with a signal in it,
+   in the top bar), then *The whole home*. 10 minutes is a good
    start; choose any length up to 12 hours. *When* matters more than how long: signals
    can be calm in the day and restless in the evening, so a long one that spans such
    hours teaches MIRA more. **End now** ends one early and can keep what it learnt
-   (from 5 minutes on). Use the **▾** next to it to calibrate one room while you are in
+   (from 5 minutes on). Pick one room instead to calibrate it while you are in
    another. Without a calibration MIRA learns a baseline on its own, but a deliberate
    one is better. Calibrate again after moving furniture or devices.
    **What stops a calibration:** restarting MIRA (an add-on update or restart,
@@ -189,12 +190,19 @@ directly with its read-only account.
 ### Live view
 
 It answers one question first: **who is where, right now?** A sentence says it
-("Someone is in the Office and the Living Room"), beside the floor plan (2D or
-3D), with a timeline of every room below. A side panel has four tabs:
+("Movement in the Office. The Hall is also in use. The other 3 rooms are empty."),
+over the floor plan (2D or 3D), which has the whole width of the page. Under it:
 
-- **Rooms**: each room's state and since when, rooms in use first. Open one for
-  the reasons in plain words, how disturbed its Wi-Fi is, its devices and its
-  last visits. The score and threshold are under *Numbers*.
+- **The timeline**: the whole home on one line, with the replay button.
+- **The rooms**: every room, always in the same place (floor by floor, by name),
+  with its own small timeline and its state, or since when it is empty. They share
+  one line; a phone or an upright tablet needs several.
+
+A side panel, closed until you ask for it, slides over the plan (Esc or × closes it):
+
+- **A room** (click it in the bar or on the plan): the reasons in plain words, its last
+  visits and its devices. How disturbed its Wi-Fi is, its score and the threshold
+  are under *Numbers*.
 - **Devices**: every Wi-Fi device and sensor, those that need a look first, with
   a verdict (Working, Learning, Too few readings, Signal never changes...).
   Opening one zooms the plan onto it.
@@ -204,8 +212,8 @@ It answers one question first: **who is where, right now?** A sentence says it
 
 The sentences, room states, explanations and device verdicts are decided by the
 server (`roomstate.py`, `devicestate.py`); the page only draws them, so live
-view, replay and Home Assistant always agree. The top bar shows a notice only
-when something needs you, and Calibrate stands out only until a first calibration.
+view, replay and Home Assistant always agree. A notice shows under the sentence only
+when something needs you, and the calibrate icon stands out only until a first calibration.
 
 Each colour has one job: **orange** is movement, **green** is a room in use,
 **red** is a fault (a device MIRA can't hear), thin **blue** lines are the
@@ -215,17 +223,16 @@ crosses it, it swells, bends and turns orange. A thin **amber** path is changing
 enough to count as movement. Sensors are hexagons. Each room
 shows a figure (1.80 m tall in a 3D model): **walking** when there's movement,
 **standing** when the room is still in use, nothing when it's empty. In 3D, the
-part of a path hidden behind a wall shows as a faint dashed line. The ⓘ button
-explains the drawing.
+part of a path hidden behind a wall shows as a faint dashed line. Click the MIRA
+logo for what the drawing means.
 
-Drag the line between the plan and the side panel, or above the timeline, to
-resize them; double-click it to hide or show them.
+Drag the left edge of the side panel to resize it.
 
-**Wall view** (the button right of ⓘ): the home's state in large letters
+**Wall view** (the last button of the top bar): the home's state in large letters
 ("Movement", "In use", "All quiet", "Nobody is home") with the rooms under it, the time and
 the plan, filling the screen, for a wall tablet. Esc or the same button leaves
 it. Opening MIRA at `…/#wall` starts in it. **Replay** there opens a rewind button,
-play / pause and the last 6 or 24 hours (as chosen under the timeline) on one line,
+play / pause and the last 6 or 24 hours (as chosen beside the timeline) on one line,
 all rooms together, to drag along. **Back to live**, or 5 minutes paused without a
 touch, returns to now.
 
@@ -310,18 +317,18 @@ can be up to 80 MB.
   * keys: arrows or W A S D pan, Shift + arrows or Q / E rotate and tilt,
     + / − zoom.
 
-  It turns slowly on its own when left alone for 15 s. The button left of ⓘ (also in the
+  It turns slowly on its own when left alone for 15 s. The button right of **Display** (also in the
   wall view) turns that on or off; each browser remembers its choice.
-* **Timeline and replay:** one lane per room for the last 6 or 24 hours, tall
-  orange for movement and low green for in use, with the home on top (*away* in
-  the gaps). Click or drag to replay a minute: the sentence, the plan, the rooms
-  and their explanations show what was recorded then. **Replay** plays it: busy
+* **Timeline and replay:** the last 6 or 24 hours, tall orange for movement and low
+  green for in use: the whole home on one line, and each room's own in the rooms bar.
+  Click or drag it to replay a minute: the sentence, the plan, the rooms and their
+  explanations show what was recorded then. The round button plays it: busy
   stretches at 6 minutes a second, quiet ones at 90. **Back to live** returns to now.
 * **Display** menu: show or hide the room names (with their state; in 3D, names
   that would overlap take turns), the device names and the Wi-Fi waves. During
   replay the waves are dimmed so people stay visible.
-* **Week tab:** the busy hours, averaged over 7 days.
-* **Events tab:** visits, phones arriving or leaving, calibrations. You can pick
+* **Week:** the busy hours, averaged over 7 days.
+* **Events:** visits, phones arriving or leaving, calibrations. You can pick
   one room. "Enable notifications" shows alerts while the app is open.
 * History is stored in `data/history.db` (SQLite, 30 days by default, see
   `history_days`).
@@ -407,7 +414,7 @@ start-up (the add-on's Log tab, or `docker logs mira`).
 
 These sensors are combined with the UDR results per room: either source can
 flag movement, and the room's score is the highest of them. They show up in
-the Live view as hexagons (CSI) or radar markers, and in the Devices tab.
+the Live view as hexagons (CSI) or radar markers, and in the Devices panel.
 
 ### Backup and moving to another machine
 
