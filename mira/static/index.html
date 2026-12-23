@@ -93,7 +93,7 @@ try{const t=localStorage.getItem('mira.theme');if(['auto','light','dark'].includ
         <button id="wallRew" class="btn bare icon"></button>
         <button id="wallPlay" class="btn bare icon"></button>
         <canvas id="wallStrip" tabindex="0" role="slider" aria-label="Replay time. Left and right arrows move by 5 minutes."></canvas>
-        <span id="wallAgo" class="mut"></span>
+        <span id="wallWhen" class="mut"></span>
         <button id="wallLive" class="btn">Back to live</button>
       </div>
       <div class="dispwrap">
@@ -104,6 +104,7 @@ try{const t=localStorage.getItem('mira.theme');if(['auto','light','dark'].includ
           <label class="dm-row"><span><b>Waves</b><small>the Wi-Fi signal paths</small></span><input id="wavesChk" type="checkbox" class="st-switch"></label>
         </div>
       </div>
+      <button id="turnBtn" class="btn bare icon" hidden></button>
       <button id="infoBtn" class="btn bare icon" aria-expanded="false" aria-controls="legend" aria-label="What the drawing means" title="What the drawing means"></button>
       <button id="wallBtn" class="btn bare icon" aria-label="Wall view" title="Wall view"></button>
     </div>

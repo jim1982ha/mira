@@ -19,6 +19,7 @@ let selRoom = null;         // room open in the panel
 let ptab = store.get("ptab", "rooms");
 let view = store.get("view", "2d");
 let wavesOn = store.get("waves2", "on") !== "off";            // new key: everyone starts with waves on
+let turnOn = store.get("turn", matchMedia("(prefers-reduced-motion: reduce)").matches ? "off" : "on") === "on";   // the 3D view turns when left alone
 let namesOn = store.get("names", "off") === "on";             // device names on the plans
 let roomsOn = store.get("rooms", "on") === "on";              // room names (and state) on the plans
 
@@ -667,7 +668,7 @@ function emit(d) {
   if (view === "3d" && window.live3dUpdate) window.live3dUpdate(d);
 }
 function setView(v) {
-  view = v; store.set("view", v);
+  view = v; store.set("view", v); $("turnBtn").hidden = v !== "3d";
   document.querySelectorAll(".stage .seg [data-view]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.view === v)));
   $("live").hidden = v !== "2d"; $("live3d").hidden = v !== "3d";
   if (v === "3d" && !window.live3dUpdate && !threeLoading) {
@@ -718,6 +719,14 @@ function paintRooms() {
   if (window.live3dRooms) window.live3dRooms(roomsOn);
 }
 $("roomsChk").onchange = (e) => { roomsOn = e.target.checked; store.set("rooms", roomsOn ? "on" : "off"); paintRooms(); };
+/* the 3D view's slow turn: struck through when off */
+function paintTurn() {
+  window.MIRA_TURN = turnOn;                                     // the 3D view reads it when it loads
+  const b = $("turnBtn"), say = turnOn ? "Stop the 3D view turning by itself" : "Let the 3D view turn by itself";
+  b.innerHTML = SVG('<path d="M12 2.5v5M12 16.5v5"/><path d="M8 8.3C4.8 8.9 2.5 10.3 2.5 12c0 2.4 4.3 4.3 9.5 4.3s9.5-1.9 9.5-4.3c0-1.7-2.3-3.1-5.5-3.7"/><path d="m18.7 5.6-3 2.6 2.7 2.9"/>' + (turnOn ? "" : '<path d="M4 3.5 20 20.5"/>'));
+  b.title = say; b.setAttribute("aria-label", say); b.classList.toggle("off", !turnOn);
+}
+$("turnBtn").onclick = () => { turnOn = !turnOn; store.set("turn", turnOn ? "on" : "off"); paintTurn(); if (window.live3dTurn) window.live3dTurn(turnOn); };
 $("infoBtn").innerHTML = SVG('<circle cx="12" cy="12" r="9.5"/><path d="M12 11v6"/><circle cx="12" cy="7.6" r=".6" fill="currentColor"/>');
 $("infoBtn").onclick = () => { const open = $("legend").hidden; $("legend").hidden = !open; $("infoBtn").setAttribute("aria-expanded", String(open)); fitPop($("legend")); };
 
@@ -866,11 +875,7 @@ function replayState(t) {
   return { ...live, scores: {}, state: { ...live.state, zones, anchors, csi, calibrating: false } };
 }
 
-function agoText(t) {
-  const m = Math.round((now() - t) / 60);
-  return m < 60 ? `${m} min ago` : `${Math.floor(m / 60)} h ${m % 60} min ago`;
-}
-const fmtReplay = (t) => `${when(t)}, ${agoText(t)}`;
+const fmtReplay = (t) => `${dayLabel(t)} ${fmtTime(t)}`;      // the moment itself, always with its day
 function setReplay(t, ff = false) {
   replay = t;
   const isLive = t == null;
@@ -885,7 +890,7 @@ function setReplay(t, ff = false) {
   const minute = Math.floor(t / 60);
   const d = replayState(t);
   const any = d && Object.values(d.state.zones).some((z) => z.state !== "nodata");
-  $("replayTag").textContent = any ? "Replay, " + when(t) : "No data recorded at " + fmtTime(t);
+  $("replayTag").textContent = any ? "Replay, " + fmtReplay(t) : "No data recorded, " + fmtReplay(t);
   if (minute !== setReplay.lastMinute) {
     setReplay.lastMinute = minute; emit(d);
     // the side panel at most 4 times a second while playing (the plan follows every minute)
@@ -1075,7 +1080,8 @@ $("wallLive").onclick = () => setReplay(null);
 function drawStrip() {
   const cv = $("wallStrip"), w = cv.clientWidth, h = cv.clientHeight;
   if (!w || replay == null) return;
-  $("wallAgo").textContent = agoText(replay); cv.setAttribute("aria-valuetext", fmtReplay(replay));
+  $("wallWhen").textContent = fmtReplay(replay); $("wallClock").textContent = fmtTime(replay);
+  cv.setAttribute("aria-valuetext", fmtReplay(replay));
   const r = devicePixelRatio || 1, W = Math.round(w * r), H = Math.round(h * r);
   if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
   const c = cv.getContext("2d"), { start, end } = tlSpan(), X = (t) => ((t - start) / (end - start)) * w, y = h / 2 + 8;
@@ -1117,7 +1123,7 @@ if (document.fonts) document.fonts.load(`500 14px ${FONT}`).then(() => { drawLan
 /* ---------------- start ---------------- */
 applyTheme(document.documentElement.dataset.theme || "auto");
 paintWaves(); paintNames(); paintRooms(); paintNotifBtn();
-setView(view);
+paintTurn(); setView(view);
 showPanel(["rooms", "devices", "events", "week"].includes(ptab) ? ptab : "rooms");
 applyWall();
 tick().then(loadTimeline);

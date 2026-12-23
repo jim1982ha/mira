@@ -308,7 +308,8 @@ can be up to 80 MB.
   * keys: arrows or W A S D pan, Shift + arrows or Q / E rotate and tilt,
     + / − zoom.
 
-  It turns slowly on its own when left alone for 15 s.
+  It turns slowly on its own when left alone for 15 s. The button left of ⓘ (also in the
+  wall view) turns that on or off; each browser remembers its choice.
 * **Timeline and replay:** one lane per room for the last 6 or 24 hours, tall
   orange for movement and low green for in use, with the home on top (*away* in
   the gaps). Click or drag to replay a minute: the sentence, the plan, the rooms

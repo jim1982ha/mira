@@ -37,7 +37,8 @@ rain sensor and your outdoor rooms) makes outdoor Wi-Fi devices need twice
 the change while it rains.
 
 The Live view says who is where in one sentence, beside a 2D / 3D plan, a
-timeline with replay, and side tabs (Rooms, Devices, Events, Week). Orange is
+timeline with replay, and side tabs (Rooms, Devices, Events, Week). The button left
+of ⓘ stops or starts the 3D view turning by itself. Orange is
 movement, green a room in use, red a fault. The button right of ⓘ opens the
 **wall view**: the sentence, the time and the plan in full screen, for a wall
 tablet (Esc leaves it); its **Replay** button plays, pauses and rewinds the day. On a phone, Calibrate is in Settings → Detection.

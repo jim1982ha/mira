@@ -51,6 +51,7 @@ summary::-webkit-details-marker { display: none; }
 .btn.bare { border-color: transparent; background: none; padding-inline: 8px; }
 .btn.bare:hover { background: var(--chip); }
 .btn.icon { width: 36px; padding: 0; }
+#turnBtn.off { color: var(--mut); }
 .btn.del { color: var(--bad); }
 .btn.danger-fill { background: var(--bad); border-color: var(--bad); color: var(--card); }
 .btn[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
@@ -400,7 +401,7 @@ body.wall .tools .btn { min-height: 44px; } body.wall .tools .btn.icon { width: 
 #wallRew[aria-pressed="true"] { border-color: transparent; box-shadow: none; background: var(--chip); }
 .wallbar { flex: 1; min-width: 0; display: flex; align-items: center; gap: 4px; margin-left: 24px; }
 #wallStrip { flex: 1; min-width: 0; width: 0; height: 44px; margin: 0 16px 0 12px; cursor: ew-resize; touch-action: none; }
-#wallAgo { min-width: 9em; margin-right: 12px; text-align: right; white-space: nowrap; }
+#wallWhen { min-width: 9.5em; font-variant-numeric: tabular-nums; margin-right: 12px; text-align: right; white-space: nowrap; }
 
 /* ---------- tablets and phones: one column, the sentence first ---------- */
 @media (max-width: 999px) {
@@ -431,7 +432,7 @@ body.wall .tools .btn { min-height: 44px; } body.wall .tools .btn.icon { width: 
   body.wall .tools { padding-inline: 16px 8px; }
   .wallbar { order: 1; flex: 1 0 100%; margin: 0 0 0 -12px; }                /* a phone: a row of its own */
   body.wall .tools:has(#wallBar:not([hidden])) .grow { display: block; }
-  #wallStrip { margin-inline: 8px 12px; } #wallAgo { display: none; }
+  #wallStrip { margin-inline: 8px 12px; } #wallWhen { display: none; }
   .l3-dev { display: none; }
   input:not([type="checkbox"], [type="radio"], [type="range"]), select, .st-edit input, .st-edit select { font-size: 16px; }   /* iOS zooms into smaller fields */
   .st-body { padding: 18px 16px 40px; }

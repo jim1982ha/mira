@@ -29,7 +29,7 @@ host.appendChild(labels.domElement);
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 500);
 // navigation as on the VESTA map: drag pans, Shift + drag rotates and tilts, the wheel zooms (nav3d.js)
-const controls = createNav(camera, renderer.domElement, { minDist: 6, maxDist: 60, autoRotate: !reduce,
+const controls = createNav(camera, renderer.domElement, { minDist: 6, maxDist: 60, autoRotate: !!window.MIRA_TURN,
   active: () => host.offsetParent !== null && !document.hidden });
 
 const hemi = new THREE.HemisphereLight(0xffffff, 0x223344, 1.1); scene.add(hemi);
@@ -659,6 +659,7 @@ window.live3dFocus = (kind, key) => {                             // a device pi
   if (p) controls.glide(p, world.hasModel ? 4 * world.metre : Math.max(6, world.span * 0.35));
 };
 window.live3dCamera = () => ({ target: controls.target.toArray(), position: camera.position.toArray() });   // read-only: tests, support
+window.live3dTurn = (on) => controls.setTurn(on);
 window.live3dWaves = (m) => { waves = m; };
 window.live3dNames = (on) => { labels.domElement.classList.toggle("no-names", !on); };
 window.live3dNames(!!window.MIRA_NAMES);

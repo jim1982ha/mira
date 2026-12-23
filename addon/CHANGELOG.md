@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.6
+
+- **A replay shows when it was**, such as "Yesterday 11:56", instead of how long ago
+  ("22 h 32 min ago"), in the wall view and in the timeline.
+- **A button stops or starts the 3D view turning by itself**, left of ⓘ and in the wall view.
+  Each browser remembers its choice.
+
 ## 0.2.5
 
 - **After a restart, MIRA remembers how each "Needs a second sign" sensor behaves.** It now
