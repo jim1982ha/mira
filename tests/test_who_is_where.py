@@ -41,6 +41,20 @@ def test_a_whole_home_calibration_replaces_the_sentence_but_one_rooms_does_not()
     assert roomstate.headline({**s, "calibrating": True, "calib_zones": ["Hall"]})["title"] == "Someone is in the Office"
 
 
+@pytest.mark.parametrize("zones,phones,title,detail", [
+    ({"Office": ("movement", T), "Hall": ("occupied", T - 300)}, {}, "Movement", "Office. Also in use: Hall"),
+    ({"Office": ("occupied", T - 300), "Hall": ("occupied", T - 600)}, {}, "In use", "Office and Hall, last movement 5 min ago"),
+    ({"Office": ("occupied", None)}, {}, "In use", "Office"),
+    ({f"R{c}": ("movement", T) for c in "abcde"}, {}, "Movement", "Ra, Rb, Rc and 2 more"),
+    ({"Office": ("empty", T - 600)}, {"Ann": True}, "Home, all quiet", "Last movement in the Office, 10 min ago"),
+    ({"Office": ("empty", T - 7200)}, {"Ann": False}, "Nobody is home", "Last movement in the Office, {t}"),
+    ({"Office": ("empty", None)}, {}, "All quiet", ""),
+    ({"Office": ("learning", None)}, {}, "Getting to know your home", "The rooms show once their quiet signal is learnt."),
+])
+def test_the_wall_view_names_the_state_then_the_rooms_once(zones, phones, title, detail):
+    assert roomstate.headline(_state(zones, phones))["wall"] == [title, detail]
+
+
 @pytest.mark.parametrize("st,last,spell,text,t", [
     ("movement", T, ("enter", T - 900), "In use since {t}", T - 900),
     ("movement", T, ("empty", T - 900), "In use", None),
@@ -125,6 +139,8 @@ def test_the_story_has_the_words_of_every_replayed_minute(tmp_path):
     assert at(s["headlines"], 13) == ["Someone was in the Office", "No movement in this minute"]
     assert at(s["headlines"], 35)[0] == "Nobody was home"
     assert at(s["headlines"], 45)[0] == "Home, but no movement in any room"
+    assert [at(s["wall"], m) for m in (5, 10, 13, 35)] == [
+        ["Home, all quiet", ""], ["Movement", "Office"], ["In use", "Office"], ["Nobody was home", ""]]
     assert at(s["lines"]["Office"], 5) == ["Empty", None]
     assert at(s["lines"]["Office"], 13) == ["In use since {t}", T + 600]
     assert at(s["lines"]["Office"], 25) == ["Empty since {t}", T + 1200]

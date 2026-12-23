@@ -221,7 +221,8 @@ explains the drawing.
 Drag the line between the plan and the side panel, or above the timeline, to
 resize them; double-click it to hide or show them.
 
-**Wall view** (the button right of ⓘ): the sentence in large letters, the time and
+**Wall view** (the button right of ⓘ): the home's state in large letters
+("Movement", "In use", "All quiet", "Nobody is home") with the rooms under it, the time and
 the plan, filling the screen, for a wall tablet. Esc or the same button leaves
 it. Opening MIRA at `…/#wall` starts in it. **Replay** there opens a rewind button,
 play / pause and the last 6 or 24 hours (as chosen under the timeline) on one line,

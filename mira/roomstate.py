@@ -217,10 +217,28 @@ def _where(rooms: list[str]) -> str:
     return _join([the(r) for r in rooms]) if len(rooms) <= MANY_ROOMS else f"{len(rooms)} rooms"
 
 
+def _names(rooms: list[str]) -> str:
+    """Rooms as a list of names: "Office and Hall", "Office, Hall, Bedroom and 2 more"."""
+    more = len(rooms) - MANY_ROOMS
+    return _join(rooms if more <= 0 else [*rooms[:MANY_ROOMS], f"{more} more"])
+
+
+def wall(moving: list[str], still: list[str], home: bool, phones: bool, past: bool = False, ago_: str = "") -> tuple[str, str]:
+    """The wall view's words: a state read from across the room, and under it where. `ago_`: how
+    long ago the last movement was, when nothing moves."""
+    if moving:
+        return "Movement", _names(moving) + (f". Also in use: {_names(still)}" if still else "")
+    if still:
+        return "In use", _names(still) + (f", last movement {ago_}" if ago_ else "")
+    return "Home, all quiet" if home else ("Nobody was home" if past else "Nobody is home") if phones else "All quiet", ""
+
+
 def headline(state: dict, spells: dict[str, tuple[str, float]] | None = None) -> dict:
-    """Who is where now: {title, detail, t} (`t`: the time in the detail, if any)."""
+    """Who is where now: {title, detail, t} (`t`: the time in the detail, if any), and `wall`:
+    the wall view's own [title, detail] (see `wall`)."""
     zones, now = state["zones"], state["t"]
-    say = lambda title, detail="", t=None: {"title": title, "detail": detail, "t": t}  # noqa: E731
+    say = lambda title, detail="", t=None, big=None: {"title": title, "detail": detail, "t": t,  # noqa: E731
+                                                      "wall": list(big or (title, detail))}
     if not zones:
         return say("No devices yet", "Add a few Wi-Fi devices that never move: each one watches its room.")
     if state.get("calibrating") and not state.get("calib_zones"):
@@ -236,15 +254,17 @@ def headline(state: dict, spells: dict[str, tuple[str, float]] | None = None) ->
     old = latest is not None and now - moves[latest] >= 3600
     past = ("", None) if latest is None else (
         f"Last movement in {the(latest)}, {'{t}' if old else ago(moves[latest], now)}", moves[latest] if old else None)
+    phones = state.get("phones") or {}
     if used:
         still = [moves[z] for z in used if z in moves]
+        big = wall(moving, used[len(moving):], True, bool(phones), ago_=ago(max(still), now) if still else "")
         return say(f"Someone is in {_where(used)}",
                    f"Movement in {_where(moving)} right now" if moving else
-                   f"Last movement {ago(max(still), now)}" if still else "A sensor sees someone there")
-    phones = state.get("phones") or {}
+                   f"Last movement {ago(max(still), now)}" if still else "A sensor sees someone there", big=big)
+    big = (wall([], [], any(phones.values()), bool(phones))[0], past[0])
     if any(phones.values()):
-        return say("Home, but no movement in any room", *past)
-    return say("Nobody is home" if phones else "No movement in any room", *past)
+        return say("Home, but no movement in any room", *past, big)
+    return say("Nobody is home" if phones else "No movement in any room", *past, big)
 
 
 def headline_minute(states: dict[str, str], home: bool, phones: bool) -> tuple[str, str]:
@@ -257,6 +277,12 @@ def headline_minute(states: dict[str, str], home: bool, phones: bool) -> tuple[s
     if home:
         return "Home, but no movement in any room", ""
     return "Nobody was home" if phones else "No movement in any room", ""
+
+
+def wall_minute(states: dict[str, str], home: bool, phones: bool) -> tuple[str, str]:
+    """The wall view's words for a recorded minute (arguments as in `headline_minute`)."""
+    by = lambda st: [z for z, s in states.items() if s == st]  # noqa: E731
+    return wall(by("movement"), by("occupied"), home, phones, past=True)
 
 
 def line(zs: dict, spell: tuple[str, float] | None, now: float) -> dict:

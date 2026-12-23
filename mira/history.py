@@ -270,8 +270,8 @@ class History:
         return out
 
     def story(self, start: float, end: float, phones: dict[str, bool] | None = None, live: list[str] | None = None) -> dict:
-        """The timeline with its words, for replay: {zones, home, headlines, lines}. `headlines`
-        [[t, title, detail]] and each room's `lines` [[t, text, time in the text]] hold from
+        """The timeline with its words, for replay: {zones, home, headlines, wall, lines}. `headlines`
+        and `wall` (the wall view's) [[t, title, detail]] and each room's `lines` [[t, text, time in the text]] hold from
         their minute until the next entry. `live`: the rooms MIRA has now; others are only drawn."""
         phones, zones = phones or {}, self.timeline(start, end)
         home = self.home_spans(start, end, phones, zones)
@@ -293,14 +293,15 @@ class History:
                     runs.append([r["t"], text, since])
                 if live is None or z in live:
                     minutes.setdefault(r["t"], {})[z] = r["state"]
-        heads, i = [], 0
+        heads, walls, i = [], [], 0
         for t in sorted(minutes):
             while i < len(home) and home[i][1] <= t:
                 i += 1
-            title, detail = roomstate.headline_minute(minutes[t], i < len(home) and home[i][0] < t + 60, bool(phones))
-            if not heads or heads[-1][1:] != [title, detail]:
-                heads.append([t, title, detail])
-        return {"zones": zones, "home": home, "headlines": heads, "lines": lines}
+            args = minutes[t], i < len(home) and home[i][0] < t + 60, bool(phones)
+            for out, words in ((heads, roomstate.headline_minute(*args)), (walls, roomstate.wall_minute(*args))):
+                if not out or out[-1][1:] != list(words):
+                    out.append([t, *words])
+        return {"zones": zones, "home": home, "headlines": heads, "wall": walls, "lines": lines}
 
     def _rows(self, start: float, end: float) -> list[dict]:
         """{minute, zone, <COLUMNS>} per stored minute in [start, end), open bucket included."""

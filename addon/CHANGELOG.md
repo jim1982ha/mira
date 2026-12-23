@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.8
+
+- **Wall view: a short title, the details under it.** The title is the home's state, readable
+  from across the room ("Movement", "In use", "All quiet", "Nobody is home"), and the line under
+  it says where: "Outdoor Terrace. Also in use: Outdoor". Both lines used to name the same rooms.
+
 ## 0.2.7
 
 - **A signal path is orange only when its change counts as movement.** A change too small to

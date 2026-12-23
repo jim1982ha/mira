@@ -251,9 +251,10 @@ function renderHeader(d) {
 const runAt = (runs, t) => { let hit = null; for (const r of runs || []) { if (r[0] > t) break; hit = r; } return hit; };
 function renderSay(d) {
   let title, detail;
-  if (replay == null) { const h = d.state.headline || {}; title = h.title; detail = timed(h.detail, h.t); }
+  const wall = document.body.classList.contains("wall");         // its words are shorter: a state, then where
+  if (replay == null) { const h = d.state.headline || {}; [title, detail] = wall && h.wall ? h.wall : [h.title, h.detail]; detail = timed(detail, h.t); }
   else if (!Object.values(d.state.zones).some((z) => z.state !== "nodata")) { title = "Nothing recorded"; detail = "MIRA has no data for this minute"; }
-  else { const h = runAt(tl.headlines, replay); title = h ? h[1] : ""; detail = h ? h[2] : ""; }
+  else { const h = runAt((wall && tl.wall) || tl.headlines, replay); title = h ? h[1] : ""; detail = h ? h[2] : ""; }
   if ($("sayTitle").textContent !== title) $("sayTitle").textContent = title || "\u00a0";
   if ($("sayDetail").textContent !== detail) $("sayDetail").textContent = detail || "";
   $("sayTitle").setAttribute("aria-live", replay == null ? "polite" : "off");      // a replay doesn't read itself aloud
@@ -740,6 +741,7 @@ function applyWall() {
   $("wallBtn").innerHTML = SVG(on ? WALL_OUT : WALL_IN);
   $("wallBtn").setAttribute("aria-label", on ? "Leave the wall view" : "Wall view");
   $("wallBtn").title = on ? "Leave the wall view (Esc)" : "Wall view: who is where and the plan, full screen (for a wall tablet). Esc to leave.";
+  if (last) renderSay(shown());
   fitSay();
   setTimeout(() => { drawLanes(); if (last) emit(shown()); }, 50);
 }
