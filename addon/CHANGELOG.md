@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.9
+
+- **The 3D home no longer turns dark** after the browser resets its graphics (after sleep, or a
+  long time in a background tab). The sun and the reflections come back by themselves; it
+  used to take a refresh of the page.
+
 ## 0.2.8
 
 - **Wall view: a short title, the details under it.** The title is the home's state, readable

@@ -651,6 +651,15 @@ window.live3dUpdate = (d) => {
   if (k !== key || !world) { key = k; resize(); build(); }
 };
 window.live3dRetheme = () => { if (data) build(); };
+/* The browser took the graphics memory back (sleep, a long time in the background, a driver reset):
+ * three.js reloads the pictures and shapes, but what was drawn once on the graphics card (the
+ * reflected sky, the shadows) comes back black and left the home dark. Draw them again. */
+renderer.domElement.addEventListener("webglcontextrestored", () => {
+  sky = null;
+  if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
+  if (model.root) { dress(model.root); lightModel(model.root); }
+  if (data) build();
+});
 /* Tap / click on a room's floor opens it; a drag (orbit) doesn't. */
 let selected = null, waves = "on";
 window.live3dSelect = (z) => { selected = z || null; };
