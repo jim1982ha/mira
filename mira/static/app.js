@@ -325,6 +325,7 @@ function renderRoomBar(d) {
     const z = b.dataset.z, zs = s.zones[z], cls = roomState(zs).cls, tag = b.lastElementChild, text = roomTag(zs), line = roomLine(z, zs);
     if (tag.textContent !== text) tag.textContent = text;
     tag.className = `st ${cls}`;
+    b.classList.toggle("hot", cls === "hot"); b.classList.toggle("ok", cls === "ok");
     const say = `${z}: ${line || text}`;
     if (b.title !== say) { b.title = say; b.setAttribute("aria-label", say); }
     b.setAttribute("aria-expanded", String(z === selRoom));
@@ -866,7 +867,8 @@ function setReplay(t, ff = false) {
   replay = t;
   const isLive = t == null;
   $("replayTag").hidden = isLive;
-  $("liveBtn").hidden = isLive;
+  if (isLive && document.activeElement === $("liveBtn")) $("playBtn").focus({ focusVisible: false });
+  $("liveBtn").disabled = isLive;                            // always there: the timeline keeps its size
   const hadFocus = $("wallBar").contains(document.activeElement);
   $("wallBar").hidden = isLive; $("wallReplay").hidden = !isLive;
   if (isLive && hadFocus) $("wallReplay").focus();
@@ -879,7 +881,8 @@ function setReplay(t, ff = false) {
   $("replayTag").textContent = (any ? "Replay, " : "No data recorded, ") + fmtReplay(t) + (ff ? ", skipping a quiet stretch" : "");
   if (minute !== setReplay.lastMinute) {
     setReplay.lastMinute = minute; emit(d);
-    // the side panel at most 4 times a second while playing (the plan follows every minute)
+    if (d) renderRoomBar(d);                                 // every minute: a visit of one minute lights its room too
+    // the rest at most 4 times a second while playing (the plan and the rooms follow every minute)
     clearTimeout(setReplay.panelTimer);
     const since = performance.now() - (setReplay.panelAt || 0);
     if (!playing || since > 250) { setReplay.panelAt = performance.now(); renderAll(); }
@@ -903,6 +906,7 @@ function jumpTo(t) {
   const go = () => setReplay(Math.max(tl ? tl.start : 0, Math.min(t, now() - 60)));
   if (!tl || t < tl.start) loadTimeline().then(go); else go();
 }
+$("liveBtn").innerHTML = SVG('<path d="M6 5.5v13l9.5-6.5z" fill="currentColor"/><path d="M18.5 5.5v13" stroke-width="2.4"/>');
 $("liveBtn").onclick = () => setReplay(null);
 
 /* the stretch of time the timeline covers */

@@ -134,8 +134,8 @@ try{const t=localStorage.getItem('mira.theme');if(['auto','light','dark'].includ
 
   <section class="timeline" aria-label="Timeline and replay">
     <button id="playBtn" class="play"></button>
+    <button id="liveBtn" class="play live" aria-label="Back to live" title="Back to live" disabled></button>
     <div class="tlane"><canvas id="lanes" tabindex="0" role="slider" aria-label="Replay time, the whole home. Left and right arrows move by 5 minutes." aria-valuetext="Live"></canvas></div>
-    <button id="liveBtn" class="btn primary" hidden>Back to live</button>
     <select id="tlRange" aria-label="Timeline range"><option value="6">6 h</option><option value="24">24 h</option></select>
   </section>
 

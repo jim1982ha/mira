@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.4
+
+- **A room's box lights up with its state:** orange for movement, green for in use, during a
+  replay as well as live. A visit of a single minute lights it too, even when playing fast.
+- **"Back to live" is a round button beside play / pause.** It is always there (dimmed while
+  live), so the timeline no longer changes length when a replay starts.
+
 ## 0.3.3
 
 - **One look for every list.** In all the Settings pages, the side panels and the plan editor, a

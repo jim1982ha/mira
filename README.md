@@ -323,7 +323,9 @@ can be up to 80 MB.
   green for in use: the whole home on one line, and each room's own in the rooms bar.
   Click or drag it to replay a minute: the sentence, the plan, the rooms and their
   explanations show what was recorded then. The round button plays it: busy
-  stretches at 6 minutes a second, quiet ones at 90. **Back to live** returns to now.
+  stretches at 6 minutes a second, quiet ones at 90. The one beside it goes **back to live**.
+  A room's box takes the colour of its state (orange for movement, green for in use), live
+  and in replay.
 * **Display** menu: show or hide the room names (with their state; in 3D, names
   that would overlap take turns), the device names and the Wi-Fi waves. During
   replay the waves are dimmed so people stay visible.
