@@ -185,6 +185,10 @@ def test_the_page_can_report_how_long_the_3d_home_took(caplog):
         assert post(json.dumps(good).encode()).code == 200
     assert "3D home shown in 9.5 s (every detail in 12.0) on a computer" in caplog.text and "26.7 MB" in caplog.text
     assert "moved for 3.0 s at 42 frames a second, longest freeze 0.12 s" in caplog.text
+    assert "in the background" not in caplog.text and "asked for" not in caplog.text
+    with caplog.at_level(logging.INFO, "mira.web"):
+        assert post(json.dumps({**good, "hidden": True, "tries": 3}).encode()).code == 200
+    assert "in the background" in caplog.text and "asked for 3 times" in caplog.text
     n = len(caplog.records)
     for bad in (b"{}", b"[]", b"junk", json.dumps({**good, "total": "x\nfake line"}).encode()):
         assert post(bad).code == 400

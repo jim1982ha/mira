@@ -25,7 +25,7 @@ function sceneClock() {
 const waveAlpha = (mode) => (mode === "off" ? 0 : mode === "dim" ? 0.3 : 1);
 // the page's lettering, for the canvases
 const FONT = '"IBM Plex Sans",system-ui,sans-serif';
-/* An access point's name: a small tag with a Wi-Fi mark. Access points are often named after
+/* An access point's name: a small outlined tag with a Wi-Fi mark, see-through. Access points are often named after
  * a room, so their names never look like a room's (bold, straight on the plan). The plan and
  * its editor draw it on their canvas (`x` its middle, `y` its top, `u` one CSS pixel); the 3D
  * view has the same tag in HTML (.l3-udr). */
@@ -36,11 +36,14 @@ function apTag(ctx, text, x, y, u = 1) {
   const w = apTagWidth(ctx, text, u), left = x - w / 2, h = AP_TAG_H * u, mx = left + 12.5 * u, my = y + 14 * u;
   ctx.save(); ctx.setLineDash([]);
   ctx.beginPath(); ctx.roundRect(left, y, w, h, 4 * u);
-  ctx.fillStyle = css("--card"); ctx.fill(); ctx.strokeStyle = css("--line"); ctx.lineWidth = u; ctx.stroke();
-  ctx.strokeStyle = ctx.fillStyle = css("--spark"); ctx.lineWidth = 1.5 * u; ctx.lineCap = "round";
-  for (const r of [4, 7.5]) { ctx.beginPath(); ctx.arc(mx, my, r * u, -Math.PI * 0.75, -Math.PI * 0.25); ctx.stroke(); }
-  ctx.beginPath(); ctx.arc(mx, my - 0.3 * u, 1.3 * u, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = css("--mut"); ctx.textAlign = "left"; ctx.fillText(text, left + 23 * u, y + 13.5 * u);
+  ctx.strokeStyle = hexA(css("--fg"), 0.55); ctx.lineWidth = u; ctx.stroke();
+  ctx.lineCap = ctx.lineJoin = "round"; ctx.textAlign = "left";
+  for (const [col, more] of [[css("--card"), 3], [css("--fg"), 0]]) {      // a halo first: readable over any picture
+    ctx.strokeStyle = ctx.fillStyle = col; ctx.lineWidth = (1.5 + more) * u;
+    for (const r of [4, 7.5]) { ctx.beginPath(); ctx.arc(mx, my, r * u, -Math.PI * 0.75, -Math.PI * 0.25); ctx.stroke(); }
+    ctx.beginPath(); ctx.arc(mx, my - 0.3 * u, (1.3 + more / 2) * u, 0, Math.PI * 2); ctx.fill();
+    if (more) { ctx.lineWidth = 3.5 * u; ctx.strokeText(text, left + 23 * u, y + 13.5 * u); } else ctx.fillText(text, left + 23 * u, y + 13.5 * u);
+  }
   ctx.restore();
 }
 window.MIRA = { esc, css, hexA, sameRoom, sceneClock, waveAlpha, AP_MARK };   // for the 3D view (an ES module)

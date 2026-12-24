@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.4.3
+
+- **Every access point keeps its tag in 3D.** One close to a room's name was hidden; its tag now
+  moves just below, above or beside the name.
+- **The tag is see-through**: an outline, the Wi-Fi mark and the name, with no background over
+  the home. The same in 2D, 3D, Visit and the floor plan editor.
+- **The log always says how long the 3D home took.** It left out pages that were in the background
+  while loading, and those that had to ask again because MIRA was restarting: the slowest ones.
+  It now names both.
+
 ## 0.4.2
 
 - **Access points no longer look like rooms.** An access point is often named after a room, so the

@@ -218,7 +218,7 @@ select.open { outline: 2px solid var(--accent); outline-offset: 1px; }
 .lg.hot { width: 22px; height: 4px; margin: 9px 0 0; background: var(--hot); }
 .lg.dev, .lg.off { width: 13px; height: 13px; margin: 5px 0 0 4px; border: 2px solid var(--spark); border-radius: 50%; }
 .lg.off { border-color: var(--bad); }
-.lg.ap { display: grid; place-items: center; width: 22px; height: 17px; border: 1px solid var(--line); border-radius: 4px; color: var(--spark); margin-left: 0; }
+.lg.ap { display: grid; place-items: center; width: 22px; height: 17px; border: 1px solid color-mix(in srgb, var(--fg) 55%, transparent); border-radius: 4px; margin-left: 0; }
 .lg.lane { width: 22px; height: 15px; margin: 3px 0 0; background: linear-gradient(var(--hot), var(--hot)) 5px 100% / 8px 8px no-repeat, linear-gradient(var(--ok), var(--ok)) 100% 100% / 17px 15px no-repeat, var(--chip); }
 
 /* 3D labels */
@@ -231,9 +231,9 @@ select.open { outline: 2px solid var(--accent); outline-offset: 1px; }
 .l3-room small.hot { color: var(--hot); } .l3-room small.ok { color: var(--ok); }
 .l3-dev { font-size: 13px; font-weight: 400; }
 /* an access point is often named after a room: a tag with a Wi-Fi mark, never a room's bold name (common.js apTag) */
-.l3-udr { display: flex; align-items: center; gap: 5px; height: 19px; padding: 0 7px 0 6px; border: 1px solid var(--line); border-radius: 4px;
-  background: var(--card); color: var(--mut); font-size: 12px; font-weight: 400; text-shadow: none; }
-.l3-udr svg { flex: none; color: var(--spark); }
+.l3-udr { display: flex; align-items: center; gap: 5px; height: 19px; padding: 0 7px 0 6px; border: 1px solid color-mix(in srgb, var(--fg) 55%, transparent); border-radius: 4px;
+  font-size: 12px; font-weight: 400; }                              /* no fill: the home shows through */
+.l3-udr svg { flex: none; filter: drop-shadow(0 0 1.5px var(--card)) drop-shadow(0 0 1.5px var(--card)); }
 .labels3d.no-names .l3-dev, .labels3d.no-rooms .l3-room, .labels3d.no-rooms .l3-udr { display: none; }
 
 /* the timeline: the whole home on one line, and the replay */

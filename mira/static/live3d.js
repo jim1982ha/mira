@@ -145,8 +145,9 @@ function keepPace(now) {
   if (pace.slow > 4 && !pace.coarse && FULL > 1) { pace.coarse = true; renderer.setPixelRatio(Math.max(1, FULL * 0.6)); }
 }
 const say = (text) => { host.dataset.wait = text; };             // app.css shows it while loading
-/* How long it took, for MIRA's log. Not for a page that was in the background meanwhile
- * (browsers all but stop those), nor for an automatic test. */
+/* How long it took, for MIRA's log, with what else explains a long wait: the page was in the
+ * background meanwhile (browsers all but stop those), or the model had to be asked for again
+ * (MIRA was restarting). Not for an automatic test. */
 const asked = performance.now();
 let away = document.hidden;
 document.addEventListener("visibilitychange", () => { away = away || document.hidden; });
@@ -158,12 +159,12 @@ function weight(root) {                                         // what makes a 
   });
   return { parts, triangles: Math.round(triangles), pictures: 0, pixels: 0 };   // the pictures: counted as they come (sharpen)
 }
-function report(f, parsed, shown, complete, heavy) {
+function report(f, parsed, shown, complete, heavy, hidden) {
   if (navigator.webdriver) return;
   const from = window.MIRA.opened3d ? 0 : asked, end = shown, s = (ms) => Math.max(0, ms) / 1000;   // since the page opened, or 3D was chosen
   fetch("api/loadtime", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({
     total: s(end - from), wait: s(f.t0 - from), download: s(f.t1 - f.t0), unpack: s(parsed - f.t1), draw: s(end - parsed), complete: complete ? s(complete - from) : 0,
-    size: f.loaded, cached: f.cached, touch: SMALL, ...heavy,
+    size: f.loaded, cached: f.cached, touch: SMALL, hidden, tries: model.tries || 1, ...heavy,
     moved: s(pace.ms), fps: pace.ms ? (1000 * pace.n) / pace.ms : 0, freeze: s(pace.worst) }), keepalive: true }).catch(() => {});
 }
 function disposeTree(o) {
@@ -185,7 +186,7 @@ function placeModel(L, cx, cz) {
   if (model.url !== m.url) {
     model.url = m.url;
     if (model.root) { model.holder.remove(model.root); disposeTree(model.root); model.root = null; }
-    const url = m.url, first = !model.loads; model.loads = 1;
+    const url = m.url, first = !model.loads || model.failed > 0; model.loads = 1;
     const f = window.MIRA.modelFile(url, m.size);
     let parsed = 0;
     const tell = () => { const mb = f.loaded / 1e6; say(`Loading the 3D home… ${f.size ? Math.min(99, Math.floor((100 * f.loaded) / f.size)) + "%" : mb >= 1 ? Math.round(mb) + " MB" : ""}`); };
@@ -206,14 +207,15 @@ function placeModel(L, cx, cz) {
         if (!job) return;                                       // another model took its place
         model.busy = false; model.job = job;
         waitModel(false, () => {
-          const shown = performance.now(); let told = !first;     // told once, with how moving around went at first
-          const tell = () => { if (!told) { told = true; report(f, parsed, shown, job.complete, job.heavy); } };
-          if (away) told = true;
+          const shown = performance.now(); const hidden = away; let told = !first;     // told once, with how moving around went at first
+          const tell = () => { if (!told) { told = true; report(f, parsed, shown, job.complete, job.heavy, hidden); } };
+          model.tries = (model.failed || 0) + 1; model.failed = 0;
           job.shown = true; setTimeout(tell, 20000); addEventListener("pagehide", tell);
           document.addEventListener("visibilitychange", tell);  // leaving for another page: what is known so far
         });
       }, (e) => { model.busy = false; throw e; });
     }).catch((e) => { console.warn("3D model failed to load", e); if (model.url !== url) return;
+      if (first) model.failed = (model.failed || 0) + 1;
       waitModel(false);                                         // the rooms without their walls, and another try soon (MIRA may be restarting)
       setTimeout(() => { if (model.url === url && !model.root && data) { model.url = null; build(); } }, 10000);
     });
@@ -1060,7 +1062,7 @@ function frame(now) {
 
 /* Room names and access point tags never sit on top of each other: the room open in the side
  * panel first, then the rooms with someone in them, the other rooms, the access points; among
- * equals the nearest. A name that would cover one already shown
+ * equals the nearest. A tag in the way moves beside the names (below, above, to a side). A name that would cover one already shown
  * waits (hidden) until the view leaves it room. */
 function declutter() {
   const near = (R) => camera.position.distanceToSquared(R.lab.position);
@@ -1068,11 +1070,19 @@ function declutter() {
     const el = R.lab.element, small = el.lastChild;
     const busy = small && (small.classList.contains("hot") || small.classList.contains("ok"));
     return { el, rank: (z === selected ? 0 : busy ? 1 : 2), d: near(R) };
-  }).concat(world.apLabs.map((lab) => ({ el: lab.element, rank: 3, d: near({ lab }) }))).filter((x) => x.el.style.display !== "none" && !(visit.ready && x.el.classList.contains("l3-out"))).sort((a, b) => a.rank - b.rank || a.d - b.d);
+  }).concat(world.apLabs.map((lab) => ({ el: lab.element, lab, rank: 3, d: near({ lab }) }))).filter((x) => x.el.style.display !== "none" && !(visit.ready && x.el.classList.contains("l3-out"))).sort((a, b) => a.rank - b.rank || a.d - b.d);
   const taken = [];
   for (const it of items) {
-    const r = it.el.getBoundingClientRect();
-    const clash = r.width && taken.some((t) => r.left < t.right + 4 && r.right > t.left - 4 && r.top < t.bottom + 2 && r.bottom > t.top - 2);
+    let r = it.el.getBoundingClientRect();
+    const hits = (b, m = 0) => taken.some((t) => b.left < t.right + 4 + m && b.right > t.left - 4 - m && b.top < t.bottom + 2 + m && b.bottom > t.top - 2 - m);
+    let clash = r.width && hits(r);
+    if (it.lab && r.width) {                                    // an access point's tag: the first free place around its own
+      const [ox, oy] = it.lab.userData.off || [0, 0], w = r.width + 8, at = (x, y) => ({ left: r.left - ox + x, right: r.right - ox + x, top: r.top - oy + y, bottom: r.bottom - oy + y });
+      const spots = [[0, 0], [0, 22], [0, -22], [0, 44], [0, -44], [w, 0], [-w, 0]];
+      const to = spots.find(([x, y]) => !hits(at(x, y), x === ox && y === oy ? 0 : 3));     // a little more room to move than to stay: no flicker
+      clash = !to;
+      if (to) { r = at(...to); if (to[0] !== ox || to[1] !== oy) { it.lab.userData.off = to; it.el.style.translate = `${to[0]}px ${to[1]}px`; } }
+    }
     it.el.classList.toggle("l3-hide", !!clash);
     if (!clash && r.width) taken.push(r);
   }
