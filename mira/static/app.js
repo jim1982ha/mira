@@ -19,6 +19,28 @@ let selRoom = null;         // room open in the panel
 let ptab = null;            // what the side panel shows: "room" (selRoom), "devices", "events", "week", or null: closed
 let view = store.get("view", "2d");
 // opening on 3D: its model first (the one shown last time; a new one replaces it), it is by far the largest file
+/* The last picture of the 3D home, shown while the real one loads. Only the home itself: no
+ * people, names or states. For the same model, floor, theme and window shape, or not at all. */
+window.MIRA.still = (() => {
+  const dark = () => { const t = document.documentElement.dataset.theme; return t === "dark" || (t !== "light" && matchMedia("(prefers-color-scheme: dark)").matches); };
+  const key = () => [store.get("model", ""), store.get("floor", 0), dark(), location.hash === "#wall"].join("|");
+  const saved = () => { try { const s = JSON.parse(store.get("still", "null")); return s && s.key === key() && Math.abs(s.w - $("live3d").clientWidth) < s.w * 0.04 ? s : null; } catch (e) { return null; } };
+  const leave = () => { const im = $("live3d").querySelector(".still"); if (im) { im.classList.add("off"); setTimeout(() => im.remove(), 450); } };
+  return {
+    show() {
+      const s = saved(); if (!s) return;
+      const im = new Image(); im.className = "still"; im.alt = ""; im.src = s.src; im.dataset.key = s.key; $("live3d").prepend(im);
+    },
+    check() { const im = $("live3d").querySelector(".still"); if (im && im.dataset.key !== key()) leave(); },   // the home changed since
+    leave, kept: () => !!saved(),
+    keep(cv, w, h) {
+      const c = document.createElement("canvas"), k = Math.min(1, 1400 / cv.width); c.width = Math.round(cv.width * k); c.height = Math.round(cv.height * k);
+      const g = c.getContext("2d"); g.fillStyle = css("--card"); g.fillRect(0, 0, c.width, c.height); g.drawImage(cv, 0, 0, c.width, c.height);
+      const src = c.toDataURL("image/jpeg", 0.8);
+      if (src.length < 900000) store.set("still", JSON.stringify({ key: key(), w, h, src }));
+    },
+  };
+})();
 window.MIRA.opened3d = view === "3d";                         // the wait is then counted from the page's start
 if (view === "3d" && store.get("model", "")) window.MIRA.modelFile(store.get("model", ""));
 let wavesOn = store.get("waves2", "on") !== "off";            // new key: everyone starts with waves on
@@ -679,7 +701,7 @@ async function tick() {
     const r = await fetch("api/state", { cache: "no-store" });
     if (!r.ok) throw new Error(r.status);
     last = await r.json();
-    store.set("model", (last.layout && last.layout.model_url) || "");
+    store.set("model", (last.layout && last.layout.model_url) || ""); window.MIRA.still.check();
     $("offline").hidden = true;
     if (replay == null) emit(last);
     renderAll();
@@ -722,7 +744,7 @@ window.MIRA_FLOOR = +store.get("floor", 0) || 0;
 let floorsKey = "";
 function setFloor(i) {
   if (i === window.MIRA_FLOOR) return;
-  window.MIRA_FLOOR = i; store.set("floor", i); paintFloors(last);
+  window.MIRA_FLOOR = i; store.set("floor", i); window.MIRA.still.check(); paintFloors(last);
   if (last) emit(shown());
 }
 function paintFloors(d) {
@@ -1095,6 +1117,6 @@ if (document.fonts) document.fonts.load(`500 14px ${FONT}`).then(() => { drawLan
 /* ---------------- start ---------------- */
 applyTheme(document.documentElement.dataset.theme || "auto");
 paintWaves(); paintNames(); paintRooms(); paintNotifBtn();
-paintTurn(); setView(view);
+paintTurn(); setView(view); if (view === "3d") window.MIRA.still.show();
 applyWall();
 tick().then(loadTimeline);

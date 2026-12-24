@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.11
+
+- **The 3D home is there at once when you open MIRA:** the last picture of it (the home only,
+  never people or states) stands in until the real one takes over, at the same place.
+- **The real one comes in steps:** its large parts first, already usable, then the smaller ones,
+  then its pictures turn from soft to sharp in the background.
+- The log line tells when the home was shown and when its last detail was there.
+
 ## 0.3.10
 
 - **Straight Wi-Fi paths on a phone.** In 2D, every short path was bent sideways, which on a small

@@ -93,18 +93,18 @@ function dotTexture() {
 }
 const DOT = dotTexture();
 
-let world = null, data = null, key = "", framed = false;
+let world = null, data = null, key = "", framed = false, startsAt = null;   // startsAt: the view one opens on
 const zoneAnim = {}, linkLook = {};
 const S = 0.2; // plan unit -> world unit
 
 // imported 3D model of the home (GLB), kept across rebuilds
 const model = { url: null, root: null, holder: new THREE.Group() };
 scene.add(model.holder);
-/* The home appears in one go: nothing is shown until its model is there (or failed to load), not
- * the bare paths first and the walls seconds later. Two frames: the first one draws it, slowly. */
+/* Until the model is there (or failed to load) the view waits: the bare paths first and the walls
+ * seconds later looked broken. Two frames: the first one draws it, slowly. */
 function waitModel(on, shown) {
   if (on) host.classList.add("loading");
-  else requestAnimationFrame(() => requestAnimationFrame(() => { host.classList.remove("loading"); if (shown) shown(); }));
+  else requestAnimationFrame(() => requestAnimationFrame(() => { host.classList.remove("loading"); if (window.MIRA.still) window.MIRA.still.leave(); if (shown) shown(); }));
 }
 const say = (text) => { host.dataset.wait = text; };             // app.css shows it while loading
 /* How long it took, for MIRA's log. Not for a page that was in the background meanwhile
@@ -121,11 +121,11 @@ function weight(root) {                                         // what makes a 
   });
   return { parts, triangles: Math.round(triangles), pictures: pics.size, pixels: [...pics.values()].reduce((a, b) => a + b, 0) };
 }
-function report(f, parsed) {
+function report(f, parsed, shown) {
   if (away || navigator.webdriver) return;
-  const from = window.MIRA.opened3d ? 0 : asked, end = performance.now(), s = (ms) => Math.max(0, ms) / 1000;   // since the page opened, or 3D was chosen
+  const from = window.MIRA.opened3d ? 0 : asked, end = shown, s = (ms) => Math.max(0, ms) / 1000;   // since the page opened, or 3D was chosen
   fetch("api/loadtime", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({
-    total: s(end - from), wait: s(f.t0 - from), download: s(f.t1 - f.t0), unpack: s(parsed - f.t1), draw: s(end - parsed),
+    total: s(end - from), wait: s(f.t0 - from), download: s(f.t1 - f.t0), unpack: s(parsed - f.t1), draw: s(end - parsed), complete: s(performance.now() - from),
     size: f.loaded, cached: f.cached, touch: SMALL, ...weight(model.root) }) }).catch(() => {});
 }
 function disposeTree(o) {
@@ -163,9 +163,16 @@ function placeModel(L, cx, cz) {
       // the ceiling cut applies to the model only: MIRA's access points hang near the ceiling and
       // their glow reaches above it (a renderer-wide plane cut it off in a straight line)
       dress(root); model.holder.updateMatrixWorld(true); lightModel(root);
-      model.busy = true;                                        // frame() draws nothing meanwhile
-      return warmUp(root, () => model.root === root).finally(() => { model.busy = false; })
-        .then(() => { if (model.root === root) waitModel(false, () => { if (first) report(f, parsed); }); });
+      model.busy = true; model.job = null;                      // frame() draws nothing meanwhile
+      return firstParts(root, () => model.root === root).then((job) => {
+        if (!job) return;                                       // another model took its place
+        model.busy = false; model.job = job;
+        waitModel(false, () => {
+          const shown = performance.now(); let told = !first;
+          job.done = () => { if (!told) { told = true; report(f, parsed, shown); } };
+          setTimeout(job.done, 30000);
+        });
+      }, (e) => { model.busy = false; throw e; });
     }).catch((e) => { console.warn("3D model failed to load", e); if (model.url === url) waitModel(false); });
   }
   const [minX, minZ, W, minY] = m.frame, k = (m.planW / W) * S;
@@ -207,7 +214,7 @@ function build() {
 
   // ground
   const ground = new THREE.Mesh(new THREE.CircleGeometry(60, 64), new THREE.MeshBasicMaterial({ color: theme.bg, toneMapped: false }));   // the page's own colour: no edge around the home
-  ground.rotation.x = -Math.PI / 2; ground.position.y = -0.06; g.add(ground);
+  ground.rotation.x = -Math.PI / 2; ground.position.y = -0.06; ground.userData.ground = true; g.add(ground);
   const grid = new THREE.GridHelper(80, 80, theme.line, theme.line);
   grid.position.y = -0.03;
   grid.material.transparent = true; grid.material.opacity = 0.22; g.add(grid);
@@ -215,7 +222,7 @@ function build() {
   if (M) {
     grid.visible = false;                                      // the home's shadow on the ground, so it doesn't float
     const under = new THREE.Mesh(new THREE.CircleGeometry(60, 64), new THREE.ShadowMaterial({ opacity: 0.16 }));
-    under.rotation.x = -Math.PI / 2; under.position.y = -0.05; under.receiveShadow = true; g.add(under);
+    under.rotation.x = -Math.PI / 2; under.position.y = -0.05; under.receiveShadow = true; under.userData.ground = true; g.add(under);
   }
   if (L.image && !M) {                                         // floor-plan picture on the ground
     const tex = new THREE.TextureLoader().load(L.image);
@@ -370,7 +377,7 @@ function build() {
   if (!framed) {
     controls.look(narrow ? new THREE.Vector3(0, span * 1.05, span * 0.62)   // steeper view for tall phone plans
       : new THREE.Vector3(span * 0.1, span * 0.95, span * 0.85));
-    framed = true;
+    framed = true; startsAt = { at: camera.position.clone(), turn: camera.quaternion.clone() };
   }
   controls.setBounds(span * 0.75);
   world = { devAt, sz, group: g, rooms, links, csi, figures, rings, halos, theme, span, nR, people, radar, upm: L.upm, P, L,
@@ -568,26 +575,78 @@ function findCrossings(still) {
     });
   }
 }
-/* A new model's first picture sends every part, picture and shader to the graphics card: all at
- * once, the page froze for seconds, and what was out of view froze it again on the first turn.
- * So, before the home is shown, its parts are drawn a few at a time, wherever they are. */
-async function warmUp(root, going) {
-  const all = []; root.traverse((o) => { if (o.isMesh || o.isLine || o.isPoints) all.push([o, o.visible, o.frustumCulled]); });
-  const inTree = (o) => { for (let p = o; p && p !== root.parent; p = p.parent) if (!p.visible) return false; return true; };
-  const todo = all.filter(([o]) => inTree(o)), next = () => new Promise((ok) => { const id = setTimeout(ok, 100); requestAnimationFrame(() => { clearTimeout(id); ok(); }); });   // a hidden page draws no frames
+/* A new model, in the order that feels quickest. Sending all of it to the graphics card before
+ * showing anything took seconds, so: its large parts first (walls, floors), with their pictures
+ * tiny, and the home is shown; then the smaller parts, a few per frame (frame() calls addParts);
+ * then each picture at its full size, one at a time, the largest parts' first (sharpen). */
+const nextFrame = () => new Promise((ok) => { const id = setTimeout(ok, 100); requestAnimationFrame(() => { clearTimeout(id); ok(); }); });   // a hidden page draws no frames
+const SOFT = 96;                                                 // a picture's longest side meanwhile, pixels
+async function firstParts(root, going) {
+  const whole = new THREE.Box3().setFromObject(root).getSize(new THREE.Vector3()).length(), box = new THREE.Box3(), parts = [];
+  root.traverse((o) => {
+    if (!o.isMesh && !o.isLine && !o.isPoints) return;
+    for (let p = o; p && p !== root.parent; p = p.parent) if (!p.visible) return;
+    if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
+    parts.push({ o, culled: o.frustumCulled, size: box.copy(o.geometry.boundingBox).applyMatrix4(o.matrixWorld).getSize(new THREE.Vector3()).length() });
+  });
+  parts.sort((a, b) => b.size - a.size);
+  const pics = new Map();                                        // picture -> the textures that show it, largest part first
+  for (const { o } of parts) for (const m of [].concat(o.material)) for (const t of Object.values(m)) {
+    if (!t || !t.isTexture || t === sky || t.isCompressedTexture || !t.image || Math.max(t.image.width, t.image.height) <= SOFT * 2) continue;
+    const p = pics.get(t.source) || { full: t.image, on: new Set() }; p.on.add(t); pics.set(t.source, p);
+  }
   // each part's own switch only: `layers` hides a part without hiding the parts inside it
-  for (const [o] of all) { o.layers.disableAll(); o.frustumCulled = false; }
-  let n = 4;
-  try {
-    for (let i = 0; i < todo.length && going();) {
-      const part = todo.slice(i, i + n); part.forEach(([o]) => o.layers.enable(0));
-      const t0 = performance.now(); renderer.render(scene, camera); const ms = performance.now() - t0;
-      part.forEach(([o]) => o.layers.disableAll());
-      i += part.length; n = Math.max(1, Math.min(200, Math.round(n * Math.min(3, Math.max(0.3, 20 / Math.max(1, ms))))));
-      say(`Preparing the 3D home… ${Math.min(99, Math.floor((100 * i) / todo.length))}%`);
-      await next();
-    }
-  } finally { for (const [o, , culled] of all) { o.layers.set(0); o.frustumCulled = culled; } renderer.shadowMap.needsUpdate = true; }
+  for (const { o } of parts) { o.layers.disableAll(); o.frustumCulled = false; }
+  const job = { root, parts, next: 0, n: 4, pics: [...pics.entries()] };
+  let t0 = performance.now();
+  for (const [source, { full }] of job.pics) {
+    const k = SOFT / Math.max(full.width, full.height), c = document.createElement("canvas");
+    c.width = Math.max(1, Math.round(full.width * k)); c.height = Math.max(1, Math.round(full.height * k));
+    c.getContext("2d").drawImage(full, 0, 0, c.width, c.height); source.data = c;
+    if (performance.now() - t0 > 16) { await nextFrame(); if (!going()) return null; t0 = performance.now(); }
+  }
+  const first = Math.min(Math.ceil(parts.length * 0.5), parts.filter((p) => p.size > whole * 0.04).length) || parts.length;
+  while (job.next < first) {
+    const some = parts.slice(job.next, Math.min(first, job.next + job.n)); some.forEach(({ o }) => o.layers.enable(0));
+    const ms = draw(); some.forEach(({ o }) => o.layers.disableAll());
+    job.next += some.length; job.n = Math.max(1, Math.min(200, Math.round(job.n * Math.min(3, Math.max(0.3, 20 / Math.max(1, ms))))));
+    say(`Preparing the 3D home… ${Math.min(99, Math.floor((100 * job.next) / first))}%`);
+    await nextFrame(); if (!going()) return null;
+  }
+  for (const { o, culled } of parts.slice(0, first)) { o.layers.enable(0); o.frustumCulled = culled; }
+  job.n = 8; renderer.shadowMap.needsUpdate = true;
+  return job;
+}
+function draw() { const t0 = performance.now(); renderer.render(scene, camera); return performance.now() - t0; }
+/* This frame's few more parts (drawn once wherever they are, so turning the home finds them ready). */
+function addParts(job) {
+  const some = job.parts.slice(job.next, job.next + job.n); some.forEach(({ o }) => o.layers.enable(0));
+  const ms = draw(); some.forEach((p) => { p.o.frustumCulled = p.culled; });
+  job.next += some.length; job.n = ms > 40 ? Math.max(3, job.n >> 1) : Math.min(60, Math.ceil(job.n * 1.5));
+  if (job.next >= job.parts.length) renderer.shadowMap.needsUpdate = true;       // now with everyone's shadow
+}
+/* The next picture at its full size. While the view is moved, seldom: moving comes first. */
+function sharpen(job, still) {
+  job.wait = (job.wait || 0) - 1;
+  if (job.wait > 0) return;
+  const [source, { full, on }] = job.pics.shift(), t0 = performance.now();
+  for (const t of on) t.dispose();                               // its place on the card has the small size
+  source.data = full;
+  for (const t of on) { t.needsUpdate = true; renderer.initTexture(t); }
+  job.wait = (still ? 1 : 8) + Math.min(6, Math.round((performance.now() - t0) / 16));
+}
+/* A picture of the home for the next opening (app.js shows it at once): from where the view
+ * starts, without people, names or paths, which would be old by then. */
+function keepStill() {
+  if (!world || !startsAt || !window.MIRA.still || window.MIRA.still.kept()) return;
+  const at = camera.position.clone(), turn = camera.quaternion.clone(), off = [];
+  for (const o of world.group.children) if (o.visible && !o.userData.ground) { o.visible = false; off.push(o); }
+  camera.position.copy(startsAt.at); camera.quaternion.copy(startsAt.turn); camera.updateMatrixWorld(true);
+  renderer.render(scene, camera);
+  window.MIRA.still.keep(renderer.domElement, host.clientWidth, host.clientHeight);
+  for (const o of off) o.visible = true;
+  camera.position.copy(at); camera.quaternion.copy(turn); camera.updateMatrixWorld(true);
+  renderer.render(scene, camera);
 }
 
 const clock = window.MIRA.sceneClock();
@@ -743,13 +802,18 @@ function frame(now) {
     F.root.position.y += F.ground;
   }
 
-  renderer.render(scene, camera);
+  const moved = camera.position.distanceToSquared(seenFrom) > 1e-9; seenFrom.copy(camera.position); if (moved) movedAt = now;
+  const job = model.job, still = window.MIRA_TURN || now - movedAt > 400;   // the slow turn moves it too: nobody's hand
+  if (job && job.next < job.parts.length) addParts(job);
+  else {
+    if (job && job.pics.length) sharpen(job, still);
+    draw();
+    if (job && !job.pics.length && job.done) { model.job = null; job.done(); keepStill(); }
+  }
   labels.render(scene, camera);
   if (time - (world.declutterAt || 0) > 150) { world.declutterAt = time; declutter(); }
-  // the camera, not the hand: a glide or the slow turn that follows is still a moving picture
-  const moved = camera.position.distanceToSquared(seenFrom) > 1e-9; seenFrom.copy(camera.position); if (moved) movedAt = now;
   if (model.root) findSteps();
-  if (model.root) findCrossings(window.MIRA_TURN || now - movedAt > 400);
+  if (model.root && !model.job) findCrossings(still);
 }
 
 /* Room names never sit on top of each other: the room open in the side panel first, then the

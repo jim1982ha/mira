@@ -182,7 +182,7 @@ def test_the_page_can_report_how_long_the_3d_home_took(caplog):
     good = {"total": 9.5, "wait": 0.4, "download": 5, "unpack": 3, "draw": 1.1, "size": 26.7e6, "cached": False}
     with caplog.at_level(logging.INFO, "mira.web"):
         assert post(json.dumps(good).encode()).code == 200
-    assert "3D home shown in 9.5 s on a computer" in caplog.text and "26.7 MB" in caplog.text
+    assert "3D home shown in 9.5 s (every detail in 9.5) on a computer" in caplog.text and "26.7 MB" in caplog.text
     n = len(caplog.records)
     for bad in (b"{}", b"[]", b"junk", json.dumps({**good, "total": "x\nfake line"}).encode()):
         assert post(bad).code == 400

@@ -312,15 +312,18 @@ def _loadtime(d: Deps, req: Request):
     try:
         x = _need_json(req)
         s = {k: min(max(float(x[k]), 0.0), 3600.0) for k in ("total", "wait", "download", "unpack", "draw")}
+        s["complete"] = min(max(float(x.get("complete") or s["total"]), 0.0), 3600.0)
         size, parts, triangles, pictures, pixels = (
             min(max(float(x.get(k) or 0), 0.0), 1e10) for k in ("size", "parts", "triangles", "pictures", "pixels"))
     except (ValueError, KeyError, TypeError, AttributeError):
         return fail(400, "give the times in seconds")
-    log.info("3D home shown in %.1f s on a %s: before the model %.1f, model %s %.1f (%.1f MB), unpack %.1f, first picture %.1f; "
+    log.info("3D home shown in %.1f s (every detail in %.1f) on a %s: before the model %.1f, "
+             "model %s %.1f (%.1f MB), unpack %.1f, first picture %.1f; "
              "%d parts, %.2f million triangles, %d pictures of %.0f megapixels in all",
-             s["total"], "phone or tablet" if x.get("touch") is True else "computer", s["wait"],
-             "from the browser's copy" if x.get("cached") is True else "download", s["download"], size / 1e6, s["unpack"], s["draw"],
-             parts, triangles / 1e6, pictures, pixels / 1e6)
+             s["total"], s["complete"],
+             "phone or tablet" if x.get("touch") is True else "computer", s["wait"],
+             "from the browser's copy" if x.get("cached") is True else "download",
+             s["download"], size / 1e6, s["unpack"], s["draw"], parts, triangles / 1e6, pictures, pixels / 1e6)
     return ok({"ok": True})
 
 
