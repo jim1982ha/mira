@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.10
+
+- **Straight Wi-Fi paths on a phone.** In 2D, every short path was bent sideways, which on a small
+  screen meant nearly all of them. Only a device right on top of its access point still is.
+
 ## 0.3.9
 
 - **No more stutter once the 3D home appears.** Finding where the Wi-Fi paths cross the walls

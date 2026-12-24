@@ -119,12 +119,14 @@
     else rrect(x, y, w, h, rad);
   }
 
-  // a short path (a device next to its access point) bows out sideways, clear of both markers
-  const MIN_PATH = 70;
+  // A path is straight. Only a device whose marker touches its access point's gets a small bow, to
+  // show there is one: by the markers' size, not a fixed length, or a phone bends every path.
+  const minPath = () => (Math.max(8, Math.min(13, plan.sc * 2)) * 1.15 + Math.max(5, Math.min(8, plan.sc * 0.95)) + 4) * u;
   function pathFrame(a, b) {
     const dx = b.x - a.x, dy = b.y - a.y, L = Math.hypot(dx, dy);
     const nx = L > 0.5 ? -dy / L : 0.7071, ny = L > 0.5 ? dx / L : 0.7071;
-    return { dx, dy, L, nx, ny, bow: L < MIN_PATH ? (MIN_PATH - L) * 0.6 + 10 : 0 };
+    const min = minPath();
+    return { dx, dy, L, nx, ny, bow: L < min ? (min - L) * 0.6 + 6 * u : 0 };
   }
   function pointAt(a, f, t, amp, phase, wl) {
     const env = Math.sin(Math.PI * t), o = amp * env * Math.sin((t * Math.max(f.L, 20)) / wl * 2 * Math.PI - phase) + f.bow * env;
@@ -323,7 +325,8 @@
       if (!src) continue;                                        // no radio on this floor: no path
       const { sc = 0, hot: k = 0, stir = 0 } = links[mac] || {};
       const lost = window.DeviceLost(s.anchors[mac]);   // MIRA can't hear it: no path to draw
-      const amp = reduce ? 0 : 1 + k * Math.min(sc, 8) * Math.max(1.6, plan.sc * 0.55);
+      const calm = Math.max(0.3, Math.min(1, plan.sc / 10));     // barely a ripple while calm, less still on a small plan
+      const amp = reduce ? 0 : calm + k * Math.min(sc, 8) * Math.max(1.6, plan.sc * 0.55);
       const phase = reduce ? 0 : time / (420 - 220 * k);
       const col = mix(mix(C.spark, C.stir, stir), C.hot, k);
       if (waves !== "off" && !lost) {
