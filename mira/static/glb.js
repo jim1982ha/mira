@@ -55,27 +55,45 @@ function tidy(root) {
   return root;
 }
 
+const openPicture = (blob) => createImageBitmap(blob, { premultiplyAlpha: "none", colorSpaceConversion: "none" }).catch(() => new Promise((ok, no) => {
+  const im = new Image(), url = URL.createObjectURL(blob); im.onload = () => { URL.revokeObjectURL(url); ok(im); }; im.onerror = no; im.src = url;
+}));
+let _early = null;                                               // loadGLB's `materials`, for the load that starts
 /* Pictures left for later: opening a large home's all at once takes seconds and hundreds of
  * megabytes before anything shows. Each texture starts as one dot, and the model's
  * `userData.pictures` keeps, for its source, the picture's file as it is in the model:
- * Map(source -> {index, blob}). Pictures made for graphics cards (KTX2) load as usual. */
+ * Map(source -> {index, open}). `open()` gives an image, or for a picture made for graphics
+ * cards (KTX2) a texture of its own. */
 function laterPictures(parser) {
   const usual = parser.loadImageSource.bind(parser), later = parser.later = new Map(), asked = {};
   parser.loadImageSource = (i, how) => {
     const def = parser.json.images[i];
-    if (def.bufferView === undefined || !/^image\/(png|jpeg|webp)$/.test(def.mimeType || "")) return usual(i, how);
+    if (def.bufferView === undefined || !/^image\/(png|jpeg|webp|ktx2)$/.test(def.mimeType || "")) return usual(i, how);
     if (asked[i]) return asked[i].then((t) => t.clone());
     return (asked[i] = parser.getDependency("bufferView", def.bufferView).then((bytes) => {
       const t = new THREE.Texture(new ImageData(1, 1)); t.needsUpdate = true; t.userData.mimeType = def.mimeType;
-      later.set(t.source, { index: i, blob: new Blob([bytes], { type: def.mimeType }) });
+      const card = def.mimeType === "image/ktx2" && parser.options.ktx2Loader;
+      later.set(t.source, { index: i, open: card ? () => new Promise((ok, no) => card.parse(bytes, ok, no)) : () => openPicture(new Blob([bytes], { type: def.mimeType })) });
       return t;
     }));
   };
-  return { name: "MIRA_later_pictures" };
+  // the materials are known before the shapes, which take seconds to unpack: whoever asked gets them now
+  const beforeRoot = async () => {
+    const told = parser.later.told = _early; _early = null; if (!told) return;
+    const json = parser.json, kinds = new Map(), all = await parser.getDependencies("material");
+    for (const mesh of json.meshes || []) for (const p of mesh.primitives) {
+      const c = p.attributes.COLOR_0, size = c === undefined ? 0 : json.accessors[c].type === "VEC4" ? 4 : 3;
+      if (p.material !== undefined) kinds.set(p.material + "/" + size, { material: all[p.material], colours: size });
+    }
+    told([...kinds.values()]);
+  };
+  return { name: "MIRA_later_pictures", beforeRoot: () => { beforeRoot().catch(() => {}); return null; } };
 }
 
-/** Load from a URL or an ArrayBuffer. Resolves to a THREE.Group. `lazy`: without its pictures (laterPictures). */
-export function loadGLB(src, { lazy = false } = {}) {
+/** Load from a URL or an ArrayBuffer. Resolves to a THREE.Group. `lazy`: without its pictures (laterPictures), and
+ * `materials([{material, colours}])` is called as soon as they are known, before the shapes. */
+export function loadGLB(src, { lazy = false, materials = null } = {}) {
+  _early = lazy ? materials : null;
   return new Promise((ok, bad) => {
     const done = (g) => {
       // three.js drops dots from object names (light.desk -> lightdesk): keep the file's own name

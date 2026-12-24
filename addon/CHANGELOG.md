@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.14
+
+- **A large 3D home opens much faster.** Most of its wait was the browser making dozens of
+  shaders, one after the other. There are far fewer now, made side by side, while the model is
+  still being unpacked. The home looks the same.
+- **Unpacking is shorter for models with KTX2 pictures** too: they are now opened after the home
+  is shown, as the others were.
+
 ## 0.3.13
 
 - **The live 3D home comes sooner, with far less memory.** Its pictures are no longer all opened

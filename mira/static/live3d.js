@@ -54,8 +54,27 @@ function skyMap() {
   const p = new THREE.PMREMGenerator(renderer); sky = p.fromEquirectangular(t).texture; p.dispose(); t.dispose();
   return sky;
 }
+/* As few kinds of material as possible: each kind is a shader to make, a large home had 28 of them,
+ * and they took most of the time before its first picture. A part without a picture or baked
+ * shade gets a plain white one, and a simple material becomes the elaborate kind at its neutral
+ * values: the same look, fewer shaders. */
+const white = (colorSpace, channel) => { const t = new THREE.Texture(new ImageData(new Uint8ClampedArray([255, 255, 255, 255]), 1, 1)); t.colorSpace = colorSpace; t.channel = channel; t.flipY = false; t.needsUpdate = true; return t; };
+function alike(root) {
+  const plain = white(THREE.SRGBColorSpace, 0), shade = white(THREE.NoColorSpace, 1), made = new Map();
+  const one = (m) => {
+    if (!m.isMeshStandardMaterial) return m;
+    if (made.has(m)) return made.get(m);
+    let p = m;
+    if (!m.isMeshPhysicalMaterial) { p = new THREE.MeshPhysicalMaterial(); THREE.MeshStandardMaterial.prototype.copy.call(p, m); p.defines = { STANDARD: "", PHYSICAL: "" }; m.dispose(); }
+    if (!p.map) p.map = plain;
+    if (!p.aoMap) p.aoMap = shade;
+    made.set(m, p); return p;
+  };
+  root.traverse((o) => { if (o.isMesh) o.material = Array.isArray(o.material) ? o.material.map(one) : one(o.material); });
+}
 /* A freshly loaded model: its materials reflect the sky, its solid parts cast shadows. */
 function dress(root) {
+  alike(root);
   const env = skyMap(), sharp = Math.min(8, renderer.capabilities.getMaxAnisotropy());
   root.traverse((o) => {
     if (!o.isMesh) return;
@@ -171,7 +190,7 @@ function placeModel(L, cx, cz) {
     const ticking = setInterval(tell, 200);
     f.data.finally(() => clearInterval(ticking)).then((buf) => {
       say("Unpacking the 3D home…"); window.MIRA.modelTaken(f);
-      return new Promise((ok) => setTimeout(ok, 30)).then(() => loadGLB(buf, { lazy: true }));     // the words show before the work starts
+      return new Promise((ok) => setTimeout(ok, 30)).then(() => loadGLB(buf, { lazy: true, materials: earlyShaders }));     // the words show before the work starts
     }).then((root) => {
       parsed = performance.now();
       if (model.url !== url) { disposeTree(root); return; }
@@ -611,6 +630,39 @@ function cardBusy() {
   gl.deleteSync(card.sync); card.sync = null; return false;
 }
 function cardGiven() { const gl = renderer.getContext(); if (card.sync) gl.deleteSync(card.sync); card.sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); card.at = performance.now(); gl.flush(); }
+/* The shaders (how the card draws each kind of material), all asked for at once: the browser makes
+ * them side by side. Met one by one while drawing, a large home's 35 stopped the page 35 times. */
+async function shaders(root, going) {
+  // three.js counts clipping planes as it draws, and a shader is made for a number of them: draw one part cut like the model's
+  const one = new THREE.Scene(), bit = new THREE.Mesh(new THREE.PlaneGeometry(), new THREE.MeshBasicMaterial({ clippingPlanes: [CUT] })); bit.frustumCulled = false; one.add(bit);
+  renderer.render(one, camera);
+  renderer.compile(root, camera, scene);
+  bit.geometry.dispose(); bit.material.dispose();
+  const all = renderer.info.programs.slice(), t0 = performance.now();
+  for (;;) {
+    const ready = all.filter((p) => p.isReady()).length;
+    if (ready === all.length || !going() || performance.now() - t0 > 20000) return;
+    await nextFrame();
+  }
+}
+/* The same while the shapes are still being unpacked: one tiny part for each kind of material. They
+ * are kept until the real parts have taken the shaders over (firstParts). */
+let early = null;
+function earlyShaders(kinds) {
+  const g = new THREE.Group(), seen = new Set();
+  for (const { material: m, colours } of kinds) {
+    const kind = [!!m.transparent, m.alphaTest > 0, m.side, colours, !!m.normalMap, !!m.roughnessMap, !!m.metalnessMap, !!m.emissiveMap, m.map ? m.map.channel : 0, m.aoMap ? m.aoMap.channel : 1, m.type.includes("Basic")].join();
+    if (seen.has(kind)) continue;
+    seen.add(kind);
+    const shape = new THREE.PlaneGeometry(), one = m.clone(); shape.setAttribute("uv1", shape.attributes.uv);
+    if (colours) { shape.setAttribute("color", new THREE.BufferAttribute(new Float32Array(4 * colours).fill(1), colours)); one.vertexColors = true; }
+    g.add(new THREE.Mesh(shape, one));
+  }
+  dress(g); sun.castShadow = true;                               // as it will be with the model (lightModel)
+  dropEarly(); early = g; shaders(g, () => early === g);
+}
+function dropEarly() { if (early) early.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); o.material.dispose(); } }); early = null; }
+renderer.debug.checkShaderErrors = false;                        // asking makes the page wait for each shader
 /* The pictures' average colours, from the last time this model was shown. */
 const tints = (() => { try { return JSON.parse(localStorage.getItem("mira.tints")) || {}; } catch (e) { return {}; } })();
 async function firstParts(root, going) {
@@ -628,16 +680,18 @@ async function firstParts(root, going) {
     if (!t || !t.isTexture || !later.has(t.source)) continue;
     let p = pics.get(t.source);
     if (!p) {
-      pics.set(t.source, p = { ...later.get(t.source), source: t.source, on: new Set() });
+      pics.set(t.source, p = { ...later.get(t.source), source: t.source, on: new Map() });
       // meanwhile: flat for a relief, neutral for the rest; leaves and glass wait unseen, or they would be solid sheets
       const seen = use === "map" || use === "emissiveMap", c = seen ? known[p.index] || [150, 148, 144] : use === "normalMap" ? [128, 128, 255] : [255, 255, 255];
+      p.seen = seen;
       t.source.data = new ImageData(new Uint8ClampedArray([...c, use === "map" && (m.transparent || m.alphaTest > 0) ? 0 : 255]), 1, 1);
     }
-    p.on.add(t);
+    if (!p.on.has(t)) p.on.set(t, new Set());
+    p.on.get(t).add(m).use = use;
   }
   // each part's own switch only: `layers` hides a part without hiding the parts inside it
   for (const { o } of parts) { o.layers.disableAll(); o.frustumCulled = false; }
-  const job = { root, url: model.url, parts, next: 0, n: 4, pics: [...pics.values()], heavy, tints: tints.url === model.url ? null : {} };
+  const job = { root, url: model.url, parts, next: 0, n: 12, pics: [...pics.values()], heavy, tints: tints.url === model.url ? null : [] };
   root.userData.pictures = null;
   const first = Math.min(Math.ceil(parts.length * 0.5), parts.filter((p) => p.size > whole * 0.04).length) || parts.length;
   const behind = !!host.querySelector(".still"), all = behind ? parts.length + job.pics.length : first;
@@ -647,8 +701,9 @@ async function firstParts(root, going) {
     const t0 = performance.now(); draw(); some.forEach(({ o }) => o.layers.disableAll()); cardGiven(); openNext(job);
     do await nextFrame(); while (cardBusy() && going());
     const ms = performance.now() - t0;
-    job.next += some.length; job.n = Math.max(2, Math.min(200, Math.round(job.n * Math.min(3, Math.max(0.3, 40 / Math.max(1, ms)))))); tell();
+    job.next += some.length; job.n = Math.max(2, Math.min(300, Math.round(job.n * Math.min(3, Math.max(0.3, 90 / Math.max(1, ms)))))); tell();
   };
+  await shaders(root, going); dropEarly(); if (!going()) return null;
   while (job.next < first) { await more(first); if (!going()) return null; }
   // the last picture of the home is still there to look at: go on behind it, for a moment or until it is touched
   const until = performance.now() + 1000;
@@ -668,35 +723,53 @@ function addParts(job) {
   job.next += some.length; job.n = ms > 40 ? Math.max(3, job.n >> 1) : Math.min(60, Math.ceil(job.n * 1.5));
   if (job.next >= job.parts.length) renderer.shadowMap.needsUpdate = true;       // now with everyone's shadow
 }
-/* Open the next pictures' files, three ahead: that is done beside the page, and more would only fill the memory. */
-const openPicture = (blob) => createImageBitmap(blob, { premultiplyAlpha: "none", colorSpaceConversion: "none" }).catch(() => new Promise((ok, no) => {
-  const im = new Image(), url = URL.createObjectURL(blob); im.onload = () => { URL.revokeObjectURL(url); ok(im); }; im.onerror = no; im.src = url;
-}));
+/* Open the next pictures' files, a few ahead: that is done beside the page, and more would only fill the memory. */
+const AHEAD = 6;
 function openNext(job) {
-  for (const p of job.pics.slice(0, 3)) if (!p.opening) { p.opening = true; openPicture(p.blob).then((im) => { p.full = im; }, () => { p.full = null; }); }
+  for (const p of job.pics.slice(0, AHEAD)) if (!p.opening) { p.opening = true; p.open().then((im) => { p.full = im; }, () => { p.full = null; }); }
 }
-/* The next picture, to the graphics card, once it has done with the one before; then its copy in
- * memory goes: a large home's take hundreds of megabytes. (Card emptied: the model loads again.) */
+/* The next pictures, to the graphics card, once it has done with those before; then their copies in
+ * memory go: a large home's take hundreds of megabytes. (Card emptied: the model loads again.) */
 function sharpen(job) {
   openNext(job);
   if (cardBusy()) return;
-  const at = job.pics.slice(0, 3).findIndex((p) => p.full !== undefined); if (at < 0) return;
-  const [{ source, full, on, index }] = job.pics.splice(at, 1);
-  openNext(job);
-  if (!full) return;                                             // a damaged picture: its part keeps the plain colour
-  if (job.tints) {
-    const c = document.createElement("canvas"); c.width = c.height = 8;
-    const g = c.getContext("2d", { willReadFrequently: true }); g.drawImage(full, 0, 0, 8, 8);
-    const d = g.getImageData(0, 0, 8, 8).data, sum = [0, 0, 0]; let n = 0;
-    for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 40) { n++; for (let k = 0; k < 3; k++) sum[k] += d[i + k]; }
-    if (n) job.tints[index] = sum.map((v) => Math.round(v / n));
+  const t0 = performance.now(); let given = 0;
+  while (given < 1.5e6 && performance.now() - t0 < 8) {
+    const at = job.pics.slice(0, AHEAD).findIndex((p) => p.full !== undefined); if (at < 0) break;
+    const [{ source, full, on, index, seen }] = job.pics.splice(at, 1);
+    if (!full) continue;                                         // a damaged picture: its part keeps the plain colour
+    let show = null;
+    if (full.isTexture) for (const [t, where] of on) {           // a texture of its own, in the dot's place, set as the dot was
+      show = full.clone();
+      for (const k of ["name", "wrapS", "wrapT", "magFilter", "minFilter", "anisotropy", "colorSpace", "channel", "rotation", "matrixAutoUpdate"]) show[k] = t[k];
+      show.offset.copy(t.offset); show.repeat.copy(t.repeat); show.center.copy(t.center); show.matrix.copy(t.matrix); show.flipY = false; show.needsUpdate = true;
+      renderer.initTexture(show);
+      for (const m of where) m[where.use] = show;
+      t.dispose();
+    } else {
+      for (const t of on.keys()) t.dispose();                    // its place on the card has the dot's size
+      source.data = full;
+      for (const t of on.keys()) { t.needsUpdate = true; renderer.initTexture(t); show = t; }
+    }
+    const im = full.isTexture ? full.image : full, size = im.width * im.height; given += full.isTexture ? size / 4 : size;
+    job.heavy.pictures++; job.heavy.pixels += size;
+    if (job.tints && seen) job.tints.push([index, show]);
+    if (!full.isTexture) { source.data = { width: full.width, height: full.height }; if (full.close) full.close(); }
   }
-  for (const t of on) t.dispose();                               // its place on the card has the dot's size
-  source.data = full;
-  for (const t of on) { t.needsUpdate = true; renderer.initTexture(t); }
-  cardGiven(); job.heavy.pictures++; job.heavy.pixels += full.width * full.height;
-  source.data = { width: full.width, height: full.height }; if (full.close) full.close();
-  if (!job.pics.length && job.tints) { try { localStorage.setItem("mira.tints", JSON.stringify({ url: job.url, c: job.tints })); } catch (e) { /* full: no matter */ } }
+  if (given) cardGiven();
+  if (!job.pics.length && job.tints) keepTints(job);
+}
+/* Each picture's average colour, for the next opening: drawn on one dot each, by the card. */
+function keepTints(job) {
+  const n = job.tints.length, spot = new THREE.WebGLRenderTarget(Math.max(1, n), 1), one = new THREE.Scene(), eye = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.MeshBasicMaterial({ toneMapped: false })), was = renderer.autoClear, c = {}, px = new Uint8Array(4 * Math.max(1, n)), col3 = new THREE.Color();
+  one.add(quad); renderer.setRenderTarget(spot); renderer.autoClear = false;
+  job.tints.forEach(([, t], i) => { quad.material.map = t; if (!i) quad.material.needsUpdate = true; spot.viewport.set(i, 0, 1, 1); renderer.setRenderTarget(spot); renderer.render(one, eye); });
+  renderer.readRenderTargetPixels(spot, 0, 0, n, 1, px);
+  renderer.setRenderTarget(null); renderer.autoClear = was;
+  job.tints.forEach(([i], k) => { col3.setRGB(px[4 * k] / 255, px[4 * k + 1] / 255, px[4 * k + 2] / 255).convertLinearToSRGB(); c[i] = [col3.r, col3.g, col3.b].map((v) => Math.round(v * 255)); });
+  spot.dispose(); quad.geometry.dispose(); quad.material.dispose(); job.tints = null;
+  try { localStorage.setItem("mira.tints", JSON.stringify({ url: job.url, c })); } catch (e) { /* full: no matter */ }
 }
 /* A picture of the home for the next opening (app.js shows it at once): from where the view
  * starts, without people, names or paths, which would be old by then. */
@@ -872,7 +945,7 @@ function frame(now) {
   else {
     if (job && free && job.pics.length) sharpen(job);
     draw();
-    if (job && job.shown && job.next >= job.parts.length && !job.pics.length) { model.job = null; job.complete = performance.now(); model.keep = now; }
+    if (job && job.shown && job.next >= job.parts.length && !job.pics.length) { model.job = null; job.complete = performance.now(); model.keep = now; renderer.shadowMap.needsUpdate = true; }   // leaves have their shapes now
     if (model.keep && still && now - model.keep > 1500) { model.keep = 0; keepStill(); }
   }
   labels.render(scene, camera);
