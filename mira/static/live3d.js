@@ -100,6 +100,12 @@ const S = 0.2; // plan unit -> world unit
 // imported 3D model of the home (GLB), kept across rebuilds
 const model = { url: null, root: null, holder: new THREE.Group() };
 scene.add(model.holder);
+/* The home appears in one go: nothing is shown until its model is there (or failed to load), not
+ * the bare paths first and the walls seconds later. Two frames: the first one draws it, slowly. */
+function waitModel(on) {
+  if (on) host.classList.add("loading");
+  else requestAnimationFrame(() => requestAnimationFrame(() => host.classList.remove("loading")));
+}
 function disposeTree(o) {
   o.traverse((c) => {
     if (c.geometry) c.geometry.dispose();
@@ -111,7 +117,7 @@ function disposeTree(o) {
 function placeModel(L, cx, cz) {
   const m = L.model;
   if (!m) {
-    model.holder.visible = false; CUT.constant = 1e9;
+    model.holder.visible = false; CUT.constant = 1e9; waitModel(false);
     if (model.root) { model.holder.remove(model.root); disposeTree(model.root); model.root = null; model.url = null; }
     lightModel(null);
     return 0;
@@ -119,14 +125,14 @@ function placeModel(L, cx, cz) {
   if (model.url !== m.url) {
     model.url = m.url;
     if (model.root) { model.holder.remove(model.root); disposeTree(model.root); model.root = null; }
-    const url = m.url;
+    const url = m.url; waitModel(true);
     loadGLB(url).then((root) => {
       if (model.url !== url) { disposeTree(root); return; }
       model.root = root; model.holder.add(root);
       // the ceiling cut applies to the model only: MIRA's access points hang near the ceiling and
       // their glow reaches above it (a renderer-wide plane cut it off in a straight line)
-      dress(root); model.holder.updateMatrixWorld(true); lightModel(root);
-    }).catch((e) => console.warn("3D model failed to load", e));
+      dress(root); model.holder.updateMatrixWorld(true); lightModel(root); waitModel(false);
+    }).catch((e) => { console.warn("3D model failed to load", e); if (model.url === url) waitModel(false); });
   }
   const [minX, minZ, W, minY] = m.frame, k = (m.planW / W) * S;
   // several floors: the floor shown sits where the plan is (y 0) and the floors above it are cut away

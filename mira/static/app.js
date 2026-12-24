@@ -77,9 +77,8 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => appl
 
 /* ---------------- PWA ---------------- */
 if ("serviceWorker" in navigator) {
-  // after an update the new files take over in the background: reload once to show them
-  const hadWorker = !!navigator.serviceWorker.controller;
-  navigator.serviceWorker.addEventListener("controllerchange", () => { if (hadWorker) location.reload(); });
+  // only for opening MIRA offline. No reload when a new one takes over: the page itself is never
+  // cached and names its files by version, so it is up to date already (a reload showed it twice)
   navigator.serviceWorker.register("sw.js").catch(() => {});
 }
 let deferred = null;
@@ -343,10 +342,15 @@ function fitRooms() {
 }
 new ResizeObserver(() => { fitRooms(); drawRoomLanes(); }).observe($("roomBar"));
 
-// one minute (or a stretch) of a room: tall for movement, low for in use, so it reads without colour too
-function laneBar(c, state, x, w, y, tall = 15) {
-  if (state === "movement") { c.fillStyle = css("--hot"); c.fillRect(x, y - tall, w, tall); }
-  else if (state === "occupied") { c.fillStyle = css("--ok"); c.fillRect(x, y - Math.round(tall * 0.42), w, Math.round(tall * 0.42)); }
+/* Stretches of time standing on the line `y`: full height while a room is in use, and over it, half as
+ * high, its movement (someone who moves is there too), so it reads without colour. All the green
+ * first: with every room on one line, one room's time in use never hides another's movement. */
+function laneBars(c, runs, X, w, y, tall, thin = 1) {
+  const r = devicePixelRatio || 1, at = (t) => Math.round(X(t) * r) / r;      // on whole pixels: no seams between two bars
+  for (const [colour, high, states] of [["--ok", tall, ["occupied", "movement"]], ["--hot", Math.round(tall / 2), ["movement"]]]) {
+    c.fillStyle = css(colour);
+    for (const q of runs) if (states.includes(q.state)) { const wide = Math.max(thin, at(q.b) - at(q.a)); c.fillRect(Math.min(at(q.a), w - wide), y - high, wide, high); }
+  }
 }
 
 function openRoom(z) {
@@ -665,6 +669,8 @@ function renderAll() {
   if (selRoom) renderRoomDetail(d);
   renderDevices(last);
 }
+let leaving = false;                                             // a refresh cuts the request short: not a lost connection
+addEventListener("beforeunload", () => { leaving = true; setTimeout(() => { leaving = false; }, 5000); });
 async function tick() {
   try {
     const r = await fetch("api/state", { cache: "no-store" });
@@ -674,7 +680,7 @@ async function tick() {
     if (replay == null) emit(last);
     renderAll();
     checkNewEvents();
-  } catch (e) { $("offline").hidden = false; }
+  } catch (e) { $("offline").hidden = leaving; }
 }
 window.onPresence = (d) => { last = d; if (replay == null) emit(d); renderAll(); };   // settings.js after a save
 document.addEventListener("visibilitychange", () => !document.hidden && tick());
@@ -923,11 +929,8 @@ function stateRuns(z, start, end) {
   return out;
 }
 
-/* the whole home on one line: every room's runs; movement last, so a room in use never hides it */
-function homeRuns(start, end) {
-  const runs = Object.keys((tl && tl.zones) || {}).flatMap((z) => stateRuns(z, start, end)), of = (st) => runs.filter((q) => q.state === st);
-  return [...of("occupied"), ...of("movement")];
-}
+/* the whole home on one line: every room's runs */
+function homeRuns(start, end) { return Object.keys((tl && tl.zones) || {}).flatMap((z) => stateRuns(z, start, end)); }
 /* One stretch of time as a lane on a canvas, with the hours under it if asked. A bar is never
  * thinner than `thin` pixels: a visit of a minute still shows in a room's small lane. */
 function drawTime(cv, runs, { hours = false, bands = [], thin = 1 } = {}) {
@@ -938,7 +941,7 @@ function drawTime(cv, runs, { hours = false, bands = [], thin = 1 } = {}) {
   const c = cv.getContext("2d"); c.scale(r, r);
   c.fillStyle = css("--chip"); c.fillRect(0, 0, w, lane);
   for (const [a, b] of bands) { c.fillStyle = css("--accent"); c.globalAlpha = 0.12; c.fillRect(X(Math.max(a, start)), 0, Math.max(2, X(b) - X(Math.max(a, start))), lane); c.globalAlpha = 1; }
-  for (const q of runs) { const wide = Math.max(thin, X(q.b) - X(q.a)); laneBar(c, q.state, Math.min(X(q.a), w - wide), wide, lane, lane); }
+  laneBars(c, runs, X, w, lane, lane, thin);
   if (!hours) return;
   c.fillStyle = css("--mut"); c.font = `400 13px ${FONT}`; c.textAlign = "center"; c.textBaseline = "alphabetic";
   const step = (tlHours <= 6 ? 1 : w < 420 ? 6 : 3), d0 = new Date(start * 1000); d0.setMinutes(0, 0, 0);
@@ -1054,7 +1057,7 @@ function drawStrip() {
   const c = cv.getContext("2d"), { start, end } = tlSpan(), X = (t) => ((t - start) / (end - start)) * w, y = h / 2 + 8;
   c.setTransform(r, 0, 0, r, 0, 0); c.clearRect(0, 0, w, h);
   c.fillStyle = css("--line"); c.fillRect(0, y, w, 1);
-  for (const q of homeRuns(start, end)) laneBar(c, q.state, X(q.a), Math.max(1, X(q.b) - X(q.a)), y);
+  laneBars(c, homeRuns(start, end), X, w, y, 16);
   c.fillStyle = css("--accent"); c.fillRect(Math.max(0, Math.min(w - 2, X(replay) - 1)), y - 22, 2, 28);
 }
 /* Drag along the line (this one, or the timeline); let go at its right end for live (not before: the line would vanish under the finger). */

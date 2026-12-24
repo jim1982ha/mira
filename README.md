@@ -319,8 +319,8 @@ can be up to 80 MB.
 
   It turns slowly on its own when left alone for 15 s. The button right of **Display** (also in the
   wall view) turns that on or off; each browser remembers its choice.
-* **Timeline and replay:** the last 6 or 24 hours, tall orange for movement and low
-  green for in use: the whole home on one line, and each room's own in the rooms bar.
+* **Timeline and replay:** the last 6 or 24 hours, green while a room is in use
+  and, over it at half the height, orange for its movement: the whole home on one line, and each room's own in the rooms bar.
   Click or drag it to replay a minute: the sentence, the plan, the rooms and their
   explanations show what was recorded then. The round button plays it: busy
   stretches at 6 minutes a second, quiet ones at 90. The one beside it goes **back to live**.

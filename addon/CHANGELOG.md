@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.3.5
+
+- **MIRA no longer loads twice after a refresh.** After an update the page reloaded itself a
+  few seconds after opening, for nothing: it was up to date already.
+- **The 3D home appears in one go,** with "Loading the 3D home…" while it is on its way, not
+  the bare signal paths first and the walls seconds later.
+- **Timelines: green is a room in use, at full height, and the orange over it, half as high,
+  is movement,** in every room's box, on the main timeline and in the wall view.
+- No more red "Can't reach MIRA" flash while the page refreshes, and the 3D home is centred on
+  a phone held sideways.
+
 ## 0.3.4
 
 - **A room's box lights up with its state:** orange for movement, green for in use, during a
