@@ -129,16 +129,15 @@ const asked = performance.now();
 let away = document.hidden;
 document.addEventListener("visibilitychange", () => { away = away || document.hidden; });
 function weight(root) {                                         // what makes a model heavy: parts, triangles, pictures
-  let parts = 0, triangles = 0; const pics = new Map();
+  let parts = 0, triangles = 0;
   if (root) root.traverse((o) => {
     if (!o.isMesh) return;
     const g = o.geometry; parts++; triangles += ((g.index || g.attributes.position).count / 3) * (o.isInstancedMesh ? o.count : 1);
-    for (const m of [].concat(o.material)) for (const v of Object.values(m)) if (v && v.isTexture && v !== sky && v.image) pics.set(v.source, (v.image.width || 0) * (v.image.height || 0));
   });
-  return { parts, triangles: Math.round(triangles), pictures: pics.size, pixels: [...pics.values()].reduce((a, b) => a + b, 0) };
+  return { parts, triangles: Math.round(triangles), pictures: 0, pixels: 0 };   // the pictures: counted as they come (sharpen)
 }
 function report(f, parsed, shown, complete, heavy) {
-  if (away || navigator.webdriver) return;
+  if (navigator.webdriver) return;
   const from = window.MIRA.opened3d ? 0 : asked, end = shown, s = (ms) => Math.max(0, ms) / 1000;   // since the page opened, or 3D was chosen
   fetch("api/loadtime", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({
     total: s(end - from), wait: s(f.t0 - from), download: s(f.t1 - f.t0), unpack: s(parsed - f.t1), draw: s(end - parsed), complete: complete ? s(complete - from) : 0,
@@ -172,7 +171,7 @@ function placeModel(L, cx, cz) {
     const ticking = setInterval(tell, 200);
     f.data.finally(() => clearInterval(ticking)).then((buf) => {
       say("Unpacking the 3D home…"); window.MIRA.modelTaken(f);
-      return new Promise((ok) => setTimeout(ok, 30)).then(() => loadGLB(buf));     // the words show before the work starts
+      return new Promise((ok) => setTimeout(ok, 30)).then(() => loadGLB(buf, { lazy: true }));     // the words show before the work starts
     }).then((root) => {
       parsed = performance.now();
       if (model.url !== url) { disposeTree(root); return; }
@@ -187,7 +186,9 @@ function placeModel(L, cx, cz) {
         waitModel(false, () => {
           const shown = performance.now(); let told = !first;     // told once, with how moving around went at first
           const tell = () => { if (!told) { told = true; report(f, parsed, shown, job.complete, job.heavy); } };
+          if (away) told = true;
           job.shown = true; setTimeout(tell, 20000); addEventListener("pagehide", tell);
+          document.addEventListener("visibilitychange", tell);  // leaving for another page: what is known so far
         });
       }, (e) => { model.busy = false; throw e; });
     }).catch((e) => { console.warn("3D model failed to load", e); if (model.url !== url) return;
@@ -595,14 +596,25 @@ function findCrossings(still) {
     });
   }
 }
-/* A new model, in the order that feels quickest. Sending all of it to the graphics card before
- * showing anything took seconds, so: its large parts first (walls, floors), with their pictures
- * tiny, and the home is shown; then the smaller parts, a few per frame (frame() calls addParts);
- * then each picture at its full size, one at a time, the largest parts' first (sharpen). */
+/* A new model, in the order that feels quickest. Its pictures are the heavy part (glb.js leaves
+ * them for later), so: its large parts first (walls, floors), each in its picture's average
+ * colour, and the home is shown; then the smaller parts, a few per frame (frame() calls addParts);
+ * then the pictures, one at a time, the largest parts' first (sharpen). */
 const nextFrame = () => new Promise((ok) => { const id = setTimeout(ok, 100); requestAnimationFrame(() => { clearTimeout(id); ok(); }); });   // a hidden page draws no frames
-const SOFT = 96;                                                 // a picture's longest side meanwhile, pixels
+/* Has the graphics card done what it was given? Handing it more meanwhile only makes a queue, and
+ * the next picture on screen waits for all of it: the page looked stuck at 99%. */
+const card = { sync: null, at: 0 };
+function cardBusy() {
+  const gl = renderer.getContext();
+  if (!card.sync) return false;
+  if (gl.getSyncParameter(card.sync, gl.SYNC_STATUS) !== gl.SIGNALED && performance.now() - card.at < 1500) return true;
+  gl.deleteSync(card.sync); card.sync = null; return false;
+}
+function cardGiven() { const gl = renderer.getContext(); if (card.sync) gl.deleteSync(card.sync); card.sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); card.at = performance.now(); gl.flush(); }
+/* The pictures' average colours, from the last time this model was shown. */
+const tints = (() => { try { return JSON.parse(localStorage.getItem("mira.tints")) || {}; } catch (e) { return {}; } })();
 async function firstParts(root, going) {
-  const heavy = weight(root);
+  const heavy = weight(root), later = root.userData.pictures || new Map();
   const whole = new THREE.Box3().setFromObject(root).getSize(new THREE.Vector3()).length(), box = new THREE.Box3(), parts = [];
   root.traverse((o) => {
     if (!o.isMesh && !o.isLine && !o.isPoints) return;
@@ -611,35 +623,37 @@ async function firstParts(root, going) {
     parts.push({ o, culled: o.frustumCulled, size: box.copy(o.geometry.boundingBox).applyMatrix4(o.matrixWorld).getSize(new THREE.Vector3()).length() });
   });
   parts.sort((a, b) => b.size - a.size);
-  const pics = new Map();                                        // picture -> the textures that show it, largest part first
-  for (const { o } of parts) for (const m of [].concat(o.material)) for (const t of Object.values(m)) {
-    if (!t || !t.isTexture || t === sky || t.isCompressedTexture || !t.image || Math.max(t.image.width, t.image.height) <= SOFT * 2) continue;
-    const p = pics.get(t.source) || { full: t.image, on: new Set() }; p.on.add(t); pics.set(t.source, p);
+  const known = tints.url === model.url ? tints.c : {}, pics = new Map();     // picture -> the textures that show it, largest part first
+  for (const { o } of parts) for (const m of [].concat(o.material)) for (const [use, t] of Object.entries(m)) {
+    if (!t || !t.isTexture || !later.has(t.source)) continue;
+    let p = pics.get(t.source);
+    if (!p) {
+      pics.set(t.source, p = { ...later.get(t.source), source: t.source, on: new Set() });
+      // meanwhile: flat for a relief, neutral for the rest; leaves and glass wait unseen, or they would be solid sheets
+      const seen = use === "map" || use === "emissiveMap", c = seen ? known[p.index] || [150, 148, 144] : use === "normalMap" ? [128, 128, 255] : [255, 255, 255];
+      t.source.data = new ImageData(new Uint8ClampedArray([...c, use === "map" && (m.transparent || m.alphaTest > 0) ? 0 : 255]), 1, 1);
+    }
+    p.on.add(t);
   }
   // each part's own switch only: `layers` hides a part without hiding the parts inside it
   for (const { o } of parts) { o.layers.disableAll(); o.frustumCulled = false; }
-  const job = { root, parts, next: 0, n: 4, pics: [...pics.entries()], heavy };
-  let t0 = performance.now();
-  for (const [source, { full }] of job.pics) {
-    const k = SOFT / Math.max(full.width, full.height), c = document.createElement("canvas");
-    c.width = Math.max(1, Math.round(full.width * k)); c.height = Math.max(1, Math.round(full.height * k));
-    c.getContext("2d").drawImage(full, 0, 0, c.width, c.height); source.data = c;
-    if (performance.now() - t0 > 16) { await nextFrame(); if (!going()) return null; t0 = performance.now(); }
-  }
+  const job = { root, url: model.url, parts, next: 0, n: 4, pics: [...pics.values()], heavy, tints: tints.url === model.url ? null : {} };
+  root.userData.pictures = null;
   const first = Math.min(Math.ceil(parts.length * 0.5), parts.filter((p) => p.size > whole * 0.04).length) || parts.length;
+  const behind = !!host.querySelector(".still"), all = behind ? parts.length + job.pics.length : first;
+  const tell = () => say(`Preparing the 3D home… ${Math.min(99, Math.floor((100 * (job.next + (behind ? pics.size - job.pics.length : 0))) / all))}%`);
   const more = async (upto) => {                                 // the next few parts, by themselves
     const some = parts.slice(job.next, Math.min(upto, job.next + job.n)); some.forEach(({ o }) => o.layers.enable(0));
-    const ms = draw(); some.forEach(({ o }) => o.layers.disableAll());
-    job.next += some.length; job.n = Math.max(1, Math.min(200, Math.round(job.n * Math.min(3, Math.max(0.3, 20 / Math.max(1, ms))))));
-    say(`Preparing the 3D home… ${Math.min(99, Math.floor((100 * job.next) / upto))}%`);
-    await nextFrame();
+    const t0 = performance.now(); draw(); some.forEach(({ o }) => o.layers.disableAll()); cardGiven(); openNext(job);
+    do await nextFrame(); while (cardBusy() && going());
+    const ms = performance.now() - t0;
+    job.next += some.length; job.n = Math.max(2, Math.min(200, Math.round(job.n * Math.min(3, Math.max(0.3, 40 / Math.max(1, ms)))))); tell();
   };
   while (job.next < first) { await more(first); if (!going()) return null; }
-  // the last picture of the home is still there to look at: finish behind it, for a few seconds or until it is touched
-  const until = performance.now() + 4000, all = job.pics.length;
-  while (host.querySelector(".still") && !hand() && performance.now() < until && (job.next < parts.length || job.pics.length)) {
-    if (job.next < parts.length) await more(parts.length);
-    else { sharpen(job); say(`Preparing the 3D home… ${Math.min(99, Math.floor((100 * (all - job.pics.length)) / all))}%`); await nextFrame(); }
+  // the last picture of the home is still there to look at: go on behind it, for a moment or until it is touched
+  const until = performance.now() + 1000;
+  while (behind && !hand() && performance.now() < until && (job.next < parts.length || job.pics.length)) {
+    if (job.next < parts.length) await more(parts.length); else { sharpen(job); tell(); await nextFrame(); }
     if (!going()) return null;
   }
   for (const { o, culled } of parts.slice(0, job.next)) { o.layers.enable(0); o.frustumCulled = culled; }
@@ -654,17 +668,35 @@ function addParts(job) {
   job.next += some.length; job.n = ms > 40 ? Math.max(3, job.n >> 1) : Math.min(60, Math.ceil(job.n * 1.5));
   if (job.next >= job.parts.length) renderer.shadowMap.needsUpdate = true;       // now with everyone's shadow
 }
-/* The next picture at its full size. Its copy in memory goes once the graphics card has it: a
- * large home's pictures take hundreds of megabytes, twice. (Card emptied: the model loads again.) */
+/* Open the next pictures' files, three ahead: that is done beside the page, and more would only fill the memory. */
+const openPicture = (blob) => createImageBitmap(blob, { premultiplyAlpha: "none", colorSpaceConversion: "none" }).catch(() => new Promise((ok, no) => {
+  const im = new Image(), url = URL.createObjectURL(blob); im.onload = () => { URL.revokeObjectURL(url); ok(im); }; im.onerror = no; im.src = url;
+}));
+function openNext(job) {
+  for (const p of job.pics.slice(0, 3)) if (!p.opening) { p.opening = true; openPicture(p.blob).then((im) => { p.full = im; }, () => { p.full = null; }); }
+}
+/* The next picture, to the graphics card, once it has done with the one before; then its copy in
+ * memory goes: a large home's take hundreds of megabytes. (Card emptied: the model loads again.) */
 function sharpen(job) {
-  job.wait = (job.wait || 0) - 1;
-  if (job.wait > 0) return;
-  const [source, { full, on }] = job.pics.shift(), t0 = performance.now();
-  for (const t of on) t.dispose();                               // its place on the card has the small size
+  openNext(job);
+  if (cardBusy()) return;
+  const at = job.pics.slice(0, 3).findIndex((p) => p.full !== undefined); if (at < 0) return;
+  const [{ source, full, on, index }] = job.pics.splice(at, 1);
+  openNext(job);
+  if (!full) return;                                             // a damaged picture: its part keeps the plain colour
+  if (job.tints) {
+    const c = document.createElement("canvas"); c.width = c.height = 8;
+    const g = c.getContext("2d", { willReadFrequently: true }); g.drawImage(full, 0, 0, 8, 8);
+    const d = g.getImageData(0, 0, 8, 8).data, sum = [0, 0, 0]; let n = 0;
+    for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 40) { n++; for (let k = 0; k < 3; k++) sum[k] += d[i + k]; }
+    if (n) job.tints[index] = sum.map((v) => Math.round(v / n));
+  }
+  for (const t of on) t.dispose();                               // its place on the card has the dot's size
   source.data = full;
   for (const t of on) { t.needsUpdate = true; renderer.initTexture(t); }
+  cardGiven(); job.heavy.pictures++; job.heavy.pixels += full.width * full.height;
   source.data = { width: full.width, height: full.height }; if (full.close) full.close();
-  job.wait = 1 + Math.min(6, Math.round((performance.now() - t0) / 16));
+  if (!job.pics.length && job.tints) { try { localStorage.setItem("mira.tints", JSON.stringify({ url: job.url, c: job.tints })); } catch (e) { /* full: no matter */ } }
 }
 /* A picture of the home for the next opening (app.js shows it at once): from where the view
  * starts, without people, names or paths, which would be old by then. */

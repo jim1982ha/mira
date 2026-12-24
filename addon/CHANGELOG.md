@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.3.13
+
+- **The live 3D home comes sooner, with far less memory.** Its pictures are no longer all opened
+  before anything shows: the shapes come first, in their average colours, then each picture is
+  opened when its turn comes.
+- **No more waiting at "99%".** The graphics card gets one thing at a time and the percentage
+  follows what it has really done.
+- The log line about the 3D home is also written when you leave the page early.
+
 ## 0.3.12
 
 - **Moving around the 3D home comes first.** While your hand is on it, everything that was still

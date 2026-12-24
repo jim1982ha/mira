@@ -13,13 +13,14 @@ import { GLTFLoader } from "./vendor/GLTFLoader.js";
 import { DRACOLoader } from "./vendor/DRACOLoader.js";
 import { KTX2Loader } from "./vendor/KTX2Loader.js";
 
-let _loader = null;
-function loader() {
-  if (_loader) return _loader;
+const _loaders = {};
+function loader(lazy) {
+  if (_loaders[lazy]) return _loaders[lazy];
   const draco = new DRACOLoader();
   draco.setDecoderPath(new URL("./vendor/draco/", import.meta.url).href);
   draco.setDecoderConfig({ type: "wasm" });
-  _loader = new GLTFLoader();
+  const _loader = _loaders[lazy] = new GLTFLoader();
+  if (lazy) _loader.register(laterPictures);
   _loader.setDRACOLoader(draco);
   // KTX2 / Basis textures (KHR_texture_basisu, e.g. models optimised with glTF-Transform):
   // the transcoder picks a GPU format, which needs a WebGL context to look at once
@@ -54,17 +55,37 @@ function tidy(root) {
   return root;
 }
 
-/** Load from a URL or an ArrayBuffer. Resolves to a THREE.Group. */
-export function loadGLB(src) {
+/* Pictures left for later: opening a large home's all at once takes seconds and hundreds of
+ * megabytes before anything shows. Each texture starts as one dot, and the model's
+ * `userData.pictures` keeps, for its source, the picture's file as it is in the model:
+ * Map(source -> {index, blob}). Pictures made for graphics cards (KTX2) load as usual. */
+function laterPictures(parser) {
+  const usual = parser.loadImageSource.bind(parser), later = parser.later = new Map(), asked = {};
+  parser.loadImageSource = (i, how) => {
+    const def = parser.json.images[i];
+    if (def.bufferView === undefined || !/^image\/(png|jpeg|webp)$/.test(def.mimeType || "")) return usual(i, how);
+    if (asked[i]) return asked[i].then((t) => t.clone());
+    return (asked[i] = parser.getDependency("bufferView", def.bufferView).then((bytes) => {
+      const t = new THREE.Texture(new ImageData(1, 1)); t.needsUpdate = true; t.userData.mimeType = def.mimeType;
+      later.set(t.source, { index: i, blob: new Blob([bytes], { type: def.mimeType }) });
+      return t;
+    }));
+  };
+  return { name: "MIRA_later_pictures" };
+}
+
+/** Load from a URL or an ArrayBuffer. Resolves to a THREE.Group. `lazy`: without its pictures (laterPictures). */
+export function loadGLB(src, { lazy = false } = {}) {
   return new Promise((ok, bad) => {
     const done = (g) => {
       // three.js drops dots from object names (light.desk -> lightdesk): keep the file's own name
       const nodes = (g.parser && g.parser.json && g.parser.json.nodes) || [];
       g.scene.traverse((o) => { const a = g.parser && g.parser.associations.get(o); if (a && a.nodes != null && nodes[a.nodes]) o.userData.glbName = nodes[a.nodes].name || ""; });
+      if (lazy) g.scene.userData.pictures = g.parser.later;
       g.scene.updateMatrixWorld(true); ok(tidy(g.scene));
     };
-    if (src instanceof ArrayBuffer) loader().parse(src, "", done, bad);
-    else loader().load(src, done, undefined, bad);
+    if (src instanceof ArrayBuffer) loader(lazy).parse(src, "", done, bad);
+    else loader(lazy).load(src, done, undefined, bad);
   });
 }
 
