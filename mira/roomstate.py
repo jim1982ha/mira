@@ -94,7 +94,7 @@ def verdict(i: RoomInputs, t: float, last_motion: float | None, last_direct: flo
 
 
 def minute(t: float, motion_s: float, occ_s: float, max_score: float, wifi_s: float = 0.0,
-           wifi_max: float = 0.0, sens_s: float = 0.0, sens_on_s: float = 0.0, split: bool = True, **_) -> dict:
+           wifi_max: float = 0.0, sens_s: float = 0.0, sens_on_s: float = 0.0, split: bool = True, seen_by: str | None = None, **_) -> dict:
     """A recorded minute as named fields. `split` is False for minutes recorded before Wi-Fi
     and sensors were stored apart: their Wi-Fi and sensor fields are None (unknown)."""
     sensor_on = sens_on_s >= SENSOR_ONLINE_S
@@ -107,6 +107,7 @@ def minute(t: float, motion_s: float, occ_s: float, max_score: float, wifi_s: fl
         "wifi_motion": wifi_s > 0 if split else None,
         "sensor_online": sensor_on if split else None,
         "sensor_presence": (sens_s >= SENSOR_PRESENT_S) if split and sensor_on else None,
+        "seen_by": seen_by,
     }
 
 

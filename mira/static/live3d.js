@@ -339,7 +339,7 @@ function build() {
     framed = true;
   }
   controls.setBounds(span * 0.75);
-  world = { devAt, sz, group: g, rooms, links, csi, figures, rings, halos, theme, span, nR, people, radar, upm: L.upm, P,
+  world = { devAt, sz, group: g, rooms, links, csi, figures, rings, halos, theme, span, nR, people, radar, upm: L.upm, P, L,
     metre: M ? M.perMeter * M.k : 1, hasModel: !!M };                           // scene units per metre (1 without a 3D model)
 }
 
@@ -559,36 +559,12 @@ function frame(now) {
   });
 
   for (const [z, F] of Object.entries(world.figures)) {
-    const A = zoneAnim[z] || { walk: 0, stand: 0 }, R = world.rooms[z];
+    const A = zoneAnim[z] || { walk: 0, stand: 0 };
     const presence = placedZones.has(z) ? 0 : Math.max(A.walk, A.stand);
     F.root.visible = presence > 0.02;
     if (!F.root.visible) continue;
-    // segment: the inner part of the most disturbed path, or across the CSI node
-    const macs = Object.keys(world.links).filter((m) => world.links[m].zone === z);
-    let p0, p1, key;
-    const lim = (v, c, h) => Math.min(c + h - 0.45, Math.max(c - h + 0.45, v));
-    const clampRoom = (v) => new THREE.Vector3(lim(v.x, R.center.x, R.w / 2), 0.08, lim(v.z, R.center.z, R.d / 2));
-    if (macs.length) {
-      const mac = window.WalkLink(macs, s.anchors, (m) => world.links[m].start.distanceTo(world.links[m].end));
-      const Lk = world.links[mac], at = (t) => new THREE.Vector3().lerpVectors(Lk.start, Lk.end, t).setY(0.08);
-      // the part of the line inside the room, clear of both ends, then its middle half (as in 2D)
-      const len = Lk.start.distanceTo(Lk.end) || 1, inRoom = (t) => { const v = at(t); return Math.abs(v.x - R.center.x) < R.w / 2 - 0.3 && Math.abs(v.z - R.center.z) < R.d / 2 - 0.3; };
-      let lo = Math.min(0.9, 0.7 / len), hi = 1 - 0.5 / len;
-      while (lo < 1 && !inRoom(lo)) lo += 0.01;
-      while (hi > lo && !inRoom(hi)) hi -= 0.01;
-      if (lo >= 1) lo = hi = 0.5;
-      if (hi < lo) hi = lo;
-      [lo, hi] = window.WalkStretch(lo, hi, world.metre / len);  // at least 1 m
-      p0 = clampRoom(at(lo)); p1 = clampRoom(at(hi));
-      key = mac;
-    } else {
-      const c = Object.values(world.csi).find((n) => n.zone === z);
-      const base = c ? c.pos : R.center;
-      p0 = clampRoom(base.clone().add(new THREE.Vector3(-0.6, 0, 0.7)));   // half the old walk, as in 2D
-      p1 = clampRoom(base.clone().add(new THREE.Vector3(0.6, 0, 0.7)));
-      key = "csi";
-    }
-    if (!macs.length && p0.distanceTo(p1) < 0.6) p1 = clampRoom(p0.clone().add(new THREE.Vector3(1, 0, 0)));
+    const way = window.FigureWalk(world.L, z, s), key = way.key;   // where layout.js says, as in 2D
+    const p0 = world.P(way.a, 0.08), p1 = world.P(way.b, 0.08);
     const L = p0.distanceTo(p1) || 1;
     if (F.key !== key) { F.key = key; F.t = 0.5; F.dir = 1; F.pause = 0; F.phase = 0; F.gait = 0; F.root.position.copy(p0.clone().lerp(p1, 0.5)); }
     const dt = Math.min(0.05, Math.max(0, (time - (F.lastT || time)) / 1000)); F.lastT = time;

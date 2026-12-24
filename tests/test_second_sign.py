@@ -160,3 +160,54 @@ def test_the_room_says_why_the_sensor_is_ignored():
         out = det.evaluate(1_800_000_000.0 + i * 45.0, {"Cam": _cam(True)})
         det.evaluate(1_800_000_000.0 + i * 45.0 + 10, {"Cam": _cam(False)})
     assert out["csi"]["Cam"]["chatter"] and "nothing else agreeing" in sensor_now(out["csi"]["Cam"])
+
+
+def _busy_cameras(names):
+    """40 minutes of cameras that each keep firing, far apart from one another: all chattering."""
+    det, t = _det(), 0.0
+    for i in range(40 * 60 // 5):
+        t = i * 5.0
+        at = {c: (t - 150.0 * k) % 600.0 for k, c in enumerate(names)}
+        det.evaluate(t, {c: _cam(s < 10 or s in (20.0, 25.0, 40.0, 45.0)) for c, s in at.items()})
+    return det, t
+
+
+def test_three_sensors_at_once_are_believed_even_after_firing_a_lot():
+    names = ("Cam", "Cam 2", "Cam 3")
+    det, t = _busy_cameras(names)
+    t += 400
+    off = dict.fromkeys(names, False)
+    two = det.evaluate(t, {c: _cam(v) for c, v in {**off, "Cam": True, "Cam 2": True}.items()})
+    assert not two["zones"]["Garden"]["motion"] and two["csi"]["Cam"]["chatter"]        # two: maybe the wind
+    det.evaluate(t + 10, {c: _cam(False) for c in names})
+    three = det.evaluate(t + 20, {c: _cam(v) for c, v in {**off, "Cam 3": True}.items()})
+    assert three["zones"]["Garden"]["motion"]
+
+
+def test_the_room_says_which_sensor_saw_them_last(tmp_path):
+    from mira.history import History
+    det = _det()
+    cams = lambda a, b: {"A": _cam(a, confirm=False), "B": _cam(b, confirm=False)}   # noqa: E731
+    seen = lambda t, a, b: det.evaluate(t, cams(a, b))   # noqa: E731
+    h = History(str(tmp_path / "h.db"))
+    t0 = 1_800_000_000.0
+    assert seen(t0, False, False)["zones"]["Garden"]["seen_by"] is None
+    assert seen(t0 + 5, True, False)["zones"]["Garden"]["seen_by"] == "A"
+    s = seen(t0 + 10, True, True)
+    assert s["zones"]["Garden"]["seen_by"] == "B"                                      # it came on last
+    h.record(s)
+    s = seen(t0 + 40, False, False)
+    assert s["zones"]["Garden"]["occupied"] and s["zones"]["Garden"]["seen_by"] == "B"  # still in use: where they were
+    assert seen(t0 + 1000, False, False)["zones"]["Garden"]["seen_by"] is None         # empty
+    assert h.minute("Garden", t0 + 10)["seen_by"] == "B"
+    h.record(s)
+    h.close()
+    assert History(str(tmp_path / "h.db")).minute("Garden", t0 + 10)["seen_by"] == "B"
+
+
+def test_wifi_movement_long_after_the_sensor_takes_over():
+    det = _det()
+    on = {"A": _cam(True, confirm=False)}
+    assert det._seen_by("Garden", 0.0, on, False) == "A"
+    assert det._seen_by("Garden", 30.0, {}, True) == "A"
+    assert det._seen_by("Garden", 100.0, {}, True) is None

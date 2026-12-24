@@ -26,20 +26,20 @@ window.PresenceInPoly = _inPoly;
  * (whole lines, or big vertical-only steps). A two-finger trackpad slide moves the view. */
 window.WheelIsZoom = (e) => e.ctrlKey || e.metaKey || e.deltaMode === 1 ||
   (e.deltaX === 0 && Math.abs(e.deltaY) >= 40 && Number.isInteger(e.deltaY));
+const _segDist = (p, a, b) => {
+  const dx = b.x - a.x, dy = b.y - a.y, L = dx * dx + dy * dy || 1;
+  const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / L));
+  return Math.hypot(p.x - a.x - t * dx, p.y - a.y - t * dy);
+};
 /* A point well inside a polygon (where a label fits best): the grid sample
  * farthest from every edge. */
 const _labelPoint = (pts, bb) => {
-  const segDist = (p, a, b) => {
-    const dx = b.x - a.x, dy = b.y - a.y, L = dx * dx + dy * dy || 1;
-    const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / L));
-    return Math.hypot(p.x - a.x - t * dx, p.y - a.y - t * dy);
-  };
   let best = { x: bb.x + bb.w / 2, y: bb.y + bb.h / 2 }, bestD = -1;
   for (let i = 1; i < 16; i++) for (let j = 1; j < 16; j++) {
     const p = { x: bb.x + bb.w * i / 16, y: bb.y + bb.h * j / 16 };
     if (!_inPoly(p, pts)) continue;
     let d = Infinity;
-    for (let k = 0, m = pts.length - 1; k < pts.length; m = k++) d = Math.min(d, segDist(p, pts[m], pts[k]));
+    for (let k = 0, m = pts.length - 1; k < pts.length; m = k++) d = Math.min(d, _segDist(p, pts[m], pts[k]));
     d -= Math.abs(p.y - (bb.y + bb.h * 0.35)) * 0.15;          // slight preference for the upper part
     if (d > bestD) { bestD = d; best = p; }
   }
@@ -223,9 +223,6 @@ window.PresenceLayout = function (data, W, H) {
 
 /* Plan units per metre: from `meters_wide` if set, else from the 3D model's size
  * (the same rule as the 3D view: a model wider than 200 units is in centimetres). */
-/* Where a room's status figure walks on its most disturbed signal line, given the
- * part of the line inside the room [lo, hi] (fractions from the access point): the
- * middle half of it. 2D and 3D both use this, so the figure is at the same spot. */
 /* A signal path's look, eased from frame to frame: `stir` 0..1, its signal changes (blue to pale
  * amber, still thin); `hot` 0..1, that counts as movement (orange, thick, bending). The server
  * decides what counts (`counts`): a change can be over the threshold and still not be enough. */
@@ -246,10 +243,60 @@ window.WalkLink = function (macs, anchors, len) {     // anchors: the live state
   const byLen = [...(heard.length ? heard : macs)].sort((a, b) => len(b) - len(a) || (a < b ? -1 : 1));
   return byLen.reduce((best, m) => (s(m) > s(best) + 0.2 ? m : best));
 };
-window.WalkStretch = function (lo, hi, minFrac = 0) {   // minFrac: shortest walk, as a fraction of the line
-  const mid = (lo + hi) / 2, half = Math.max(Math.max(0, hi - lo) / 4, minFrac / 2);
-  return [Math.max(0, mid - half), Math.min(1, mid + half)];
+/* Where a room's status figure walks: {a, b, key}, the two ends in plan units, for 2D and 3D alike.
+ * `L` is a PresenceLayout, `z` the room. Beside the sensor that saw them last (`seen_by`, the
+ * server's word), when it is on this floor; else on the room's most disturbed signal line, the
+ * middle half of its part inside the room; else beside the room's sensor, or in its middle.
+ * Always inside the room as drawn, not the box around it: an L-shaped room's box covers others. */
+window.FigureWalk = function (L, z, state) {
+  const r = L.rooms[z], m = L.upm || L.pw * 0.06, here = (n) => L.csi[n] && (state.csi[n] || {}).zone === z;
+  const macs = Object.keys(L.anchors).filter((k) => (state.anchors[k] || {}).zone === z && L.radios[L.link[k]]);
+  const by = (state.zones[z] || {}).seen_by, from = (k) => L.radios[L.link[k]];
+  const mac = here(by) || !macs.length ? null : window.WalkLink(macs, state.anchors, (k) => Math.hypot(L.anchors[k].x - from(k).x, L.anchors[k].y - from(k).y));
+  const sensor = here(by) ? by : mac ? null : Object.keys(L.csi).find(here);
+  const key = `${z}|${sensor || mac || ""}`, kept = L.walks || (L.walks = {});
+  return kept[key] || (kept[key] = { key, ...(mac ? _walkLine(r, from(mac), L.anchors[mac], m) : _walkBeside(r, sensor ? L.csi[sensor] : null, m)) });
 };
+// how far inside a room's outline a point is (negative: outside)
+const _depth = (r, p) => {
+  const pts = r.pts || [{ x: r.x, y: r.y }, { x: r.x + r.w, y: r.y }, { x: r.x + r.w, y: r.y + r.h }, { x: r.x, y: r.y + r.h }];
+  let d = Infinity;
+  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) d = Math.min(d, _segDist(p, pts[j], pts[i]));
+  return _inPoly(p, pts) ? d : -d;
+};
+const _mix = (a, b, t) => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
+/* On a signal line, clear of both ends: its longest stretch inside the room. */
+function _walkLine(r, a, b, m) {
+  const len = Math.hypot(b.x - a.x, b.y - a.y) || 1, N = 80;
+  let best = null, run = null;
+  for (let i = 0; i <= N; i++) {
+    const t = i / N, ok = t * len >= 0.7 * m && (1 - t) * len >= 0.5 * m && _depth(r, _mix(a, b, t)) >= 0.3 * m;
+    if (!ok) { run = null; continue; }
+    run = run ? [run[0], t] : [t, t];
+    if (!best || run[1] - run[0] > best[1] - best[0]) best = run;
+  }
+  if (!best || (best[1] - best[0]) * len < 0.3 * m) return _walkBeside(r, b, m);   // the line hardly crosses the room: by its device
+  const mid = (best[0] + best[1]) / 2, half = Math.min((best[1] - best[0]) / 2, Math.max((best[1] - best[0]) / 4, 0.5 * m / len));   // at least 1 m, where it fits
+  return { a: _mix(a, b, mid - half), b: _mix(a, b, mid + half) };
+}
+/* Beside a device or a sensor (null: the middle of the room): a step away from it, clear of the
+ * walls, walking 1.2 m across its view. */
+function _walkBeside(r, at, m) {
+  let spot = null;
+  for (const far of at ? [1.2, 0.8, 1.8, 2.5, 4] : []) {
+    let most = 0.35;
+    for (let i = 0; i < 24; i++) {
+      const g = (i * Math.PI) / 12, p = { x: at.x + Math.cos(g) * far * m, y: at.y + Math.sin(g) * far * m }, d = Math.min(1, _depth(r, p) / m);
+      if (d > most + 0.01) { most = d; spot = p; }
+    }
+    if (spot) break;
+  }
+  if (!spot) { const c = r.label || { x: r.x + r.w / 2, y: r.y + r.h / 2 }; spot = { x: c.x, y: c.y }; }
+  const o = at && (at.x !== spot.x || at.y !== spot.y) ? at : { x: spot.x, y: spot.y - 1 }, n = Math.hypot(spot.x - o.x, spot.y - o.y) || 1;
+  const side = { x: -(spot.y - o.y) / n, y: (spot.x - o.x) / n };
+  const reach = (s) => { let d = 0; while (d < 0.6 && _depth(r, { x: spot.x + side.x * s * (d + 0.1) * m, y: spot.y + side.y * s * (d + 0.1) * m }) >= 0.3 * m) d += 0.1; return { x: spot.x + side.x * s * d * m, y: spot.y + side.y * s * d * m }; };
+  return { a: reach(-1), b: reach(1) };
+}
 window.PlanUnitsPerMeter = function (lay) {
   const pw = (lay.size || PLAN_SIZE)[0];
   if (lay.meters_wide) return pw / lay.meters_wide;

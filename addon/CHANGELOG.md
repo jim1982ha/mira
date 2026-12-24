@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.3.7
+
+- **The figure stands where someone was seen:** beside the camera or sensor of the room that
+  saw them last, instead of always on a Wi-Fi path. Replay does the same, for what is recorded
+  from this version on.
+- **A figure never stands in another room.** It keeps to the room's real outline: in an L-shaped
+  room it could end up in the bedroom next to it.
+- **A long visit outside is no longer taken for moving plants.** Cameras set to "needs a second
+  sign" that fired often stopped confirming each other; three of them within 30 seconds are now
+  believed.
+
 ## 0.3.6
 
 - **Settings pages are centred** in the space beside the menu, on a wide screen.

@@ -71,10 +71,13 @@ def _steady(vals: list[float]) -> list[float]:
     med = statistics.median(vals)
     i = max(range(len(vals)), key=lambda k: abs(vals[k] - med))
     return vals[:i] + vals[i + 1:]
+SEEN_S = 60.0             # Wi-Fi movement this long after a sensor last saw someone: they have moved on from it
 CONFIRM_S = 120.0         # "needs a second sign": how close in time the confirming sign must be
 RAIN_FACTOR = 2.0         # while it rains, an outdoor room's Wi-Fi devices need this much more change
 CONFIRM_HOLD_S = 20.0     # ... or how long the sensor stays on by itself (someone standing in view),
                           #     beyond its own shortest "on" (many motion sensors hold on 30 s for any blip)
+CROWD_N, CROWD_S = 3, 30.0   # ... or this many different sensors of the room within this time: someone walking by,
+                          #     believed even when each has fired a lot (plants move in front of one camera, not three)
 CHATTER_WINDOW_S = 1800.0  # ... a sensor that, over this window, keeps firing with nothing else agreeing
 CHATTER_ON_S = 600.0       #     (on this long in all, or
 CHATTER_EDGES = 8          #      turned on this often) confirms nothing by itself
@@ -124,12 +127,15 @@ class SecondSign:
     A sensor that keeps firing alone (over CHATTER_WINDOW_S: on CHATTER_ON_S in all, or
     CHATTER_EDGES times, and no other sign in its room) is chattering: plants, water or
     traffic in view. It then counts only while another sensor or the Wi-Fi agrees, even
-    while it stays on; its own repeats and long "on" spells no longer confirm it."""
+    while it stays on; its own repeats and long "on" spells no longer confirm it. CROWD_N
+    sensors of the room firing within CROWD_S is such a sign, for all of them: a long visit
+    outside sets every camera off, again and again, and none would trust the others."""
 
     def __init__(self):
         self.edges: dict[str, list[float]] = {}      # sensor -> times it turned on
         self.was_on: dict[str, bool] = {}
         self.on_since: dict[str, float] = {}
+        self.last_on: dict[str, float] = {}
         self.ok: dict[str, bool] = {}                 # confirmed for its current blip
         self.evidence: dict[str, float] = {}          # zone -> last time something else saw movement
         self.spells: dict[str, list[list[float]]] = {}  # sensor -> [on, off] spells in CHATTER_WINDOW_S
@@ -199,6 +205,13 @@ class SecondSign:
                 self.evidence[n["zone"]] = t
         out = {}
         key = {name: n.get("key") or name for name, n in csi.items()}   # memory follows the sensor's stable key
+        crowd: dict[str, int] = {}
+        for name, n in csi.items():
+            if n.get("online") and self._on(n):
+                self.last_on[key[name]] = t
+            if t - self.last_on.get(key[name], -1e18) <= CROWD_S:
+                crowd[n["zone"]] = crowd.get(n["zone"], 0) + 1
+        self.evidence.update({z: t for z, count in crowd.items() if count >= CROWD_N})
         for name, n in csi.items():
             k = key[name]
             on = bool(n.get("online")) and self._on(n)
@@ -281,6 +294,7 @@ class Detector:
         self.zones = sorted({a.zone for a in anchors} | set(extra_zones or []))
         self.last_motion: dict[str, float] = {}
         self.last_direct: dict[str, float] = {}     # last time a source other than Wi-Fi sensing flagged the room
+        self._seen: dict[str, dict] = {}            # room -> the sensor that last saw someone: {name, on, t} (see _seen_by)
         self.learn_min_s = learn_min_s
         self.phone_away_s = phone_away_s
         self.started = None
@@ -389,6 +403,21 @@ class Detector:
         """A "needs a second sign" sensor's recorded spells from before MIRA started (SecondSign.seed)."""
         self._second.seed(key, spells, now, others)
 
+    def _seen_by(self, z: str, t: float, csi: dict | None, wifi: bool) -> str | None:
+        """The sensor (radar, camera, motion sensor) that last saw someone in a room, so the plan
+        shows them beside it: the one that came on last. None once only the Wi-Fi has seen
+        movement for SEEN_S since."""
+        was = self._seen.get(z) or {"name": None, "on": {}, "t": -1e18}
+        on = {name: was["on"].get(name, t) for name, n in (csi or {}).items()
+              if n["zone"] == z and n.get("kind") == "radar" and n.get("online") and SecondSign._on(n)}
+        name, seen = was["name"], was["t"]
+        if on:
+            name, seen = max(on, key=lambda k: on[k]), t
+        elif wifi and t - seen > SEEN_S:
+            name = None
+        self._seen[z] = {"name": name, "on": on, "t": seen}
+        return name
+
     # ------------------------------------------------------- settings saved
     def carry_over(self, old: "Detector") -> None:
         """Take over what `old` (the detector of the previous settings) had learnt live, so a
@@ -403,6 +432,7 @@ class Detector:
         self.last_motion = {z: t for z, t in old.last_motion.items() if z in self.zones}
         self.last_direct = {z: t for z, t in old.last_direct.items() if z in self.zones}
         self.started, self.raining, self._second = old.started, old.raining, old._second
+        self._seen = {z: v for z, v in old._seen.items() if z in self.zones}
         if old.calibrating:
             zones = [z for z in old._calib_zones if z in self.zones] if old._calib_zones else None
             if old._calib_zones and not zones:
@@ -636,6 +666,7 @@ class Detector:
                 "sensor_online": sensor_online.get(z, False),
                 "sensor_presence": (radar_presence.get(z, False) or csi_motion.get(z, False)) if z in sensor_online else None,
                 "sensor_moving": csi_motion.get(z, False) if z in sensor_online else None,
+                "seen_by": self._seen_by(z, t, csi, bool(v["wifi_motion"])) if v["occupied"] else None,
                 "link_motion": v["link_motion"],                         # Wi-Fi sensing kept it going
                 "link_alone": v["link_alone"],                           # ... sensed, but nothing else agreed
                 "weak_alone": v["weak_alone"],                           # only weak devices moved: not enough

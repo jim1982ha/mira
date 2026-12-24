@@ -84,7 +84,7 @@
     for (const [m, p] of Object.entries(pos)) plan.anchors[m] = T(p);
     plan.csi = {}; for (const [m, p] of Object.entries(L.csi)) plan.csi[m] = { ...T(p), onDevice: !!p.onDevice };
     // positioning radars (direction set on the plan): people are drawn where they see them
-    plan.T = T; plan.upm = L.upm; plan.radar = {};
+    plan.L = L; plan.T = T; plan.upm = L.upm; plan.radar = {};
     for (const name of Object.keys(L.fans || {})) plan.radar[name] = { at: L.csi[name], r: window.RadarFacing(data.layout || {}, name, data.state.csi[name]) };
   }
 
@@ -403,36 +403,13 @@
     }
     for (const k of Object.keys(people)) if (!live.has(k)) delete people[k];
 
-    // figures: on the most disturbed path of each room, inside the room
+    // figures: one per room in use, where layout.js says (FigureWalk)
     for (const [z, A] of Object.entries(anim)) {
       const r = plan.rooms[z]; if (!r || (A.walk < 0.02 && A.stand < 0.02) || placedZones.has(z)) continue;
-      const macs = Object.keys(plan.anchors).filter((m) => s.anchors[m] && s.anchors[m].zone === z);
-      const csiHere = Object.keys(plan.csi || {}).filter((n) => (s.csi[n] || {}).zone === z);
       const size = Math.min(figSize(), r.h * 0.45, r.w * 0.35);
-      let a, b;                                                  // segment the person walks along
-      if (macs.length) {
-        const mac = window.WalkLink(macs, s.anchors, (m) => { const q = plan.radios[plan.link[m]] || plan.udr, d = plan.anchors[m]; return Math.hypot(d.x - q.x, d.y - q.y); });
-        a = plan.radios[plan.link[mac]] || plan.udr; b = plan.anchors[mac];
-      } else if (csiHere.length) {
-        const c = plan.csi[csiHere[0]];
-        a = { x: Math.max(r.x + 20, c.x - r.w * 0.35), y: c.y + size * 0.45 };
-        b = { x: Math.min(r.x + r.w - 20, c.x + r.w * 0.35), y: c.y + size * 0.45 };
-      } else continue;
-      const L = Math.hypot(b.x - a.x, b.y - a.y) || 1;
-      // the stretch inside the room, kept clear of the UDR and the device
-      let lo = 0, hi = 1;
-      if (macs.length) {
-        lo = Math.min(0.9, (size * 0.5 + Math.max(9, plan.sc * 2.6) * 1.6) / L);
-        while (lo < 1 && !inside({ x: a.x + (b.x - a.x) * lo, y: a.y + (b.y - a.y) * lo }, r, size * 0.3)) lo += 0.01;
-        hi = 1 - (size * 0.45 + Math.max(6, plan.sc * 1.6) * 2) / L;
-        while (hi > lo && !inside({ x: a.x + (b.x - a.x) * hi, y: a.y + (b.y - a.y) * hi }, r, size * 0.3)) hi -= 0.01;
-        if (lo >= 1) lo = hi = 0.5;
-        if (hi < lo) hi = lo;
-      }
-      [lo, hi] = window.WalkStretch(lo, hi, (plan.upm || 6) * plan.sc / L);   // the same stretch as in 3D; at least 1 m
-      const key = a.x.toFixed(0) + "," + b.x.toFixed(0);
-      if (A.key !== key) { A.key = key; A.t = null; }           // path changed: start from its middle
-      locomote(A, lo, hi, L, size, reduce ? 0 : dt);
+      const way = window.FigureWalk(plan.L, z, s), a = plan.T(way.a), b = plan.T(way.b), L = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+      if (A.key !== way.key) { A.key = way.key; A.t = null; }   // elsewhere: start from its middle
+      locomote(A, 0, 1, L, size, reduce ? 0 : dt);
       const pnt = { x: a.x + (b.x - a.x) * A.t, y: a.y + (b.y - a.y) * A.t };
       // face the direction of travel along the segment (screen left/right)
       const vx = (b.x - a.x) * A.dir;

@@ -51,7 +51,7 @@ def test_old_database_gets_new_columns(tmp_path):
     h = History(p)
     rows = h.timeline(100 * 60, 101 * 60)["Office"]
     assert rows == [{"t": 6000, "state": "movement", "motion": True, "occupied": True, "motion_s": 10.0, "occupied_s": 20.0, "score": 2.0,
-                     "wifi_score": None, "wifi_motion": None, "sensor_online": None, "sensor_presence": None}]
+                     "wifi_score": None, "wifi_motion": None, "sensor_online": None, "sensor_presence": None, "seen_by": None}]
 
 
 def test_zone_reports_wifi_and_sensor_separately():

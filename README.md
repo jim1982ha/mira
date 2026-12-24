@@ -237,8 +237,8 @@ all rooms together, to drag along. **Back to live**, or 5 minutes paused without
 touch, returns to now.
 
 Be clear about what this shows: signal strength can't locate a person inside
-a room or read their pose. The figure is a status indicator drawn on the most
-disturbed path. Real pose estimation needs CSI hardware.
+a room or read their pose. The figure is a status indicator, drawn beside the
+sensor or camera that last saw someone, else on the most disturbed path. Real pose estimation needs CSI hardware.
 
 ### Settings (edit in the dashboard)
 

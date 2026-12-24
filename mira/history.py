@@ -23,10 +23,12 @@ CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 # Columns added later: what Wi-Fi and the rooms' own sensors (radar / CSI) said on
 # their own, so the dashboard can show how often Wi-Fi agrees with a radar.
 EXTRA_COLUMNS = {"wifi_s": "REAL NOT NULL DEFAULT 0", "wifi_max": "REAL NOT NULL DEFAULT 0",
-                 "sens_s": "REAL NOT NULL DEFAULT 0", "sens_on_s": "REAL NOT NULL DEFAULT 0"}
+                 "sens_s": "REAL NOT NULL DEFAULT 0", "sens_on_s": "REAL NOT NULL DEFAULT 0",
+                 "seen_by": "TEXT"}
 
 COLUMNS = ("motion_s", "occ_s", "max_score", "wifi_s", "wifi_max", "sens_s", "sens_on_s")   # one minute of one room
 MAX_COLUMNS = {"max_score", "wifi_max"}          # kept as the minute's highest; the others add up seconds
+# and seen_by: the sensor that last saw someone that minute (where replay draws them)
 
 STEPS = {"enter": "First movement", "motion": "Movement", "empty": "Empty"}   # a visit's events, in words
 
@@ -94,7 +96,8 @@ class History:
             self._flush()
         self._bucket_minute = minute
         for z, zs in state["zones"].items():
-            b = self._bucket.setdefault(z, dict.fromkeys(COLUMNS, 0.0))
+            b = self._bucket.setdefault(z, {**dict.fromkeys(COLUMNS, 0.0), "seen_by": None})
+            b["seen_by"] = zs.get("seen_by") or b["seen_by"]
             if zs["motion"]:
                 b["motion_s"] += dt
             if zs["occupied"]:
@@ -157,8 +160,9 @@ class History:
         rows = [{"minute": self._bucket_minute, "zone": z, **b} for z, b in self._bucket.items()]
         with self.lock:
             self.db.executemany(
-                f"INSERT INTO activity (minute, zone, {cols}) VALUES (:minute, :zone, {', '.join(':' + c for c in COLUMNS)}) "
-                f"ON CONFLICT(minute, zone) DO UPDATE SET {add}", rows)
+                f"INSERT INTO activity (minute, zone, seen_by, {cols}) "
+                f"VALUES (:minute, :zone, :seen_by, {', '.join(':' + c for c in COLUMNS)}) "
+                f"ON CONFLICT(minute, zone) DO UPDATE SET {add}, seen_by=coalesce(excluded.seen_by, seen_by)", rows)
             self.db.commit()
         self._bucket = {}
 
@@ -307,7 +311,7 @@ class History:
         """{minute, zone, <COLUMNS>} per stored minute in [start, end), open bucket included."""
         with self.lock:
             cur = self.db.execute(
-                f"SELECT minute, zone, {', '.join(COLUMNS)} FROM activity "
+                f"SELECT minute, zone, seen_by, {', '.join(COLUMNS)} FROM activity "
                 "WHERE minute >= ? AND minute < ? ORDER BY minute", (int(start // 60), int(end // 60) + 1))
             names = [d[0] for d in cur.description]
             rows = [dict(zip(names, r)) for r in cur.fetchall()]
