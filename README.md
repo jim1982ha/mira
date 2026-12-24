@@ -335,7 +335,9 @@ can be up to 80 MB.
   stretches at 6 minutes a second, quiet ones at 90. The one beside it goes **back to live**.
   A room's box takes the colour of its state (orange for movement, green for in use), live
   and in replay.
-* **Display** menu: show or hide the room names (with their state; in 3D, names
+* **Display** menu: **Home only** turns MIRA into a plain viewer of your home, in 2D, 3D,
+  Visit and the wall view: no rooms, devices, figures, waves, timeline or panels.
+  Detection goes on behind it, and each browser remembers its choice. Below it: show or hide the room names (with their state; in 3D, names
   that would overlap take turns), the device names and the Wi-Fi waves. During
   replay the waves are dimmed so people stay visible.
 * **Week:** the busy hours, averaged over 7 days.

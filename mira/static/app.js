@@ -46,6 +46,7 @@ if (view === "3d" && store.get("model", "")) window.MIRA.modelFile(store.get("mo
 let wavesOn = store.get("waves2", "on") !== "off";            // new key: everyone starts with waves on
 let turnOn = store.get("turn", matchMedia("(prefers-reduced-motion: reduce)").matches ? "off" : "on") === "on";   // the 3D view turns when left alone
 let namesOn = store.get("names", "off") === "on";             // device names on the plans
+let plainOn = store.get("plain", "off") === "on";             // "Home only": the plan and the 3D home, nothing about rooms, devices or detection
 let roomsOn = store.get("rooms", "on") === "on";              // room names (and state) on the plans
 
 /* ---------------- formatting ---------------- */
@@ -276,7 +277,7 @@ function renderHeader(d) {
   const note = s.notice || {};
   $("statusPill").hidden = !note.text; $("statusPill").textContent = note.text || ""; $("statusPill").classList.toggle("badc", !!note.fault);
   document.querySelector(".topcal").classList.toggle("due", !s.calibrated && !s.calibrating && Object.keys(s.zones).length > 0);
-  $("error").hidden = !d.error; $("error").textContent = d.error || "";
+  $("error").hidden = !d.error || plainOn; $("error").textContent = d.error || "";
 }
 /* Who is where: the server's sentence, now or for the replayed minute. */
 const runAt = (runs, t) => { let hit = null; for (const r of runs || []) { if (r[0] > t) break; hit = r; } return hit; };
@@ -394,7 +395,7 @@ function deselectRoom() {
   if (window.liveSelect) window.liveSelect(null);
   if (window.live3dSelect) window.live3dSelect(null);
 }
-window.onRoomPick = (z) => { if (!document.body.classList.contains("wall")) openRoom(z); };
+window.onRoomPick = (z) => { if (!plainOn && !document.body.classList.contains("wall")) openRoom(z); };
 $("live").addEventListener("click", (e) => { const z = window.liveHit && window.liveHit(e.clientX, e.clientY); if (z) window.onRoomPick(z); });
 
 let roomVisits = { z: null, list: [] };
@@ -719,7 +720,15 @@ let threeLoading = false;
 // a replay that is not playing is a still picture: the views stop their animation clock
 window.MIRA.frozen = () => replay != null && !playing;
 function wavesMode() { return !wavesOn ? "off" : replay != null ? "dim" : "on"; }
+/* Home only: the views get the home without what is watched in it. A home that isn't drawn yet keeps
+ * its rooms' outlines, or there would be nothing to see. */
+function homeOnly(d) {
+  const L = d.layout || {}, drawn = L.image_url || L.model_url || Object.keys(L.rooms || {}).length;
+  const zones = drawn ? {} : Object.fromEntries(Object.keys(d.state.zones).map((z) => [z, { state: "empty", score: 0 }]));
+  return { ...d, state: { ...d.state, zones, anchors: {}, csi: {}, radios: {} } };
+}
 function emit(d) {
+  if (plainOn) d = homeOnly(d);
   window.__lastPresence = d;
   paintFloors(d);
   const m = wavesMode();
@@ -751,11 +760,11 @@ const VISIT_HOW = matchMedia("(pointer: coarse)").matches
   ? "Drag to look around. The joystick walks, and so do two fingers. Double-tap a spot to go there."
   : "Drag to look around. Arrow keys or the joystick walk (Q and E step sideways). Double-click a spot to go there. Esc leaves.";
 function startVisit() {
-  window.onVisitRoom("", null); $("visitRoom").firstElementChild.textContent = "Preparing the visit\u2026";
+  window.onVisitRoom("", null); $("visitRoom").firstElementChild.textContent = "Preparing the visit\u2026"; $("visitRoom").hidden = false;
   $("visitHint").textContent = VISIT_HOW; $("visitHint").hidden = store.get("visited", "") === "yes";
 }
 window.onVisitRoom = (name, zone) => {
-  visitZone = zone; $("visitRoom").firstElementChild.textContent = name || "Outside the rooms"; $("visitRoom").disabled = !zone;
+  visitZone = zone; $("visitRoom").hidden = plainOn; $("visitRoom").firstElementChild.textContent = name || "Outside the rooms"; $("visitRoom").disabled = !zone;
   $("visitRoom").title = zone ? `Details of ${zone}` : ""; if (last) paintVisit(shown());
 };
 window.onVisitFloor = (i) => setFloor(i);
@@ -808,7 +817,20 @@ function paintFloors(d) {
   }
   seg.querySelectorAll("[data-floor]").forEach((b) => b.setAttribute("aria-pressed", String(+b.dataset.floor === window.MIRA_FLOOR)));
 }
-/* Display menu: Names and Waves switches for the floor plan */
+/* Display menu: Home only, then what the floor plan shows */
+function paintPlain() {
+  window.MIRA_PLAIN = plainOn; document.body.classList.toggle("plain", plainOn);
+  $("plainChk").checked = plainOn; $("infoBtn").disabled = plainOn;
+  for (const id of ["roomsChk", "namesChk", "wavesChk"]) $(id).disabled = plainOn;
+  $("visitRoom").hidden = plainOn;
+}
+$("plainChk").onchange = (e) => {
+  plainOn = e.target.checked; store.set("plain", plainOn ? "on" : "off");
+  if (plainOn) { closePanel(); if (replay != null) setReplay(null); }
+  paintPlain(); paintRooms();
+  if (last) { emit(shown()); renderAll(); }
+  drawLanes(); fitRooms(); drawRoomLanes();                      // they had no size while hidden
+};
 function paintWaves() { $("wavesChk").checked = wavesOn; }
 $("wavesChk").onchange = (e) => { wavesOn = e.target.checked; store.set("waves2", wavesOn ? "on" : "off"); if (last) emit(shown()); };
 const closeLegend = () => { $("legend").hidden = true; $("infoBtn").setAttribute("aria-expanded", "false"); };
@@ -823,9 +845,9 @@ function paintNames() {
 }
 $("namesChk").onchange = (e) => { namesOn = e.target.checked; store.set("names", namesOn ? "on" : "off"); paintNames(); };
 function paintRooms() {
-  window.MIRA_ROOMS = roomsOn; $("roomsChk").checked = roomsOn;
-  if (window.liveRooms) window.liveRooms(roomsOn);
-  if (window.live3dRooms) window.live3dRooms(roomsOn);
+  const on = roomsOn && !plainOn; window.MIRA_ROOMS = on; $("roomsChk").checked = roomsOn;
+  if (window.liveRooms) window.liveRooms(on);
+  if (window.live3dRooms) window.live3dRooms(on);
 }
 $("roomsChk").onchange = (e) => { roomsOn = e.target.checked; store.set("rooms", roomsOn ? "on" : "off"); paintRooms(); };
 /* the 3D view's slow turn: struck through when off */
@@ -1104,7 +1126,7 @@ async function startPlay(dir) {
   playing = true; playDir = dir; playLast = 0; paintPlay();
   playFrame = requestAnimationFrame(playStep);
 }
-const togglePlay = () => (playing ? stopPlay() : startPlay(1));
+const togglePlay = () => plainOn ? null : (playing ? stopPlay() : startPlay(1));
 $("playBtn").onclick = togglePlay;
 function paintPlay() {
   const say = playing ? "Pause" : "Play", big = playing ? "Pause (space)" : "Replay (space). Quiet stretches are skipped quickly.";
@@ -1169,7 +1191,7 @@ if (document.fonts) document.fonts.load(`500 14px ${FONT}`).then(() => { drawLan
 
 /* ---------------- start ---------------- */
 applyTheme(document.documentElement.dataset.theme || "auto");
-paintWaves(); paintNames(); paintRooms(); paintNotifBtn();
+paintPlain(); paintWaves(); paintNames(); paintRooms(); paintNotifBtn();
 paintTurn(); setView(view); if (view === "3d") window.MIRA.still.show();
 applyWall();
 tick().then(loadTimeline);

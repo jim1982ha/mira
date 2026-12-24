@@ -322,7 +322,7 @@ function build() {
   // heights set by hand in the editor (metres above the floor), when the plan has a scale
   const HT = (data.layout || {}).heights || {}, wpmAny = wpm || (L.upm ? L.upm * S : 0);
   const hAt = (id, def) => (HT[id] != null && wpmAny ? HT[id] * wpmAny : def);
-  for (const [key, rd] of Object.entries(L.radios)) {
+  for (const [key, rd] of Object.entries(window.MIRA_PLAIN ? {} : L.radios)) {      // home only: none
     const u = P(rd);
     if (rd.kind === "gateway") {                               // Dream Router: white rounded tower with a blue status ring
       const gy = hAt("aps:" + key, 0);
@@ -418,7 +418,8 @@ function build() {
   const nearest = M ? 2 * wpm : 6;
   controls.setMin(nearest); camera.near = Math.min(0.1, nearest * 0.05); camera.updateProjectionMatrix();
   if (!framed) {
-    controls.look(narrow ? new THREE.Vector3(0, span * 1.05, span * 0.62)   // steeper view for tall phone plans
+    const far = span * Math.max(1, (1.05 * r.height) / r.width);   // a tall window (a phone, home only): further, so its sides fit
+    controls.look(narrow ? new THREE.Vector3(0, far * 1.05, far * 0.62)   // steeper view for tall phone plans
       : new THREE.Vector3(span * 0.1, span * 0.95, span * 0.85));
     framed = true; startsAt = { at: camera.position.clone(), turn: camera.quaternion.clone() };
   }
@@ -818,7 +819,7 @@ const walk = createWalk(renderer.domElement, {
 const ARRIVAL = /main|living|salon|s\u00e9jour|sejour|hall|entr/i;
 function arrive(name) {
   const all = drawn(), size = ({ r }) => r.w * r.h;
-  const room = all.find((q) => q.name === name) || all.filter((q) => q.zone).sort((a, b) => ARRIVAL.test(b.name) - ARRIVAL.test(a.name) || size(b) - size(a))[0] || all.sort((a, b) => size(b) - size(a))[0];
+  const room = all.find((q) => q.name === name) || all.sort((a, b) => ARRIVAL.test(b.name) - ARRIVAL.test(a.name) || !!b.zone - !!a.zone || size(b) - size(a))[0];
   if (!room) return { x: 0, y: storeyY(visit.floor), z: 0, yaw: 0 };
   const c = toHome(world.P(room.r.label || { x: room.r.x + room.r.w / 2, y: room.r.y + room.r.h / 2 }));
   const a = toHome(world.P(room.r)), b = toHome(world.P({ x: room.r.x + room.r.w, y: room.r.y + room.r.h }));
@@ -1089,7 +1090,7 @@ function resize() {
 
 window.live3dUpdate = (d) => {
   data = d;
-  const k = Object.keys(d.state.zones || {}).join("|") + "#" + Object.keys(d.state.anchors || {}).join("|") + "#" + Object.keys(d.state.csi || {}).join("|") + "#" + JSON.stringify(d.layout || {}) + "#" + (window.MIRA_FLOOR || 0);
+  const k = Object.keys(d.state.zones || {}).join("|") + "#" + Object.keys(d.state.anchors || {}).join("|") + "#" + Object.keys(d.state.csi || {}).join("|") + "#" + JSON.stringify(d.layout || {}) + "#" + (window.MIRA_FLOOR || 0) + "#" + !!window.MIRA_PLAIN;
   if (k !== key || !world) { key = k; resize(); build(); }
 };
 window.live3dRetheme = () => { if (data) build(); };

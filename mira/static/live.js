@@ -17,7 +17,7 @@
   let data = null, plan = null, W = 0, H = 0, dpr = 1, lastKey = "", lastFrame = 0;
   const view = { z: 1, x: 0, y: 0, quiet: 0 };                  // 2D zoom: scale, then offset in CSS pixels
   const toPlan = (x, y) => ({ x: (x - view.x) / view.z, y: (y - view.y) / view.z });
-  let img = null, imgUrl = null;                                // floor-plan picture
+  let img = null, imgFull = null, imgUrl = null;                                // floor-plan picture
   /* The picture with half its colour taken out: the home stays recognisable, and orange or
    * green on it can only mean a room in use. */
   function soften(im) {
@@ -33,10 +33,10 @@
   }
   function loadImage(url) {
     if (url === imgUrl) return;
-    imgUrl = url; img = null;
+    imgUrl = url; img = imgFull = null;
     if (!url) return;
     const im = new Image();
-    im.onload = () => { if (imgUrl === url) img = soften(im); };
+    im.onload = () => { if (imgUrl === url) { img = soften(im); imgFull = im; } };
     im.src = url;
   }
   const anim = {}; // per zone: {walk, stand, score, drift}
@@ -256,7 +256,7 @@
     const pic = plan.imgBox && img;
     if (pic) {
       const b = plan.imgBox;
-      ctx.save(); ctx.globalAlpha = dark ? 0.5 : 0.85; ctx.drawImage(img, b.x, b.y, b.w, b.h); ctx.restore();
+      ctx.save(); ctx.globalAlpha = window.MIRA_PLAIN ? 1 : dark ? 0.5 : 0.85; ctx.drawImage(window.MIRA_PLAIN ? imgFull : img, b.x, b.y, b.w, b.h); ctx.restore();
     }
     const roomBoxes = [];                                       // room label chips, kept clear of device labels
     const roomLabels = [];                                      // drawn last, above the signal paths
@@ -264,7 +264,7 @@
     for (const [z, r] of Object.entries(plan.extra || {})) {
       if (!pic) {
         ctx.fillStyle = C.card; shape(r, r.x + 2, r.y + 2, r.w - 4, r.h - 4, 2); ctx.fill();
-        ctx.lineWidth = 1; ctx.strokeStyle = C.line; ctx.setLineDash([4, 4]); shape(r, r.x + 2, r.y + 2, r.w - 4, r.h - 4, 2); ctx.stroke(); ctx.setLineDash([]);
+        ctx.lineWidth = 1; ctx.strokeStyle = window.MIRA_PLAIN ? C.mut : C.line; ctx.setLineDash(window.MIRA_PLAIN ? [] : [4, 4]); shape(r, r.x + 2, r.y + 2, r.w - 4, r.h - 4, 2); ctx.stroke(); ctx.setLineDash([]);
       }
       const ef = font(400, Math.max(12, Math.min(14, r.w / 8)));
       ctx.font = ef; const ew = ctx.measureText(z).width;
@@ -368,7 +368,7 @@
     }
 
     const nR = Object.keys(plan.radios).length;
-    for (const r of Object.values(plan.radios)) router(r, time, C.fg, C.spark, r.kind, r.name, nR);
+    if (!window.MIRA_PLAIN) for (const r of Object.values(plan.radios)) router(r, time, C.fg, C.spark, r.kind, r.name, nR);
 
     const fp = focusPoint();                                    // the device picked in the side panel
     if (fp) {

@@ -1,1 +1,1 @@
-__version__ = "0.4.0"            # the add-on version too (addon/config.yaml)
+__version__ = "0.4.1"            # the add-on version too (addon/config.yaml)

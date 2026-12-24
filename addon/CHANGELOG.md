@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.1
+
+- **Home only**, a new switch in the **Display** menu: MIRA becomes a plain viewer of your home.
+  No room, device, figure, Wi-Fi path, timeline or panel, in 2D, 3D, Visit and the wall view.
+  Detection and Home Assistant go on as before; each browser remembers its own choice.
+
 ## 0.4.0
 
 - **Virtual visit.** With a 3D model, **Visit** beside 2D / 3D lets you walk through your home

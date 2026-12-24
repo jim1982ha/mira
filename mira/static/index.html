@@ -97,6 +97,7 @@ try{const t=localStorage.getItem('mira.theme');if(['auto','light','dark'].includ
   <div class="dispwrap">
     <button id="dispBtn" class="btn" aria-expanded="false" aria-controls="dispMenu" title="What the floor plan shows">Display</button>
     <div id="dispMenu" class="menu right" hidden>
+      <label class="dm-row dm-top"><span><b>Home only</b><small>just your home to look around: no rooms, devices or detection</small></span><input id="plainChk" type="checkbox" class="st-switch"></label>
       <label class="dm-row"><span><b>Room names</b><small>with their state, and the access points</small></span><input id="roomsChk" type="checkbox" class="st-switch"></label>
       <label class="dm-row"><span><b>Device names</b><small>the name next to each device</small></span><input id="namesChk" type="checkbox" class="st-switch"></label>
       <label class="dm-row"><span><b>Waves</b><small>the Wi-Fi signal paths</small></span><input id="wavesChk" type="checkbox" class="st-switch"></label>
