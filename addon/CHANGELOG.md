@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.6
+
+- **Settings pages are centred** in the space beside the menu, on a wide screen.
+
 ## 0.3.5
 
 - **MIRA no longer loads twice after a refresh.** After an update the page reloaded itself a
