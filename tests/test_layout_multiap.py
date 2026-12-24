@@ -179,10 +179,12 @@ def test_the_page_can_report_how_long_the_3d_home_took(caplog):
 
     from mira.web import Request, handle
     post = lambda body, ctype="application/json": handle(None, Request("POST", "/api/loadtime", {}, ctype, body))   # noqa: E731
-    good = {"total": 9.5, "wait": 0.4, "download": 5, "unpack": 3, "draw": 1.1, "size": 26.7e6, "cached": False}
+    good = {"total": 9.5, "wait": 0.4, "download": 5, "unpack": 3, "draw": 1.1, "size": 26.7e6, "cached": False,
+            "complete": 12, "moved": 3, "fps": 41.6, "freeze": 0.12}
     with caplog.at_level(logging.INFO, "mira.web"):
         assert post(json.dumps(good).encode()).code == 200
-    assert "3D home shown in 9.5 s (every detail in 9.5) on a computer" in caplog.text and "26.7 MB" in caplog.text
+    assert "3D home shown in 9.5 s (every detail in 12.0) on a computer" in caplog.text and "26.7 MB" in caplog.text
+    assert "moved for 3.0 s at 42 frames a second, longest freeze 0.12 s" in caplog.text
     n = len(caplog.records)
     for bad in (b"{}", b"[]", b"junk", json.dumps({**good, "total": "x\nfake line"}).encode()):
         assert post(bad).code == 400

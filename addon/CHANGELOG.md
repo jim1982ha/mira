@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.3.12
+
+- **Moving around the 3D home comes first.** While your hand is on it, everything that was still
+  loading in the background waits; and a computer that can't keep up draws a little coarser until
+  you let go.
+- **About half the memory for the model's pictures:** the spare copy of each goes once the
+  graphics card has it.
+- **No more "3D view couldn't start"** for a moment, when the 3D code was ready before the data.
+- With the last picture of the home on screen, more of the real one is prepared behind it.
+- If the model can't be loaded (MIRA restarting), it is tried again by itself.
+- The log line says how smoothly the first moves went.
+
 ## 0.3.11
 
 - **The 3D home is there at once when you open MIRA:** the last picture of it (the home only,

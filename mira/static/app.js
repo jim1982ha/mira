@@ -733,7 +733,7 @@ function setView(v) {
   $("live").hidden = v !== "2d"; $("live3d").hidden = v !== "3d";
   if (v === "3d" && !window.live3dUpdate && !threeLoading) {
     threeLoading = true;
-    import("./live3d.js").then(() => { if (selRoom && window.live3dSelect) window.live3dSelect(selRoom); emit(shown() || last); })
+    import("./live3d.js").then(() => { if (selRoom && window.live3dSelect) window.live3dSelect(selRoom); if (last) emit(shown()); })   // no data yet: the first answer draws it
       .catch((e) => { $("error").hidden = false; $("error").textContent = "3D view couldn't start: " + e.message; });
   }
   if (last) emit(shown());
