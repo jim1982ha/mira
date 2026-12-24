@@ -112,12 +112,21 @@ const say = (text) => { host.dataset.wait = text; };             // app.css show
 const asked = performance.now();
 let away = document.hidden;
 document.addEventListener("visibilitychange", () => { away = away || document.hidden; });
+function weight(root) {                                         // what makes a model heavy: parts, triangles, pictures
+  let parts = 0, triangles = 0; const pics = new Map();
+  if (root) root.traverse((o) => {
+    if (!o.isMesh) return;
+    const g = o.geometry; parts++; triangles += ((g.index || g.attributes.position).count / 3) * (o.isInstancedMesh ? o.count : 1);
+    for (const m of [].concat(o.material)) for (const v of Object.values(m)) if (v && v.isTexture && v !== sky && v.image) pics.set(v.source, (v.image.width || 0) * (v.image.height || 0));
+  });
+  return { parts, triangles: Math.round(triangles), pictures: pics.size, pixels: [...pics.values()].reduce((a, b) => a + b, 0) };
+}
 function report(f, parsed) {
   if (away || navigator.webdriver) return;
   const from = window.MIRA.opened3d ? 0 : asked, end = performance.now(), s = (ms) => Math.max(0, ms) / 1000;   // since the page opened, or 3D was chosen
   fetch("api/loadtime", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({
     total: s(end - from), wait: s(f.t0 - from), download: s(f.t1 - f.t0), unpack: s(parsed - f.t1), draw: s(end - parsed),
-    size: f.loaded, cached: f.cached, touch: SMALL }) }).catch(() => {});
+    size: f.loaded, cached: f.cached, touch: SMALL, ...weight(model.root) }) }).catch(() => {});
 }
 function disposeTree(o) {
   o.traverse((c) => {
@@ -153,7 +162,10 @@ function placeModel(L, cx, cz) {
       model.root = root; model.holder.add(root);
       // the ceiling cut applies to the model only: MIRA's access points hang near the ceiling and
       // their glow reaches above it (a renderer-wide plane cut it off in a straight line)
-      dress(root); model.holder.updateMatrixWorld(true); lightModel(root); waitModel(false, () => { if (first) report(f, parsed); });
+      dress(root); model.holder.updateMatrixWorld(true); lightModel(root);
+      model.busy = true;                                        // frame() draws nothing meanwhile
+      return warmUp(root, () => model.root === root).finally(() => { model.busy = false; })
+        .then(() => { if (model.root === root) waitModel(false, () => { if (first) report(f, parsed); }); });
     }).catch((e) => { console.warn("3D model failed to load", e); if (model.url === url) waitModel(false); });
   }
   const [minX, minZ, W, minY] = m.frame, k = (m.planW / W) * S;
@@ -423,36 +435,129 @@ function arcPoint(a, b, t, amp, phase, out, lift = null) {
   return out;
 }
 
-/* Where each beam goes through the 3D model (walls, furniture), on its calm arc: rays along
- * it against the model, a few beams per frame once the model has loaded. A hit near either end
- * (the device on its shelf, the access point on the ceiling) or in what the ceiling cut
- * removes does not count. */
-const beamRay = new THREE.Raycaster();
-function findCrossings() {
-  if (!world || !model.root || !model.holder.visible) return;
-  if (world.crossRoot !== model.root) {                         // a new model or a new scene: start over
-    world.crossRoot = model.root; world.crossTodo = Object.keys(world.links);
-    for (const Lk of Object.values(world.links)) for (const X of Lk.cross || []) { world.group.remove(X.ring, X.glow); X.ring.geometry.dispose(); X.ring.material.dispose(); X.glow.material.dispose(); }
-    for (const Lk of Object.values(world.links)) Lk.cross = null;
-    model.holder.updateMatrixWorld(true);
-  }
-  const t0 = performance.now(), a = new THREE.Vector3(), b = new THREE.Vector3(), dir = new THREE.Vector3(), nrm = new THREE.Vector3();
-  while (world.crossTodo.length && performance.now() - t0 < 6) {
-    const Lk = world.links[world.crossTodo.shift()]; if (!Lk) continue;
-    const SEG = 32, L = Lk.start.distanceTo(Lk.end), skip = Math.max(0.35 * (world.metre || 1), L * 0.06), found = [];
-    for (let i = 0; i < SEG; i++) {
-      arcPoint(Lk.start, Lk.end, i / SEG, 0, 0, a, Lk.lift); arcPoint(Lk.start, Lk.end, (i + 1) / SEG, 0, 0, b, Lk.lift);
-      const d = a.distanceTo(b); if (!d) continue;
-      beamRay.set(a, dir.subVectors(b, a).normalize()); beamRay.far = d;
-      for (const h of beamRay.intersectObject(model.root, true)) {
-        if (CUT.distanceToPoint(h.point) < 0 || !h.face) continue;
-        const t = (i + h.distance / d) / SEG;
-        if (h.point.distanceTo(Lk.start) < skip || h.point.distanceTo(Lk.end) < skip) continue;
-        if (found.some((f) => Math.abs(f.t - t) * L < 0.25 * (world.metre || 1))) continue;   // the two faces of one wall: one ring
-        found.push({ t, p: h.point.clone(), n: nrm.copy(h.face.normal).transformDirection(h.object.matrixWorld).clone() });
+/* Where each beam goes through the 3D model (walls, furniture), on its calm arc. A home has
+ * millions of triangles, so each is looked at once, for all beams together, and only a few
+ * thousandths of a second per frame, while nobody moves the view: it must never be felt.
+ * A hit near either end (the device on its shelf, the access point on the ceiling) or in what
+ * the ceiling cut removes does not count. */
+const SEG = 32;
+function* crossings(root, links, metre) {
+  const inv = new THREE.Matrix4(), full = new THREE.Matrix4(), one = new THREE.Matrix4(), v = new THREE.Vector3(), box = new THREE.Box3(), nrm = new THREE.Vector3();
+  const beams = links.map((Lk) => {
+    const pts = [], L = Lk.start.distanceTo(Lk.end);
+    for (let i = 0; i <= SEG; i++) pts.push(arcPoint(Lk.start, Lk.end, i / SEG, 0, 0, new THREE.Vector3(), Lk.lift));
+    return { Lk, L, pts, box: new THREE.Box3().setFromPoints(pts), skip: Math.max(0.35 * metre, L * 0.06), found: [], loc: new Float64Array((SEG + 1) * 3) };
+  });
+  const meshes = []; root.traverseVisible((o) => { if (o.isMesh && o.geometry.attributes.position) meshes.push(o); });
+  for (const o of meshes) {
+    const g = o.geometry, pos = g.attributes.position, ix = g.index, n = Math.floor((ix ? ix.count : pos.count) / 3), side = [].concat(o.material)[0].side;
+    if (!g.boundingBox) g.computeBoundingBox();
+    for (let k = 0; k < (o.isInstancedMesh ? o.count : 1); k++) {
+      full.copy(o.matrixWorld); if (o.isInstancedMesh) { o.getMatrixAt(k, one); full.multiply(one); }
+      box.copy(g.boundingBox).applyMatrix4(full);
+      const near = beams.filter((B) => B.box.intersectsBox(box)); if (!near.length) continue;
+      inv.copy(full).invert();
+      let ax = Infinity, ay = Infinity, az = Infinity, bx = -Infinity, by = -Infinity, bz = -Infinity;     // the beams' box, in the part's own space
+      for (const B of near) B.pts.forEach((p, i) => {
+        v.copy(p).applyMatrix4(inv); B.loc[i * 3] = v.x; B.loc[i * 3 + 1] = v.y; B.loc[i * 3 + 2] = v.z;
+        ax = Math.min(ax, v.x); ay = Math.min(ay, v.y); az = Math.min(az, v.z); bx = Math.max(bx, v.x); by = Math.max(by, v.y); bz = Math.max(bz, v.z);
+      });
+      for (let t = 0; t < n; t++) {
+        if (!(t & 1023)) yield;
+        const a = ix ? ix.getX(t * 3) : t * 3, b = ix ? ix.getX(t * 3 + 1) : t * 3 + 1, c = ix ? ix.getX(t * 3 + 2) : t * 3 + 2;
+        const x0 = pos.getX(a), x1 = pos.getX(b), x2 = pos.getX(c); if ((x0 < ax && x1 < ax && x2 < ax) || (x0 > bx && x1 > bx && x2 > bx)) continue;
+        const y0 = pos.getY(a), y1 = pos.getY(b), y2 = pos.getY(c); if ((y0 < ay && y1 < ay && y2 < ay) || (y0 > by && y1 > by && y2 > by)) continue;
+        const z0 = pos.getZ(a), z1 = pos.getZ(b), z2 = pos.getZ(c); if ((z0 < az && z1 < az && z2 < az) || (z0 > bz && z1 > bz && z2 > bz)) continue;
+        // the triangle's plane, then each stretch of beam that changes side of it
+        const e1x = x1 - x0, e1y = y1 - y0, e1z = z1 - z0, e2x = x2 - x0, e2y = y2 - y0, e2z = z2 - z0;
+        const nx = e1y * e2z - e1z * e2y, ny = e1z * e2x - e1x * e2z, nz = e1x * e2y - e1y * e2x, nn = nx * nx + ny * ny + nz * nz; if (!nn) continue;
+        for (const B of near) {
+          const q = B.loc; let d0 = (q[0] - x0) * nx + (q[1] - y0) * ny + (q[2] - z0) * nz;
+          for (let i = 0; i < SEG; i++) {
+            const m = i * 3 + 3, d1 = (q[m] - x0) * nx + (q[m + 1] - y0) * ny + (q[m + 2] - z0) * nz, was = d0; d0 = d1;
+            if ((was > 0) === (d1 > 0) || (side === THREE.FrontSide && was < 0) || (side === THREE.BackSide && was > 0)) continue;
+            const f = was / (was - d1), px = q[m - 3] + (q[m] - q[m - 3]) * f - x0, py = q[m - 2] + (q[m + 1] - q[m - 2]) * f - y0, pz = q[m - 1] + (q[m + 2] - q[m - 1]) * f - z0;
+            const u = ((py * e2z - pz * e2y) * nx + (pz * e2x - px * e2z) * ny + (px * e2y - py * e2x) * nz) / nn;     // inside the triangle?
+            const w = ((e1y * pz - e1z * py) * nx + (e1z * px - e1x * pz) * ny + (e1x * py - e1y * px) * nz) / nn;
+            if (u < 0 || w < 0 || u + w > 1) continue;
+            const p = B.pts[i].clone().lerp(B.pts[i + 1], f);
+            if (CUT.distanceToPoint(p) < 0 || p.distanceTo(B.Lk.start) < B.skip || p.distanceTo(B.Lk.end) < B.skip) continue;
+            B.found.push({ t: (i + f) / SEG, p, n: nrm.set(nx, ny, nz).normalize().transformDirection(full).clone() });
+          }
+        }
       }
     }
-    Lk.cross = found.sort((x, y) => x.t - y.t).slice(0, 6).map((f) => {
+  }
+  for (const B of beams) {
+    B.found.sort((x, y) => x.t - y.t);                          // the two faces of one wall: one ring
+    const keep = []; for (const h of B.found) if (!keep.length || (h.t - keep[keep.length - 1].t) * B.L >= 0.25 * metre) keep.push(h);
+    B.found = keep;
+  }
+  return beams;
+}
+/* How high one stands in a staircase: the top of the model's steps, seen from above, on a grid of
+ * 10 cm over the room; a few thousandths of a second per frame, as above. Gives (x, z) -> height. */
+function* stepHeights(root, R, metre) {
+  const cell = 0.1 * metre, x0 = R.center.x - R.w / 2, z0 = R.center.z - R.d / 2, nx = Math.ceil(R.w / cell), nz = Math.ceil(R.d / cell), H = new Float32Array(nx * nz).fill(-Infinity);
+  const meshes = []; root.traverseVisible((o) => { if (o.isMesh && !o.isInstancedMesh && o.geometry.attributes.position) meshes.push(o); });
+  const box = new THREE.Box3(), A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3();
+  for (const o of meshes) {
+    const g = o.geometry, pos = g.attributes.position, ix = g.index, n = Math.floor((ix ? ix.count : pos.count) / 3);
+    if (!g.boundingBox) g.computeBoundingBox();
+    box.copy(g.boundingBox).applyMatrix4(o.matrixWorld);
+    if (box.max.x < x0 || box.min.x > x0 + R.w || box.max.z < z0 || box.min.z > z0 + R.d) continue;
+    for (let t = 0; t < n; t++) {
+      if (!(t & 511)) yield;
+      const at = (V, k) => V.fromBufferAttribute(pos, ix ? ix.getX(t * 3 + k) : t * 3 + k).applyMatrix4(o.matrixWorld);
+      at(A, 0); at(B, 1); at(C, 2);
+      const i0 = Math.max(0, Math.ceil((Math.min(A.x, B.x, C.x) - x0) / cell - 0.5)), i1 = Math.min(nx - 1, Math.floor((Math.max(A.x, B.x, C.x) - x0) / cell - 0.5));
+      const j0 = Math.max(0, Math.ceil((Math.min(A.z, B.z, C.z) - z0) / cell - 0.5)), j1 = Math.min(nz - 1, Math.floor((Math.max(A.z, B.z, C.z) - z0) / cell - 0.5));
+      if (i1 < i0 || j1 < j0) continue;
+      const area = (B.x - A.x) * (C.z - A.z) - (B.z - A.z) * (C.x - A.x); if (!area) continue;
+      const e1 = B.clone().sub(A), up = Math.abs(e1.cross(C.clone().sub(A)).normalize().y); if (up < 0.8) continue;      // flat enough to stand on
+      for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
+        const x = x0 + (i + 0.5) * cell, z = z0 + (j + 0.5) * cell;
+        const u = ((x - A.x) * (C.z - A.z) - (z - A.z) * (C.x - A.x)) / area, v = ((B.x - A.x) * (z - A.z) - (B.z - A.z) * (x - A.x)) / area;
+        if (u < 0 || v < 0 || u + v > 1) continue;
+        const y = A.y + (B.y - A.y) * u + (C.y - A.y) * v;
+        if (y <= CUT.constant && y > H[i * nz + j]) H[i * nz + j] = y;
+      }
+    }
+  }
+  return (x, z) => {                                            // the middle value around: a lamp or a rail is not a step
+    const i = Math.floor((x - x0) / cell), j = Math.floor((z - z0) / cell), near = [];
+    for (let a = i - 2; a <= i + 2; a++) for (let b = j - 2; b <= j + 2; b++) if (a >= 0 && b >= 0 && a < nx && b < nz && H[a * nz + b] > -Infinity) near.push(H[a * nz + b]);
+    return near.length ? near.sort((p, q) => p - q)[near.length >> 1] : 0;
+  };
+}
+/* The staircases' heights, once the model is there; a new scene (another floor) measures again. */
+function findSteps() {
+  if (!world || !model.root || !model.holder.visible) return;
+  if (world.stepRoot !== model.root) {
+    world.stepRoot = model.root; world.stepTodo = Object.keys(world.rooms).filter((z) => world.L.stairs(z)); world.stepAt = {}; world.stepWork = null;
+  }
+  const t0 = performance.now();
+  while (world.stepTodo.length && performance.now() - t0 < 4) {
+    const z = world.stepTodo[0], work = world.stepWork || (world.stepWork = stepHeights(model.root, world.rooms[z], world.metre || 1)), step = work.next();
+    if (step.done) { world.stepAt[z] = step.value; world.stepTodo.shift(); world.stepWork = null; }
+  }
+}
+function findCrossings(still) {
+  if (!world || !model.root || !model.holder.visible || model.busy) return;
+  if (world.crossRoot !== model.root) {                         // a new model or a new scene: start over
+    world.crossRoot = model.root; world.crossWork = crossings(model.root, Object.values(world.links), world.metre || 1);
+    for (const Lk of Object.values(world.links)) {
+      for (const X of Lk.cross || []) { world.group.remove(X.ring, X.glow); X.ring.geometry.dispose(); X.ring.material.dispose(); X.glow.material.dispose(); }
+      Lk.cross = null;
+    }
+  }
+  if (!world.crossWork || !still) return;
+  let step; const t0 = performance.now();
+  do step = world.crossWork.next(); while (!step.done && performance.now() - t0 < 4);
+  if (!step.done) return;
+  world.crossWork = null;
+  for (const { Lk, found } of step.value) {
+    Lk.cross = found.slice(0, 6).map((f) => {
       const r = world.hasModel ? 0.07 * world.metre : 0.12 * Math.max(0.35, world.sz);   // ~14 cm across in a model
       const ring = new THREE.Mesh(new THREE.RingGeometry(0.72, 1, 40), new THREE.MeshBasicMaterial({ color: world.theme.spark, transparent: true, opacity: 0.5, depthTest: false, depthWrite: false, side: THREE.DoubleSide }));
       ring.position.copy(f.p); ring.lookAt(f.p.clone().add(f.n)); ring.scale.setScalar(r); ring.renderOrder = 5;
@@ -463,12 +568,34 @@ function findCrossings() {
     });
   }
 }
+/* A new model's first picture sends every part, picture and shader to the graphics card: all at
+ * once, the page froze for seconds, and what was out of view froze it again on the first turn.
+ * So, before the home is shown, its parts are drawn a few at a time, wherever they are. */
+async function warmUp(root, going) {
+  const all = []; root.traverse((o) => { if (o.isMesh || o.isLine || o.isPoints) all.push([o, o.visible, o.frustumCulled]); });
+  const inTree = (o) => { for (let p = o; p && p !== root.parent; p = p.parent) if (!p.visible) return false; return true; };
+  const todo = all.filter(([o]) => inTree(o)), next = () => new Promise((ok) => { const id = setTimeout(ok, 100); requestAnimationFrame(() => { clearTimeout(id); ok(); }); });   // a hidden page draws no frames
+  // each part's own switch only: `layers` hides a part without hiding the parts inside it
+  for (const [o] of all) { o.layers.disableAll(); o.frustumCulled = false; }
+  let n = 4;
+  try {
+    for (let i = 0; i < todo.length && going();) {
+      const part = todo.slice(i, i + n); part.forEach(([o]) => o.layers.enable(0));
+      const t0 = performance.now(); renderer.render(scene, camera); const ms = performance.now() - t0;
+      part.forEach(([o]) => o.layers.disableAll());
+      i += part.length; n = Math.max(1, Math.min(200, Math.round(n * Math.min(3, Math.max(0.3, 20 / Math.max(1, ms))))));
+      say(`Preparing the 3D home… ${Math.min(99, Math.floor((100 * i) / todo.length))}%`);
+      await next();
+    }
+  } finally { for (const [o, , culled] of all) { o.layers.set(0); o.frustumCulled = culled; } renderer.shadowMap.needsUpdate = true; }
+}
 
 const clock = window.MIRA.sceneClock();
+const seenFrom = new THREE.Vector3(); let movedAt = 0;
 function frame(now) {
   requestAnimationFrame(frame);
   const time = clock(now);                                      // stops while a replay is paused
-  if (!world || !data || host.offsetParent === null || document.hidden) return;
+  if (!world || !data || model.busy || host.offsetParent === null || document.hidden) return;
   const s = data.state, thr = s.threshold || 3, T = world.theme;
   controls.update(now);
 
@@ -604,6 +731,8 @@ function frame(now) {
     const target = p0.clone().lerp(p1, F.t);
     F.root.position.x += (target.x - F.root.position.x) * Math.min(1, dt * 12);
     F.root.position.z += (target.z - F.root.position.z) * Math.min(1, dt * 12);
+    const step = (world.stepAt || {})[z], ground = step ? Math.max(0, step(F.root.position.x, F.root.position.z)) : 0;   // on the step under the feet; seen from upstairs, at the top (what is below that floor is not drawn)
+    F.ground = F.ground == null || F.groundKey !== key + !!step ? ground : F.ground + (ground - F.ground) * Math.min(1, dt * 8); F.groundKey = key + !!step;
     // heading: towards the end it walks to (forward is +z in the figure's space)
     const to = F.dir > 0 ? p1 : p0, from = F.dir > 0 ? p0 : p1;
     const heading = A.walk > 0.5 ? Math.atan2(to.x - from.x, to.z - from.z)
@@ -611,12 +740,16 @@ function frame(now) {
     let dh = heading - F.root.rotation.y; dh = Math.atan2(Math.sin(dh), Math.cos(dh));
     F.root.rotation.y += dh * Math.min(1, dt * (F.pause > 0 ? 5 : 8));
     pose(F, F.gait, F.phase, presence, A.walk > A.stand ? T.hot : T.ok, time, T, A.walk);
+    F.root.position.y += F.ground;
   }
 
   renderer.render(scene, camera);
   labels.render(scene, camera);
   if (time - (world.declutterAt || 0) > 150) { world.declutterAt = time; declutter(); }
-  if (model.root && world.crossRoot !== model.root || (world.crossTodo && world.crossTodo.length)) findCrossings();
+  // the camera, not the hand: a glide or the slow turn that follows is still a moving picture
+  const moved = camera.position.distanceToSquared(seenFrom) > 1e-9; seenFrom.copy(camera.position); if (moved) movedAt = now;
+  if (model.root) findSteps();
+  if (model.root) findCrossings(window.MIRA_TURN || now - movedAt > 400);
 }
 
 /* Room names never sit on top of each other: the room open in the side panel first, then the

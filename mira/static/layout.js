@@ -217,7 +217,9 @@ window.PresenceLayout = function (data, W, H) {
       people.push({ key: `${name}#${i}`, zone: n.zone, sensor: name, x: p.x, y: p.y });
     });
   }
-  return { rooms, extra, udr, radios, link, anchors: pos, csi, pw, ph, image, imgSize, model, upm, people, fans,
+  // a staircase: drawn on two floors or more, or named so
+  const stairs = (z) => FL.list.filter((_, i) => FL.on(z, i)).length > 1 || /\b(stair(s|case|way|well)?|escaliers?|treppe|escaleras?)\b/i.test(z);
+  return { stairs, rooms, extra, udr, radios, link, anchors: pos, csi, pw, ph, image, imgSize, model, upm, people, fans,
     floor: { i: cur, list: FL.list } };
 };
 

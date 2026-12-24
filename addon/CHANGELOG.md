@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.3.9
+
+- **No more stutter once the 3D home appears.** Finding where the Wi-Fi paths cross the walls
+  held up the first picture and the first seconds of moving around; it is now done far faster,
+  a little at a time, while the view is still.
+- **The model is prepared piece by piece before it is shown** ("Preparing the 3D home… 60%"),
+  what is out of view included, so turning the home for the first time is smooth too.
+- **On a staircase, the figure stands on the steps** of the 3D model, not on the floor under them.
+- The log line about the 3D home also says how heavy its model is.
+
 ## 0.3.8
 
 - **The 3D home starts loading as soon as the page opens,** not after the 3D view's own code.
