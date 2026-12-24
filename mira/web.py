@@ -4,6 +4,7 @@ from __future__ import annotations
 import functools
 import hashlib
 import json
+import logging
 import os
 import re
 import threading
@@ -156,6 +157,9 @@ def static_file(path: str):
     return full, rel
 
 
+log = logging.getLogger("mira.web")
+
+
 # ---------------------------------------------------------------- routes
 @dataclass
 class Deps:
@@ -300,6 +304,21 @@ def _model(d: Deps, req: Request):
         return Response(404, b"no 3D model", "text/plain")
     with open(p, "rb") as f:
         return Response(200, f.read(), "model/gltf-binary", "public, max-age=31536000, immutable")
+
+
+@route("POST", "/api/loadtime", max_body=1000)
+def _loadtime(d: Deps, req: Request):
+    """How long a browser took to show the 3D home, in the log: "it was slow" can be looked up."""
+    try:
+        x = _need_json(req)
+        s = {k: min(max(float(x[k]), 0.0), 3600.0) for k in ("total", "wait", "download", "unpack", "draw")}
+        size = min(max(float(x.get("size") or 0), 0.0), 1e9) / 1e6
+    except (ValueError, KeyError, TypeError, AttributeError):
+        return fail(400, "give the times in seconds")
+    log.info("3D home shown in %.1f s on a %s: before the model %.1f, model %s %.1f (%.1f MB), unpack %.1f, first picture %.1f",
+             s["total"], "phone or tablet" if x.get("touch") is True else "computer", s["wait"],
+             "from the browser's copy" if x.get("cached") is True else "download", s["download"], size, s["unpack"], s["draw"])
+    return ok({"ok": True})
 
 
 @route("GET", "/api/floorplan")
@@ -475,7 +494,7 @@ def _diag(d: Deps, req: Request):
             return {}
     if req.query.get("layout"):
         lay = d.layouts.current()
-        keep = ("source", "size", "floors", "model_url", "model_frame", "udr", "anchors", "csi", "aps",
+        keep = ("source", "size", "floors", "model_url", "model_size", "model_frame", "udr", "anchors", "csi", "aps",
                 "dev_floors", "ap_floors", "room_floors", "by_hand", "auto_ids", "heights")
         return ok({k: lay[k] for k in keep if k in lay} | {"rooms": sorted(lay.get("rooms") or {})})
     if req.query.get("rooms"):

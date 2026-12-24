@@ -205,7 +205,7 @@ window.PresenceLayout = function (data, W, H) {
     }
     csi[name] = best || { x: r.x + r.w / 2, y: r.y + r.h / 2 };
   }
-  const model = lay.model_url && lay.model_frame ? { url: lay.model_url, frame: lay.model_frame, planW: (lay.size || PLAN_SIZE)[0] } : null;
+  const model = lay.model_url && lay.model_frame ? { url: lay.model_url, size: lay.model_size || 0, frame: lay.model_frame, planW: (lay.size || PLAN_SIZE)[0] } : null;
   const upm = window.PlanUnitsPerMeter(lay);
   const people = [], fans = {};
   for (const [name, n] of Object.entries(s.csi || {})) {

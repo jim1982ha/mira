@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.8
+
+- **The 3D home starts loading as soon as the page opens,** not after the 3D view's own code.
+- **You see how far it is:** "Loading the 3D home… 60%", then "Unpacking the 3D home…".
+- **The log says how long it took,** step by step (download or the browser's own copy, unpacking,
+  first picture), so a slow opening can be explained.
+
 ## 0.3.7
 
 - **The figure stands where someone was seen:** beside the camera or sensor of the room that

@@ -312,6 +312,8 @@ class LayoutStore:
         if model == "user":
             p = self.model_file()
             lay["model_url"] = f"api/model?v={int(os.path.getmtime(p))}" if p else None
+            if p:
+                lay["model_size"] = os.path.getsize(p)      # for the progress: Home Assistant's proxy drops the length
         else:
             lay["model_url"] = None
         return lay

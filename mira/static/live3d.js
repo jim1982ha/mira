@@ -102,9 +102,22 @@ const model = { url: null, root: null, holder: new THREE.Group() };
 scene.add(model.holder);
 /* The home appears in one go: nothing is shown until its model is there (or failed to load), not
  * the bare paths first and the walls seconds later. Two frames: the first one draws it, slowly. */
-function waitModel(on) {
+function waitModel(on, shown) {
   if (on) host.classList.add("loading");
-  else requestAnimationFrame(() => requestAnimationFrame(() => host.classList.remove("loading")));
+  else requestAnimationFrame(() => requestAnimationFrame(() => { host.classList.remove("loading"); if (shown) shown(); }));
+}
+const say = (text) => { host.dataset.wait = text; };             // app.css shows it while loading
+/* How long it took, for MIRA's log. Not for a page that was in the background meanwhile
+ * (browsers all but stop those), nor for an automatic test. */
+const asked = performance.now();
+let away = document.hidden;
+document.addEventListener("visibilitychange", () => { away = away || document.hidden; });
+function report(f, parsed) {
+  if (away || navigator.webdriver) return;
+  const from = window.MIRA.opened3d ? 0 : asked, end = performance.now(), s = (ms) => Math.max(0, ms) / 1000;   // since the page opened, or 3D was chosen
+  fetch("api/loadtime", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({
+    total: s(end - from), wait: s(f.t0 - from), download: s(f.t1 - f.t0), unpack: s(parsed - f.t1), draw: s(end - parsed),
+    size: f.loaded, cached: f.cached, touch: SMALL }) }).catch(() => {});
 }
 function disposeTree(o) {
   o.traverse((c) => {
@@ -125,13 +138,22 @@ function placeModel(L, cx, cz) {
   if (model.url !== m.url) {
     model.url = m.url;
     if (model.root) { model.holder.remove(model.root); disposeTree(model.root); model.root = null; }
-    const url = m.url; waitModel(true);
-    loadGLB(url).then((root) => {
+    const url = m.url, first = !model.loads; model.loads = 1;
+    const f = window.MIRA.modelFile(url, m.size);
+    let parsed = 0;
+    const tell = () => { const mb = f.loaded / 1e6; say(`Loading the 3D home… ${f.size ? Math.min(99, Math.floor((100 * f.loaded) / f.size)) + "%" : mb >= 1 ? Math.round(mb) + " MB" : ""}`); };
+    waitModel(true); tell();
+    const ticking = setInterval(tell, 200);
+    f.data.finally(() => clearInterval(ticking)).then((buf) => {
+      say("Unpacking the 3D home…"); window.MIRA.modelTaken(f);
+      return new Promise((ok) => setTimeout(ok, 30)).then(() => loadGLB(buf));     // the words show before the work starts
+    }).then((root) => {
+      parsed = performance.now();
       if (model.url !== url) { disposeTree(root); return; }
       model.root = root; model.holder.add(root);
       // the ceiling cut applies to the model only: MIRA's access points hang near the ceiling and
       // their glow reaches above it (a renderer-wide plane cut it off in a straight line)
-      dress(root); model.holder.updateMatrixWorld(true); lightModel(root); waitModel(false);
+      dress(root); model.holder.updateMatrixWorld(true); lightModel(root); waitModel(false, () => { if (first) report(f, parsed); });
     }).catch((e) => { console.warn("3D model failed to load", e); if (model.url === url) waitModel(false); });
   }
   const [minX, minZ, W, minY] = m.frame, k = (m.planW / W) * S;

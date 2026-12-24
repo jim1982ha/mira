@@ -180,7 +180,7 @@ select.open { outline: 2px solid var(--accent); outline-offset: 1px; }
 #live3d { overflow: hidden; touch-action: none; }
 #live3d canvas { display: block; }
 #live3d > * { transition: opacity .35s; } #live3d.loading > * { opacity: 0; transition: none; }
-#live3d.loading::after { content: "Loading the 3D home\2026"; position: absolute; inset: 0; display: grid; place-items: center; color: var(--mut); animation: late .3s 1s both; }
+#live3d.loading::after { content: attr(data-wait); font-variant-numeric: tabular-nums; position: absolute; inset: 0; display: grid; place-items: center; color: var(--mut); animation: late .3s 1s both; }
 @keyframes late { from { opacity: 0; } }                                  /* a quick load says nothing */
 .live-zoom { position: absolute; right: 16px; bottom: 14px; z-index: 3; }
 .replaytag { position: absolute; z-index: 3; bottom: 12px; left: 50%; transform: translateX(-50%); max-width: calc(100% - 24px); padding: 4px 12px; border-radius: 4px; background: var(--accent); color: var(--accent-fg); font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }

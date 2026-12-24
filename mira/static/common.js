@@ -27,6 +27,30 @@ const waveAlpha = (mode) => (mode === "off" ? 0 : mode === "dim" ? 0.3 : 1);
 const FONT = '"IBM Plex Sans",system-ui,sans-serif';
 window.MIRA = { esc, css, hexA, sameRoom, sceneClock, waveAlpha };   // for the 3D view (an ES module)
 
+/* The 3D model's file, asked for once: app.js starts it as the page opens, before the 3D view's
+ * own code is there, and the view picks it up. {url, size (0: unknown), loaded, t0, t1, cached, data} */
+let modelAsk = null;
+window.MIRA.modelFile = (url, size = 0) => {
+  if (modelAsk && modelAsk.url === url) { modelAsk.size = size || modelAsk.size; return modelAsk; }
+  if (modelAsk) modelAsk.stop.abort();                          // a newer model
+  const f = modelAsk = { url, size, loaded: 0, t0: performance.now(), t1: 0, cached: false, stop: new AbortController() };
+  f.data = (async () => {
+    const r = await fetch(url, { signal: f.stop.signal });
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    const parts = [], reader = r.body.getReader();
+    for (;;) { const { done, value } = await reader.read(); if (done) break; parts.push(value); f.loaded += value.length; }
+    const all = new Uint8Array(f.loaded); let at = 0;
+    for (const p of parts) { all.set(p, at); at += p.length; }
+    f.t1 = performance.now();
+    const e = performance.getEntriesByName(new URL(url, document.baseURI).href).pop();
+    f.cached = !!e && e.transferSize === 0 && e.decodedBodySize > 0;
+    return all.buffer;
+  })();
+  f.data.catch(() => { if (modelAsk === f) modelAsk = null; });   // asked again: tried again
+  return f;
+};
+window.MIRA.modelTaken = (f) => { if (modelAsk === f) modelAsk = null; };   // unpacked: don't keep the file in memory
+
 /* Suggestion menus. Every <input list="…"> gets MIRA's own menu instead of the browser's
  * datalist popup, which each browser draws its own way (huge, unstyled, over the window).
  * The <datalist> stays the source of the choices: an option's value, and its text as a hint.

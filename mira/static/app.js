@@ -18,6 +18,9 @@ let agreement = null;       // Wi-Fi vs sensor agreement, per room
 let selRoom = null;         // room open in the panel
 let ptab = null;            // what the side panel shows: "room" (selRoom), "devices", "events", "week", or null: closed
 let view = store.get("view", "2d");
+// opening on 3D: its model first (the one shown last time; a new one replaces it), it is by far the largest file
+window.MIRA.opened3d = view === "3d";                         // the wait is then counted from the page's start
+if (view === "3d" && store.get("model", "")) window.MIRA.modelFile(store.get("model", ""));
 let wavesOn = store.get("waves2", "on") !== "off";            // new key: everyone starts with waves on
 let turnOn = store.get("turn", matchMedia("(prefers-reduced-motion: reduce)").matches ? "off" : "on") === "on";   // the 3D view turns when left alone
 let namesOn = store.get("names", "off") === "on";             // device names on the plans
@@ -676,6 +679,7 @@ async function tick() {
     const r = await fetch("api/state", { cache: "no-store" });
     if (!r.ok) throw new Error(r.status);
     last = await r.json();
+    store.set("model", (last.layout && last.layout.model_url) || "");
     $("offline").hidden = true;
     if (replay == null) emit(last);
     renderAll();

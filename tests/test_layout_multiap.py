@@ -171,3 +171,20 @@ def test_a_device_put_on_a_floor_by_hand():
     raw = {"rooms": {"Living": [0, 0, 50, 30], "Gym": [0, 0, 40, 30]}, "floors": [{"name": "A", "y": 0}, {"name": "B", "y": 3}],
            "room_floors": {"Gym": 1}, "dev_floors": {"10:20:30:00:00:01": 0, "10:20:30:00:00:02": 1}}
     assert validate(raw)["dev_floors"] == {"10:20:30:00:00:01": 0, "10:20:30:00:00:02": 1}   # floor 0 kept: it overrides the room's
+
+
+def test_the_page_can_report_how_long_the_3d_home_took(caplog):
+    import json
+    import logging
+
+    from mira.web import Request, handle
+    post = lambda body, ctype="application/json": handle(None, Request("POST", "/api/loadtime", {}, ctype, body))   # noqa: E731
+    good = {"total": 9.5, "wait": 0.4, "download": 5, "unpack": 3, "draw": 1.1, "size": 26.7e6, "cached": False}
+    with caplog.at_level(logging.INFO, "mira.web"):
+        assert post(json.dumps(good).encode()).code == 200
+    assert "3D home shown in 9.5 s on a computer" in caplog.text and "26.7 MB" in caplog.text
+    n = len(caplog.records)
+    for bad in (b"{}", b"[]", b"junk", json.dumps({**good, "total": "x\nfake line"}).encode()):
+        assert post(bad).code == 400
+    assert post(json.dumps(good).encode(), "text/plain").code == 400
+    assert len(caplog.records) == n
