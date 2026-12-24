@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.4.0
+
+- **Virtual visit.** With a 3D model, **Visit** beside 2D / 3D lets you walk through your home
+  among the live figures, room colours and Wi-Fi paths: drag to look around, joystick, arrow
+  keys or two fingers to walk, double-click to go to a spot. Walls stop you, stairs take you
+  up. Choose a room or a floor to go there. Esc leaves.
+- **MIRA can be installed as an app behind a password.** With an access list on the HTTPS proxy
+  (Nginx Proxy Manager...), Chrome was refused the app's manifest and said it can't be installed.
+- On a phone, the top bar stays on two rows.
+- A floor with a device but no access point no longer stops the plan from showing.
+
 ## 0.3.14
 
 - **A large 3D home opens much faster.** Most of its wait was the browser making dozens of

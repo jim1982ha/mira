@@ -167,7 +167,7 @@ window.PresenceLayout = function (data, W, H) {
   for (const [mac, a] of anchors) {
     const r = rooms[a.zone] || elsewhere(a.zone), fixed = lay.anchors && lay.anchors[mac];
     if (!r && !fixed) continue;
-    const o = radios[link[mac]];
+    const o = radios[link[mac]] || udr;                        // no access point on this floor
     if (fixed) { pos[mac] = { x: fixed[0], y: fixed[1] }; placedAng.push(angle(pos[mac], o)); continue; }
     let best = null, bestScore = -1e9;
     const FX = r.pts ? [0.1, 0.22, 0.34, 0.46, 0.58, 0.7, 0.82, 0.92] : [0.18, 0.35, 0.5, 0.65, 0.82];

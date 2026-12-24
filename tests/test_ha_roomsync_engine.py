@@ -415,3 +415,19 @@ def test_two_devices_home_assistant_names_alike_keep_distinct_names():
     cfg = Config(anchors=[Anchor(MACS[0], "a", "X"), Anchor(MACS[1], "b", "Y")])
     roomsync.apply(cfg, {MACS[0]: {"name": "C220", "area": "Server Room"}, MACS[1]: {"name": "C220", "area": "Storage Room"}})
     assert [a.name for a in cfg.anchors] == ["C220 (Server Room)", "C220 (Storage Room)"]
+
+
+def test_app_installs_behind_a_password_and_opens_offline():
+    """The manifest is asked for with the password a proxy wants (else no browser installs MIRA),
+    and every file the service worker keeps for offline use exists, the modules of the 3D view included."""
+    import re
+    from pathlib import Path
+
+    from mira import web
+    static = Path(web.STATIC)
+    assert re.search(r'<link rel="manifest"[^>]*crossorigin="use-credentials"', (static / "index.html").read_text())
+    shell = json.loads(re.search(r"const SHELL = (\[.*?\]);", (static / "sw.js").read_text(), re.S)[1])
+    assert all((static / f).is_file() for f in shell if f != "./")
+    used = {m for f in shell if f.endswith(".js")
+            for m in re.findall(r'(?:from|import\()\s*"\./([\w./]+)"', (static / f).read_text())}
+    assert {m for m in used if not m.startswith("vendor/")} <= set(shell)

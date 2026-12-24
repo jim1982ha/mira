@@ -9,6 +9,7 @@ import * as THREE from "./vendor/three.module.min.js";
 import { createNav } from "./nav3d.js";
 import { CSS2DRenderer, CSS2DObject } from "./vendor/CSS2DRenderer.js";
 import { loadGLB } from "./glb.js";
+import { createWalk, walkIndex, landing, EYE } from "./walk3d.js";
 
 const host = document.getElementById("live3d");
 const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -21,6 +22,7 @@ renderer.toneMapping = THREE.NeutralToneMapping;   // whites stay white, wood ke
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.localClippingEnabled = true;            // per material: the model's ceiling cut (CUT)
 const CUT = new THREE.Plane(new THREE.Vector3(0, -1, 0), 1e9);   // the floor shown: what is above it is cut away
+let cutAt = 1e9;                                                 // where that is; a visit has its ceilings back (showCut)
 host.appendChild(renderer.domElement);
 const labels = new CSS2DRenderer();
 labels.domElement.className = "labels3d";
@@ -132,6 +134,7 @@ for (const k of ["pointerdown", "pointermove", "wheel"]) host.addEventListener(k
 addEventListener("keydown", (e) => { if (/^(Arrow|Page|[+=-]$)/.test(e.key) && host.offsetParent && !/^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement.tagName)) handAt = performance.now(); });
 /* Drawn at full sharpness, unless the computer can't keep up while the view is moved: then coarser
  * until the hand rests. Also measures how that went, for the log. */
+const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
 const FULL = Math.min(devicePixelRatio || 1, 2), pace = { last: 0, slow: 0, n: 0, ms: 0, worst: 0, coarse: false };
 function keepPace(now) {
   const d = now - pace.last; pace.last = now;
@@ -174,7 +177,7 @@ function disposeTree(o) {
 function placeModel(L, cx, cz) {
   const m = L.model;
   if (!m) {
-    model.holder.visible = false; CUT.constant = 1e9; waitModel(false);
+    model.holder.visible = false; cutAt = 1e9; showCut(); waitModel(false);
     if (model.root) { model.holder.remove(model.root); disposeTree(model.root); model.root = null; model.url = null; }
     lightModel(null);
     return 0;
@@ -222,7 +225,7 @@ function placeModel(L, cx, cz) {
   model.holder.scale.setScalar(k);
   model.holder.position.set(-minX * k - cx * S, -base * k, -minZ * k - cz * S);
   model.holder.visible = true;
-  CUT.constant = f ? storey * k * 0.92 : 1e9;                   // ceiling and roof cut away (the model's materials only)
+  cutAt = f ? storey * k * 0.92 : 1e9; showCut();               // ceiling and roof cut away (the model's materials only)
   if (model.root) { model.holder.updateMatrixWorld(true); lightModel(model.root); }
   return { k, perMeter: W > 200 ? 100 : 1 };
 }
@@ -299,7 +302,7 @@ function build() {
     if (M || rm.pts) { walls.visible = false; edges.visible = !!rm.unplaced; }
     const lab = label(z + (rm.unplaced ? " (not on plan)" : ""), "l3-room", true); lab.position.set(c.x - w / 2 + 0.3, WALL + 0.35, c.z - d / 2 + 0.2); lab.center.set(0, 1); g.add(lab);
     if (rm.pts) {
-      const v = P(rm.label); lab.position.set(v.x, (M ? 2.6 * M.k * M.perMeter : WALL) + 0.35, v.z); lab.center.set(0.5, 0.5);
+      const v = P(rm.label); lab.position.set(v.x, visit.ready ? 2.1 * M.k * M.perMeter : (M ? 2.6 * M.k * M.perMeter : WALL) + 0.35, v.z); lab.center.set(0.5, 0.5);
     }
     floor.userData.zone = z;
     rooms[z] = { floor, floorMat, wallMat, edgeMat, lab, center: c, w, d, rect: rm };
@@ -421,7 +424,8 @@ function build() {
   }
   controls.setBounds(span * 0.75);
   world = { devAt, sz, group: g, rooms, links, csi, figures, rings, halos, theme, span, nR, people, radar, upm: L.upm, P, L,
-    metre: M ? M.perMeter * M.k : 1, hasModel: !!M };                           // scene units per metre (1 without a 3D model)
+    metre: M ? M.perMeter * M.k : 1, hasModel: !!M, perMeter: M ? M.perMeter : 1, cx, cz };   // metre: scene units per metre (1 without a 3D model)
+  visitScene();
 }
 
 function makeFigure(g, theme) {
@@ -528,7 +532,7 @@ function* crossings(root, links, metre) {
             const w = ((e1y * pz - e1z * py) * nx + (e1z * px - e1x * pz) * ny + (e1x * py - e1y * px) * nz) / nn;
             if (u < 0 || w < 0 || u + w > 1) continue;
             const p = B.pts[i].clone().lerp(B.pts[i + 1], f);
-            if (CUT.distanceToPoint(p) < 0 || p.distanceTo(B.Lk.start) < B.skip || p.distanceTo(B.Lk.end) < B.skip) continue;
+            if (p.y > cutAt || p.distanceTo(B.Lk.start) < B.skip || p.distanceTo(B.Lk.end) < B.skip) continue;
             B.found.push({ t: (i + f) / SEG, p, n: nrm.set(nx, ny, nz).normalize().transformDirection(full).clone() });
           }
         }
@@ -567,7 +571,7 @@ function* stepHeights(root, R, metre) {
         const u = ((x - A.x) * (C.z - A.z) - (z - A.z) * (C.x - A.x)) / area, v = ((B.x - A.x) * (z - A.z) - (B.z - A.z) * (x - A.x)) / area;
         if (u < 0 || v < 0 || u + v > 1) continue;
         const y = A.y + (B.y - A.y) * u + (C.y - A.y) * v;
-        if (y <= CUT.constant && y > H[i * nz + j]) H[i * nz + j] = y;
+        if (y <= cutAt && y > H[i * nz + j]) H[i * nz + j] = y;
       }
     }
   }
@@ -715,7 +719,11 @@ async function firstParts(root, going) {
   job.n = 8; renderer.shadowMap.needsUpdate = true;
   return job;
 }
-function draw() { const t0 = performance.now(); renderer.render(scene, camera); return performance.now() - t0; }
+function draw() {
+  const t0 = performance.now();
+  if (renderer.shadowMap.needsUpdate && CUT.constant !== cutAt) { CUT.constant = cutAt; renderer.render(scene, camera); showCut(); }   // the daylight comes in as from above, ceilings or not
+  renderer.render(scene, camera); return performance.now() - t0;
+}
 /* This frame's few more parts (drawn once wherever they are, so turning the home finds them ready). */
 function addParts(job) {
   const some = job.parts.slice(job.next, job.next + job.n); some.forEach(({ o }) => o.layers.enable(0));
@@ -785,6 +793,100 @@ function keepStill() {
   renderer.render(scene, camera);
 }
 
+/* ---------- the virtual visit (walk3d.js): the same home and the same live state, walked through ---------- */
+/* `on`: asked for; `ready`: the visitor stands in the home (the model is there and its index made).
+ * The visitor is in metres in the model's own space, so the floor MIRA shows can change under way. */
+const visit = { on: false, ready: false, index: null, of: null, work: null, floor: 0, room: null };
+const showCut = () => { CUT.constant = visit.ready ? 1e9 : cutAt; };
+const eye3 = new THREE.Vector3(), look3 = new THREE.Vector3();
+const toScene = (p, out = new THREE.Vector3()) => out.copy(p).multiplyScalar(world.metre).add(model.holder.position);
+const toHome = (p, out = new THREE.Vector3()) => out.copy(p).sub(model.holder.position).divideScalar(world.metre);
+const onPlan = (x, z) => ({ x: (x * world.metre + model.holder.position.x) / S + world.cx, y: (z * world.metre + model.holder.position.z) / S + world.cz });
+const storeyY = (i) => { const f = world.L.floor.list[i]; return (f ? f.y : world.L.model.frame[3]) / world.perMeter; };
+/* The rooms drawn on this floor, watched by MIRA (zone) or not. */
+const drawn = () => [...Object.entries(world.L.rooms).filter(([, r]) => !r.unplaced).map(([z, r]) => ({ name: z, zone: z, r })),
+  ...Object.entries(world.L.extra).map(([n, r]) => ({ name: n.replace(/ \(Floor \d+\)$/, ""), zone: null, r }))];
+const within = (r, p) => (r.pts ? window.PresenceInPoly(p, r.pts) : p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h);
+const walk = createWalk(renderer.domElement, {
+  ready: () => visit.ready, index: () => visit.index, home: (x, z) => drawn().some(({ r }) => within(r, onPlan(x, z))),
+  rayAt(cx, cy) {
+    const b = renderer.domElement.getBoundingClientRect(); ndc.set(((cx - b.left) / b.width) * 2 - 1, -((cy - b.top) / b.height) * 2 + 1);
+    ray.setFromCamera(ndc, camera); return { o: toHome(ray.ray.origin), d: ray.ray.direction.clone() };
+  },
+});
+/* Where one arrives: in the room asked for, else a living room or a hall of this floor, else its largest room. */
+const ARRIVAL = /main|living|salon|s\u00e9jour|sejour|hall|entr/i;
+function arrive(name) {
+  const all = drawn(), size = ({ r }) => r.w * r.h;
+  const room = all.find((q) => q.name === name) || all.filter((q) => q.zone).sort((a, b) => ARRIVAL.test(b.name) - ARRIVAL.test(a.name) || size(b) - size(a))[0] || all.sort((a, b) => size(b) - size(a))[0];
+  if (!room) return { x: 0, y: storeyY(visit.floor), z: 0, yaw: 0 };
+  const c = toHome(world.P(room.r.label || { x: room.r.x + room.r.w / 2, y: room.r.y + room.r.h / 2 }));
+  const a = toHome(world.P(room.r)), b = toHome(world.P({ x: room.r.x + room.r.w, y: room.r.y + room.r.h }));
+  return landing(visit.index, { stairs: world.L.stairs(room.name), box: [a.x, a.z, b.x, b.z], at: { x: c.x, z: c.z }, y: storeyY(visit.floor), inside: (x, z) => within(room.r, onPlan(x, z)) });
+}
+/* What differs in the scene: ceilings, a sky, no ground of the page's colour, no haze. After each build(). */
+function visitScene() {
+  if (visit.index && visit.of !== model.root) { visit.index = visit.of = null; visit.ready = false; }
+  if (visit.on && !world.hasModel) { window.live3dVisit(false); if (window.onVisitEnd) window.onVisitEnd(); return; }
+  const V = visit.ready;
+  scene.background = V ? skyMap() : null; scene.backgroundIntensity = world.theme.bg.getHSL({}).l < 0.5 ? 0.4 : 1;
+  if (V) { scene.fog.near = 400; scene.fog.far = 500; }
+  for (const o of world.group.children) if (o.userData.ground) o.visible = !V;
+  if (V && world.L.floor.i !== visit.floor) { visit.floor = world.L.floor.i; walk.stand(arrive()); }   // the floor picker
+  showCut(); if (visit.shown !== V) { visit.shown = V; resize(); }
+}
+function visitStep(now) {
+  if (!visit.ready) {                                            // its index first, a little per frame
+    if (!model.root || model.busy) return;
+    if (visit.of !== model.root) { visit.of = model.root; visit.index = null; model.holder.updateMatrixWorld(true); visit.work = walkIndex(model.root, model.holder, world.perMeter); }
+    if (!visit.index) {
+      const t0 = performance.now(); let s;
+      do s = visit.work.next(); while (!s.done && performance.now() - t0 < 14);
+      if (!s.done) return;
+      visit.index = s.value; visit.work = null;
+    }
+    visit.ready = true; visit.floor = world.L.floor.i; visit.room = null;
+    walk.stand(arrive(selected)); walk.set(true); build();
+  }
+  walk.step(now); if (walk.busy) handAt = now;                   // the visitor's hand on the view, joystick and keys too
+  const me = walk.me, list = world.L.floor.list;
+  // the storey the feet have reached: close to the upper floor to go up, well below this one to go down
+  let i = 0; list.forEach((f, k) => { if (me.y >= storeyY(k) - (k > visit.floor ? 0.3 : 0.9)) i = k; });
+  if (list.length && i !== visit.floor) { visit.floor = i; if (window.onVisitFloor) window.onVisitFloor(i); }   // builds the scene again
+  toScene(eye3.set(me.x, me.y + EYE, me.z), camera.position); camera.rotation.set(-me.pitch, -me.yaw, 0, "YXZ"); camera.updateMatrixWorld();
+  // off the floor: on the stairs, whatever is drawn under them
+  const p = onPlan(me.x, me.z), up = Math.abs(me.y - storeyY(visit.floor)) > 0.25, climb = (q) => (up && world.L.stairs(q.name) ? 1 : 0);
+  const here = drawn().filter(({ r }) => within(r, p)).sort((a, b) => climb(b) - climb(a) || a.r.w * a.r.h - b.r.w * b.r.h)[0], name = here ? here.name : "";
+  if (visit.room !== name) { visit.room = name; if (window.onVisitRoom) window.onVisitRoom(name, here ? here.zone : null); }
+}
+/* Names during a visit: only what one could see from here, not through the walls; nor the name of one's own room. */
+function visitNames() {
+  const from = toHome(camera.position, look3).clone(), d = new THREE.Vector3();
+  world.group.traverse((o) => {
+    if (!o.isCSS2DObject) return;
+    toHome(o.position, d).sub(from); const far = d.length(); d.divideScalar(far || 1);
+    const own = world.rooms[visit.room] && world.rooms[visit.room].lab === o;
+    o.element.classList.toggle("l3-out", own || far > 14 || visit.index.ray(from, d, Math.max(0.05, far - 0.25), true) != null);
+  });
+  declutter();
+}
+function visitRoom(z) {                                          // a room picked under the plan: go there
+  if (!visit.ready || !world.L.rooms[z] || visit.room === z) return;
+  const to = arrive(z); walk.stand(to, !reduce && Math.abs(to.y - walk.me.y) < 1);
+}
+function visitDevice(kind, key, p) {                             // a device picked in the side panel: go to its room, look at it
+  if (!visit.ready) return;
+  const zone = ((data.state[kind === "csi" ? "csi" : "anchors"] || {})[key] || {}).zone;
+  if (world.L.rooms[zone] && visit.room !== zone) walk.stand(arrive(zone));
+  walk.face(toHome(p));
+}
+window.live3dVisit = (on) => {
+  if (visit.on === on) return;
+  visit.on = on; controls.setOn(!on);
+  if (!on) { walk.set(false); const was = visit.ready; visit.ready = false; visit.room = null; if (was && world) build(); }
+};
+window.live3dMove = (x, y) => walk.move(x, y);
+
 const clock = window.MIRA.sceneClock();
 const seenFrom = new THREE.Vector3(); let movedAt = 0;
 function frame(now) {
@@ -792,7 +894,7 @@ function frame(now) {
   const time = clock(now);                                      // stops while a replay is paused
   if (!world || !data || model.busy || host.offsetParent === null || document.hidden) return;
   const s = data.state, thr = s.threshold || 3, T = world.theme;
-  controls.update(now);
+  if (visit.on) visitStep(now); else controls.update(now);
 
   for (const [z, zs] of Object.entries(s.zones)) {
     const A = zoneAnim[z] || (zoneAnim[z] = { walk: 0, stand: 0, drift: Math.random() * 10 });
@@ -834,7 +936,7 @@ function frame(now) {
     const lost = window.DeviceLost(s.anchors[mac]), c = lost ? T.bad.clone() : T.spark.clone().lerp(T.stir, stir).lerp(T.hot, k);   // can't be heard: red, and no line to it
     const pos = Lk.geo.attributes.position.array;
     // packets one every 2.5 sizes whatever the beam's length (a fixed count made short beams solid, long ones dotted)
-    const size = (0.5 + 0.3 * k) * Math.max(0.5, world.sz), n = Math.max(3, Math.min(N, Math.round(Lk.start.distanceTo(Lk.end) * 1.15 / (size * 1.6))));
+    const size = (0.5 + 0.3 * k) * (visit.ready ? 0.14 * world.metre : Math.max(0.5, world.sz)), n = Math.max(3, Math.min(N, Math.round(Lk.start.distanceTo(Lk.end) * 1.15 / (size * 1.6))));
     Lk.geo.setDrawRange(0, n);
     for (let i = 0; i < n; i++) {
       const t = ((i / n) + time / (3200 - 1400 * k)) % 1;
@@ -904,7 +1006,8 @@ function frame(now) {
 
   for (const [z, F] of Object.entries(world.figures)) {
     const A = zoneAnim[z] || { walk: 0, stand: 0 };
-    const presence = placedZones.has(z) ? 0 : Math.max(A.walk, A.stand);
+    let presence = placedZones.has(z) ? 0 : Math.max(A.walk, A.stand);
+    if (visit.ready) presence *= Math.min(1, Math.max(0, Math.hypot(camera.position.x - F.root.position.x, camera.position.z - F.root.position.z) / world.metre - 0.5) / 0.6);   // not in the visitor's face
     F.root.visible = presence > 0.02;
     if (!F.root.visible) continue;
     const way = window.FigureWalk(world.L, z, s), key = way.key;   // where layout.js says, as in 2D
@@ -940,16 +1043,16 @@ function frame(now) {
 
   const moved = camera.position.distanceToSquared(seenFrom) > 1e-9; seenFrom.copy(camera.position); if (moved) movedAt = now;
   keepPace(now);
-  const job = model.job, free = !hand(), still = free && (window.MIRA_TURN || now - movedAt > 400);   // the slow turn moves it too: nobody's hand
+  const job = model.job, free = !hand(), still = free && ((window.MIRA_TURN && !visit.on) || now - movedAt > 400);   // the slow turn moves it too: nobody's hand
   if (job && free && job.next < job.parts.length) addParts(job);
   else {
     if (job && free && job.pics.length) sharpen(job);
     draw();
     if (job && job.shown && job.next >= job.parts.length && !job.pics.length) { model.job = null; job.complete = performance.now(); model.keep = now; renderer.shadowMap.needsUpdate = true; }   // leaves have their shapes now
-    if (model.keep && still && now - model.keep > 1500) { model.keep = 0; keepStill(); }
+    if (model.keep && still && !visit.on && now - model.keep > 1500) { model.keep = 0; keepStill(); }
   }
   labels.render(scene, camera);
-  if (time - (world.declutterAt || 0) > 150) { world.declutterAt = time; declutter(); }
+  if (now - (world.declutterAt || 0) > 150) { world.declutterAt = now; if (visit.ready) visitNames(); else declutter(); }
   if (model.root && free) findSteps();
   if (model.root && !model.job) findCrossings(still);
 }
@@ -963,7 +1066,7 @@ function declutter() {
     const el = R.lab.element, small = el.lastChild;
     const busy = small && (small.classList.contains("hot") || small.classList.contains("ok"));
     return { el, rank: (z === selected ? 0 : busy ? 1 : 2), d: near(R) };
-  }).filter((x) => x.el.style.display !== "none").sort((a, b) => a.rank - b.rank || a.d - b.d);
+  }).filter((x) => x.el.style.display !== "none" && !(visit.ready && x.el.classList.contains("l3-out"))).sort((a, b) => a.rank - b.rank || a.d - b.d);
   const taken = [];
   for (const it of items) {
     const r = it.el.getBoundingClientRect();
@@ -980,7 +1083,7 @@ function resize() {
   renderer.domElement.style.width = r.width + "px"; renderer.domElement.style.height = r.height + "px";
   labels.setSize(r.width, r.height);
   camera.aspect = r.width / r.height;
-  camera.fov = r.width < 600 ? 55 : 42;
+  camera.fov = visit.ready ? 51.6 : r.width < 600 ? 55 : 42;       // a visit: VESTA's 0.9 rad
   camera.updateProjectionMatrix();
 }
 
@@ -1002,23 +1105,23 @@ renderer.domElement.addEventListener("webglcontextrestored", () => {
 });
 /* Tap / click on a room's floor opens it; a drag (orbit) doesn't. */
 let selected = null, waves = "on";
-window.live3dSelect = (z) => { selected = z || null; };
+window.live3dSelect = (z) => { selected = z || null; if (z) visitRoom(z); };
 window.live3dFocus = (kind, key) => {                             // a device picked in the side panel: glide to it
   const p = world && world.devAt[(kind === "csi" ? "csi:" : "anchors:") + key];
-  if (p) controls.glide(p, world.hasModel ? 4 * world.metre : Math.max(6, world.span * 0.35));
+  if (p && visit.on) visitDevice(kind, key, p);
+  else if (p) controls.glide(p, world.hasModel ? 4 * world.metre : Math.max(6, world.span * 0.35));
 };
-window.live3dCamera = () => ({ target: controls.target.toArray(), position: camera.position.toArray() });   // read-only: tests, support
+window.live3dCamera = () => ({ target: controls.target.toArray(), position: camera.position.toArray(), visit: visit.ready ? { ...walk.me, room: visit.room } : null });   // read-only: tests, support
 window.live3dTurn = (on) => controls.setTurn(on);
 window.live3dWaves = (m) => { waves = m; };
 window.live3dNames = (on) => { labels.domElement.classList.toggle("no-names", !on); };
 window.live3dNames(!!window.MIRA_NAMES);
 window.live3dRooms = (on) => { labels.domElement.classList.toggle("no-rooms", !on); };
 window.live3dRooms(!!window.MIRA_ROOMS);
-const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
 let downAt = null;
 renderer.domElement.addEventListener("pointerdown", (e) => { downAt = [e.clientX, e.clientY]; });
 renderer.domElement.addEventListener("pointerup", (e) => {
-  if (!downAt || !world || Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 6) return;
+  if (!downAt || !world || visit.on || Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 6) return;
   const r = renderer.domElement.getBoundingClientRect();
   ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
   ray.setFromCamera(ndc, camera);

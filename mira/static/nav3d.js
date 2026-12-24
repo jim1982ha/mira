@@ -46,7 +46,7 @@ export function createNav(camera, dom, { minDist = 6, maxDist = 60, minPolar = 0
   const target = new THREE.Vector3();
   const sph = new THREE.Spherical(20, 0.9, 0);
   let bound = 40;                                                // how far the target may go from the middle
-  let spin = false, idle = 0, step = null;
+  let spin = false, idle = 0, step = null, on = true;            // on: it holds the camera (not during a visit, walk3d.js)
   const wake = () => { spin = false; clearTimeout(idle); if (autoRotate) idle = setTimeout(() => { spin = true; }, 15000); onStart(); };
   if (autoRotate) idle = setTimeout(() => { spin = true; }, 15000);
 
@@ -81,7 +81,7 @@ export function createNav(camera, dom, { minDist = 6, maxDist = 60, minPolar = 0
   let two = null, lastTap = { t: 0, x: 0, y: 0 };
   dom.style.touchAction = "none";
   dom.addEventListener("pointerdown", (e) => {
-    if (e.button > 0 && e.pointerType === "mouse") return;
+    if (!on || (e.button > 0 && e.pointerType === "mouse")) return;
     pts.set(e.pointerId, { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, t0: performance.now() });
     try { dom.setPointerCapture(e.pointerId); } catch (err) { /* followed anyway */ }
     wake();
@@ -130,6 +130,7 @@ export function createNav(camera, dom, { minDist = 6, maxDist = 60, minPolar = 0
 
   /* wheel and trackpad: vertical zooms (a pinch arrives with ctrlKey), horizontal pans */
   dom.addEventListener("wheel", (e) => {
+    if (!on) return;
     e.preventDefault(); wake();
     const mul = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 300 : 1;
     if (e.deltaY) zoomBy(e.deltaY * mul);
@@ -146,7 +147,7 @@ export function createNav(camera, dom, { minDist = 6, maxDist = 60, minPolar = 0
   /* keys, while the 3D view is shown and nothing else wants them */
   const held = new Set();
   addEventListener("keydown", (e) => {
-    if (!active() || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (!on || !active() || e.ctrlKey || e.metaKey || e.altKey) return;
     const el = document.activeElement;
     if (el && (/^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName) || el.isContentEditable || el.closest("dialog[open]"))) return;
     if (document.querySelector("dialog[open]")) return;
@@ -183,6 +184,8 @@ export function createNav(camera, dom, { minDist = 6, maxDist = 60, minPolar = 0
     /** Glide to look at `point` from `radius` away (a device picked in the side panel). */
     /* How close the camera may come (scene units): a home drawn at a smaller scale needs less. */
     setMin(d) { minDist = d; },
+    /** Give the camera up (a visit) or take it back, where it was. */
+    setOn(v) { on = v; held.clear(); pts.clear(); two = step = null; if (v) { wake(); place(); } },
     glide(point, radius = sph.radius) { wake(); step = { t0: performance.now(), r0: sph.radius, r1: Math.min(maxDist, Math.max(minDist, radius)), from: target.clone(), to: point.clone().setY(target.y) }; },
     /** The slow turn when left alone: on starts it at once (it was just asked for), off stops it. */
     setTurn(on) { clearTimeout(idle); autoRotate = spin = on; },

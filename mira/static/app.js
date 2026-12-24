@@ -671,7 +671,7 @@ $("panelClose").onclick = closePanel;
 // Esc closes what is on top first: a dialog, a menu, a search being typed, then the panel
 document.addEventListener("keydown", (e) => {
   if (e.key !== "Escape" || !ptab || document.body.classList.contains("wall") || document.querySelector("dialog[open], .top .menu:not([hidden]), .suggest") || e.target.value) return;
-  closePanel();
+  closePanel(); e.stopImmediatePropagation();
 }, true);
 $("statusPill").onclick = () => { if (last && !last.state.attention && !last.state.calibrated) askCalibration(null); else showPanel("devices"); };
 $("findDevs").onclick = () => dispatchEvent(new Event("mira:find-devices"));
@@ -692,6 +692,7 @@ function renderAll() {
   if (selRoom && !d.state.zones[selRoom]) closePanel();
   renderRoomBar(d);
   if (selRoom) renderRoomDetail(d);
+  paintVisit(d);
   renderDevices(last);
 }
 let leaving = false;                                             // a refresh cuts the request short: not a lost connection
@@ -727,18 +728,66 @@ function emit(d) {
   if (view === "2d" && window.liveUpdate) window.liveUpdate(d);
   if (view === "3d" && window.live3dUpdate) window.live3dUpdate(d);
 }
-function setView(v) {
-  view = v; store.set("view", v); $("turnBtn").hidden = v !== "3d"; document.body.classList.toggle("v3d", v === "3d");
-  document.querySelectorAll("#viewSeg [data-view]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.view === v)));
+let visiting = false;                                            // walking through the 3D home; not kept: MIRA opens on the plan
+function setView(want) {
+  const v = want === "visit" ? "3d" : want; visiting = want === "visit";
+  view = v; store.set("view", v); $("turnBtn").hidden = v !== "3d" || visiting; document.body.classList.toggle("v3d", v === "3d");
+  document.querySelectorAll("#viewSeg [data-view]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.view === want)));
+  document.body.classList.toggle("visiting", visiting); $("visit").hidden = !visiting; if (visiting) startVisit();
+  if (window.live3dVisit) window.live3dVisit(visiting);
   $("live").hidden = v !== "2d"; $("live3d").hidden = v !== "3d";
   if (v === "3d" && !window.live3dUpdate && !threeLoading) {
     threeLoading = true;
-    import("./live3d.js").then(() => { if (selRoom && window.live3dSelect) window.live3dSelect(selRoom); if (last) emit(shown()); })   // no data yet: the first answer draws it
+    import("./live3d.js").then(() => { if (selRoom && window.live3dSelect) window.live3dSelect(selRoom); window.live3dVisit(visiting); if (last) emit(shown()); })   // no data yet: the first answer draws it
       .catch((e) => { $("error").hidden = false; $("error").textContent = "3D view couldn't start: " + e.message; });
   }
   if (last) emit(shown());
 }
 document.querySelectorAll("#viewSeg [data-view]").forEach((b) => (b.onclick = () => setView(b.dataset.view)));
+/* The virtual visit (walk3d.js), only with a 3D model of the home: the room one is in, with its state,
+ * and a joystick. The first time, how to move, until one does. */
+let visitZone = null;
+const VISIT_HOW = matchMedia("(pointer: coarse)").matches
+  ? "Drag to look around. The joystick walks, and so do two fingers. Double-tap a spot to go there."
+  : "Drag to look around. Arrow keys or the joystick walk (Q and E step sideways). Double-click a spot to go there. Esc leaves.";
+function startVisit() {
+  window.onVisitRoom("", null); $("visitRoom").firstElementChild.textContent = "Preparing the visit\u2026";
+  $("visitHint").textContent = VISIT_HOW; $("visitHint").hidden = store.get("visited", "") === "yes";
+}
+window.onVisitRoom = (name, zone) => {
+  visitZone = zone; $("visitRoom").firstElementChild.textContent = name || "Outside the rooms"; $("visitRoom").disabled = !zone;
+  $("visitRoom").title = zone ? `Details of ${zone}` : ""; if (last) paintVisit(shown());
+};
+window.onVisitFloor = (i) => setFloor(i);
+window.onVisitEnd = () => setView("3d");                         // the model is gone
+function paintVisit(d) {
+  document.querySelector('[data-view="visit"]').hidden = !(last.layout && last.layout.model_url);
+  if (!visiting) return;
+  const zs = visitZone && d.state.zones[visitZone], tag = $("visitRoom").lastElementChild, st = zs ? roomState(zs) : { label: "", cls: "" };
+  if (tag.textContent !== st.label) tag.textContent = st.label;
+  tag.className = st.cls;
+}
+$("visitRoom").onclick = () => { if (visitZone) openRoom(visitZone); };
+(function joystick() {
+  const base = $("stick"), knob = base.firstElementChild, R = 47; let id = null;
+  const to = (x, y) => { knob.style.setProperty("--x", x + "px"); knob.style.setProperty("--y", y + "px"); if (window.live3dMove) window.live3dMove(x / R, -y / R); };
+  const move = (e) => {
+    if (e.pointerId !== id) return;
+    const b = base.getBoundingClientRect(), x = e.clientX - b.left - b.width / 2, y = e.clientY - b.top - b.height / 2, k = Math.min(1, R / (Math.hypot(x, y) || 1)); to(x * k, y * k);
+  };
+  const end = (e) => { if (e.pointerId === id) { id = null; to(0, 0); } };
+  base.addEventListener("pointerdown", (e) => { if (e.button) return; e.preventDefault(); id = e.pointerId; try { base.setPointerCapture(id); } catch (err) { /* followed anyway */ } move(e); $("visitHint").hidden = true; store.set("visited", "yes"); });
+  base.addEventListener("pointermove", move);
+  for (const k of ["pointerup", "pointercancel", "lostpointercapture"]) base.addEventListener(k, end);
+})();
+$("live3d").addEventListener("dblclick", () => { if (visiting) { $("visitHint").hidden = true; store.set("visited", "yes"); } });
+document.addEventListener("keydown", (e) => {
+  if (!visiting) return;
+  if (/^(Arrow|Key[WASDQE]$)/.test(e.code)) { $("visitHint").hidden = true; store.set("visited", "yes"); }
+  // Esc: back to the 3D view, once nothing lies over it (a dialog, a menu, the side panel close first)
+  if (e.key !== "Escape" || (ptab && !document.body.classList.contains("wall")) || document.querySelector("dialog[open], .top .menu:not([hidden]), .suggest")) return;
+  e.stopImmediatePropagation(); setView("3d");
+}, true);
 /* Floor picker: a home on several floors shows one floor at a time (layout.floors) */
 window.MIRA_FLOOR = +store.get("floor", 0) || 0;
 let floorsKey = "";
@@ -1103,7 +1152,11 @@ for (const cv of [$("wallStrip"), $("lanes")]) {
 /* a wall tablet left on a paused replay goes back to live: it would show the past as if it were now */
 let touchedAt = Date.now();
 for (const k of ["pointerdown", "pointermove", "keydown", "wheel"]) addEventListener(k, () => { touchedAt = Date.now(); }, { passive: true, capture: true });
-setInterval(() => { if (replay != null && !playing && document.body.classList.contains("wall") && Date.now() - touchedAt > 5 * 60000) setReplay(null); }, 10000);
+setInterval(() => {
+  if (!document.body.classList.contains("wall") || Date.now() - touchedAt < 5 * 60000) return;
+  if (replay != null && !playing) setReplay(null);
+  if (visiting) setView("3d");                                   // the same for a visit: back to the whole home
+}, 10000);
 paintPlay();
 
 document.addEventListener("keydown", (e) => {        // space = play / pause

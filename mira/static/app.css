@@ -163,9 +163,13 @@ select.open { outline: 2px solid var(--accent); outline-offset: 1px; }
   .app { position: relative; flex: 1; min-height: 0; display: grid; grid-template: "say" auto "stage" minmax(0, 1fr) "tl" auto "rooms" auto / minmax(0, 1fr); }
   .app.open .say { padding-right: calc(var(--pw) + 20px); }
   .panel { grid-area: 1 / 1 / 3 / 2; justify-self: end; width: var(--pw, 360px); }
+  .app.open .visit { right: var(--pw, 360px); }                  /* the joystick stays clear of the side panel */
   /* 3D: the sentence stands over the picture (2D plans have words of their own there) */
   body.v3d:not(.wall) .say { grid-area: stage; z-index: 3; justify-self: start; align-self: start; max-width: 60%; pointer-events: none;
     text-shadow: 0 0 3px var(--card), 0 0 3px var(--card), 0 0 6px var(--card), 0 0 10px var(--card); }
+  /* a visit: the room behind can be any colour, so the words get a card, as the rest written over it */
+  body.visiting:not(.wall) .say { margin: 14px; padding: 9px 14px 11px; border: 1px solid var(--line); border-radius: 4px; background: var(--card); text-shadow: none; }
+  body.visiting:not(.wall) .say h1 { font-size: 20px; } body.visiting .say p { margin-top: 2px; }
   body.v3d:not(.wall) .app.open .say { max-width: calc(100% - var(--pw)); padding-right: 20px; }
 }
 .say { grid-area: say; padding: 16px 20px 10px; }
@@ -188,6 +192,16 @@ select.open { outline: 2px solid var(--accent); outline-offset: 1px; }
 @keyframes late { from { opacity: 0; } }                                  /* a quick load says nothing */
 .live-zoom { position: absolute; right: 16px; bottom: 14px; z-index: 3; }
 .replaytag { position: absolute; z-index: 3; bottom: 12px; left: 50%; transform: translateX(-50%); max-width: calc(100% - 24px); padding: 4px 12px; border-radius: 4px; background: var(--accent); color: var(--accent-fg); font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
+/* the virtual visit: the room one is in, and the joystick. Written over the picture, as the 3D names are */
+.visit { position: absolute; z-index: 3; inset: 0; pointer-events: none; }
+.visit-room { position: absolute; left: 14px; bottom: 12px; max-width: calc(100% - 180px); padding: 5px 12px; border: 1px solid var(--line); border-radius: 4px; background: var(--card); text-align: left; cursor: pointer; pointer-events: auto; }
+.visit-room:hover:enabled { border-color: var(--mut); } .visit-room:disabled { cursor: default; }
+.visit-room b { font-weight: 600; } .visit-room span { margin-left: 8px; color: var(--mut); } .visit-room span:empty { display: none; }
+.visit-room span.hot { color: var(--hot); } .visit-room span.ok { color: var(--ok); }
+#visitHint { position: absolute; left: 14px; bottom: 58px; max-width: min(340px, calc(100% - 180px)); padding: 8px 12px; border: 1px solid var(--line); border-radius: 4px; background: var(--card); color: var(--mut); font-size: 14px; }
+.stick { position: absolute; right: 18px; bottom: 16px; width: 120px; height: 120px; border: 1px solid var(--mut); border-radius: 60px; background: color-mix(in srgb, var(--card) 45%, transparent); touch-action: none; cursor: grab; pointer-events: auto; }
+.stick i { position: absolute; left: 34px; top: 34px; width: 50px; height: 50px; border-radius: 25px; background: var(--accent); opacity: .9; translate: var(--x, 0) var(--y, 0); }
+.stick:active { cursor: grabbing; }
 .legend { width: min(440px, calc(100vw - 24px)); padding: 14px 18px; }
 .legend h3 { padding: 6px 0; }
 #legendClose { float: right; margin-right: -8px; }
@@ -209,7 +223,7 @@ select.open { outline: 2px solid var(--accent); outline-offset: 1px; }
 .l3-room, .l3-udr, .l3-dev { white-space: nowrap; color: var(--fg); font-weight: 600; font-size: 14px; line-height: 1.25;
   text-shadow: 0 0 3px var(--card), 0 0 3px var(--card), 0 0 3px var(--card), 0 0 6px var(--card), 0 0 6px var(--card); }
 .l3-room.sel .nm { text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 2px; }
-.l3-room.l3-hide { visibility: hidden; }
+.labels3d :is(.l3-hide, .l3-out) { visibility: hidden; }
 .l3-room small { display: block; font-size: 13px; font-weight: 500; color: var(--mut); }
 .l3-room small.hot { color: var(--hot); } .l3-room small.ok { color: var(--ok); }
 .l3-udr { font-size: 13px; } .l3-dev { font-size: 13px; font-weight: 400; }
@@ -451,6 +465,7 @@ body.wall > .top .btn { min-height: 44px; } body.wall > .top .btn.icon { width: 
   body > .top > .vr { display: none; }
   body:not(.wall) .app { display: flex; flex-direction: column; }
   body:not(.wall) .planbox { flex: none; width: 100%; aspect-ratio: var(--plan-ar, 1.4); min-height: 240px; max-height: 60vh; }   /* the plan's own shape (live.js) */
+  body.visiting:not(.wall) .planbox { aspect-ratio: auto; height: 60vh; height: 60svh; }
   .rooms { max-height: none; }
   .panel { position: fixed; z-index: 30; inset: 0 0 0 auto; width: min(100%, max(var(--pw, 420px), 420px)); border-left: 1px solid var(--line); overscroll-behavior: contain; padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); }
   #splitPanel { display: none; }
@@ -463,7 +478,9 @@ body.wall > .top .btn { min-height: 44px; } body.wall > .top .btn.icon { width: 
 @media (max-width: 640px) {
   .top { padding: 8px 12px; gap: 4px; } .brand { margin-right: 6px; } .setdlg .top { gap: 8px; }
   body > .top .brand .name, .topcal { display: none; } button.brand { margin-right: 0; }
-  .ptabs { gap: 14px; } .pair button { padding: 0 9px; }
+  .ptabs { gap: 14px; } .pair button { padding: 0 7px; } .pair { gap: 1px; }
+  body:not(.wall) > .top > #turnBtn { width: 30px; } body:not(.wall) #dispBtn { padding-inline: 9px; }
+  body:not(.wall) > .top > #installBtn { order: 3; flex: 1 0 100%; }          /* until installed: a row of its own, the others are full */
   .setdlg .brand .name { line-height: 1.25; }
   .say { padding: 16px 16px 6px; } .say h1 { font-size: 23px; }
   .pbody { --gut: 16px; } .pt { padding-left: 16px; } .timeline { padding-inline: 12px; gap: 10px; }

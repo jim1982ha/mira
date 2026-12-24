@@ -8,7 +8,8 @@
 <meta name="theme-color" media="(prefers-color-scheme: light)" content="#FFFFFF">
 <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#15191A">
 <meta name="color-scheme" content="light dark">
-<link rel="manifest" href="manifest.webmanifest">
+<!-- behind a password (a proxy's access list) the manifest needs it too, else the browser can't install MIRA -->
+<link rel="manifest" href="manifest.webmanifest" crossorigin="use-credentials">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="icon" href="favicon.ico" sizes="any">
 <link rel="icon" href="icons/icon-32.png" sizes="32x32" type="image/png">
@@ -74,7 +75,7 @@ try{const t=localStorage.getItem('mira.theme');if(['auto','light','dark'].includ
     </div>
   </div>
   <div class="pair" id="viewSeg" role="group" aria-label="View">
-    <button data-view="2d" aria-pressed="true">2D</button><button data-view="3d" aria-pressed="false">3D</button>
+    <button data-view="2d" aria-pressed="true">2D</button><button data-view="3d" aria-pressed="false">3D</button><button data-view="visit" aria-pressed="false" title="Virtual visit: walk through the 3D home" hidden>Visit</button>
   </div>
   <div class="pair" id="floorSeg" role="group" aria-label="Floor" hidden></div>
   <span class="grow"></span>
@@ -129,6 +130,11 @@ try{const t=localStorage.getItem('mira.theme');if(['auto','light','dark'].includ
       <canvas id="live" aria-label="Live floor plan. Tap a room for details."></canvas>
       <div id="live3d" hidden></div>
       <div id="replayTag" class="replaytag" hidden></div>
+      <div id="visit" class="visit" hidden>
+        <button id="visitRoom" type="button" class="visit-room"><b></b><span></span></button>
+        <p id="visitHint" hidden></p>
+        <div id="stick" class="stick" role="img" aria-label="Joystick: drag it to walk. With a keyboard: the arrow keys."><i></i></div>
+      </div>
     </div>
   </section>
 
