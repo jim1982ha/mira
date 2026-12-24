@@ -81,6 +81,7 @@ const THEME_ICON = {
 const ICON_CLOSE = '<path d="m6.5 6.5 11 11M17.5 6.5l-11 11"/>';
 // calibrating: MIRA learns the Wi-Fi of the empty home
 $("calibBtn").innerHTML = SVG('<path d="M3 11.2 12 3.5l9 7.7"/><path d="M5.5 9.2v11.3h13V9.2"/><path d="M8.5 13.5a5 5 0 0 1 7 0"/><circle cx="12" cy="16.8" r="1.2" fill="currentColor"/>');
+$("lgAp").innerHTML = AP_MARK;
 $("panelClose").innerHTML = $("legendClose").innerHTML = SVG(ICON_CLOSE);
 $("setBtn").innerHTML = SVG('<path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/>');
 function applyTheme(t) {

@@ -309,7 +309,7 @@ function build() {
   }
 
   // WiFi radios (UDR / gateway with WiFi, access points) with radiating rings
-  const rings = [], halos = [], tops = {};
+  const rings = [], halos = [], tops = {}, apLabs = [];
   const nR = Object.keys(L.radios).length;
   // with a 3D model, radios and devices are life-size-ish (an access point ~45 cm across, on the
   // ceiling at 2.5 m): drawn for the plain plan, they came out metres wide in a whole house
@@ -346,7 +346,7 @@ function build() {
     // showed as a bright band with a straight edge), soft and small
     const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: DOT, color: theme.spark, transparent: true, opacity: 0.7, depthWrite: false, depthTest: !M, blending: THREE.AdditiveBlending }));
     { const hs = M ? 0.9 * wpm : 3 * sz; halo.scale.set(hs, hs, 1); } halo.position.copy(tops[key]); halo.renderOrder = 2; halo.userData.base = M ? 0.35 : 0.55; g.add(halo); halos.push(halo);
-    const lab = label(rd.name || "Router", "l3-udr"); lab.position.set(u.x, tops[key].y + (M ? 0.3 * wpm : rd.kind === "gateway" ? 0.65 : 0.6), u.z); if (Object.keys(L.radios).length > 1) g.add(lab);   // only one: no name needed
+    const lab = label(rd.name || "Router", "l3-udr"); lab.element.insertAdjacentHTML("afterbegin", window.MIRA.AP_MARK); lab.position.set(u.x, tops[key].y + (M ? 0.3 * wpm : rd.kind === "gateway" ? 0.65 : 0.6), u.z); if (nR > 1) { g.add(lab); apLabs.push(lab); }   // only one: no name needed
     for (let i = 0; i < (nR > 1 ? 2 : 4); i++) {
       const m = new THREE.Mesh(new THREE.RingGeometry(0.96, 1, 96), new THREE.MeshBasicMaterial({ color: theme.spark, transparent: true, opacity: 0.4, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }));
       m.rotation.x = -Math.PI / 2; m.position.set(u.x, 0.12, u.z); g.add(m); rings.push(m);
@@ -424,7 +424,7 @@ function build() {
     framed = true; startsAt = { at: camera.position.clone(), turn: camera.quaternion.clone() };
   }
   controls.setBounds(span * 0.75);
-  world = { devAt, sz, group: g, rooms, links, csi, figures, rings, halos, theme, span, nR, people, radar, upm: L.upm, P, L,
+  world = { devAt, apLabs, sz, group: g, rooms, links, csi, figures, rings, halos, theme, span, nR, people, radar, upm: L.upm, P, L,
     metre: M ? M.perMeter * M.k : 1, hasModel: !!M, perMeter: M ? M.perMeter : 1, cx, cz };   // metre: scene units per metre (1 without a 3D model)
   visitScene();
 }
@@ -1058,8 +1058,9 @@ function frame(now) {
   if (model.root && !model.job) findCrossings(still);
 }
 
-/* Room names never sit on top of each other: the room open in the side panel first, then the
- * rooms with someone in them, then the nearest; a name that would cover one already shown
+/* Room names and access point tags never sit on top of each other: the room open in the side
+ * panel first, then the rooms with someone in them, the other rooms, the access points; among
+ * equals the nearest. A name that would cover one already shown
  * waits (hidden) until the view leaves it room. */
 function declutter() {
   const near = (R) => camera.position.distanceToSquared(R.lab.position);
@@ -1067,7 +1068,7 @@ function declutter() {
     const el = R.lab.element, small = el.lastChild;
     const busy = small && (small.classList.contains("hot") || small.classList.contains("ok"));
     return { el, rank: (z === selected ? 0 : busy ? 1 : 2), d: near(R) };
-  }).filter((x) => x.el.style.display !== "none" && !(visit.ready && x.el.classList.contains("l3-out"))).sort((a, b) => a.rank - b.rank || a.d - b.d);
+  }).concat(world.apLabs.map((lab) => ({ el: lab.element, rank: 3, d: near({ lab }) }))).filter((x) => x.el.style.display !== "none" && !(visit.ready && x.el.classList.contains("l3-out"))).sort((a, b) => a.rank - b.rank || a.d - b.d);
   const taken = [];
   for (const it of items) {
     const r = it.el.getBoundingClientRect();

@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.4.2
+
+- **Access points no longer look like rooms.** An access point is often named after a room, so the
+  same name seemed to be written twice. Its name is now a small grey tag with a Wi-Fi mark; only
+  rooms have a bold name. The same in 2D, 3D, Visit and the floor plan editor.
+- **An access point's tag gives way to room names.** In 2D it moves to a free side of its marker;
+  in 3D it waits until you zoom in or turn the home.
+- The legend (tap the MIRA logo) explains the tag.
+
 ## 0.4.1
 
 - **Home only**, a new switch in the **Display** menu: MIRA becomes a plain viewer of your home.

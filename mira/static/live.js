@@ -139,7 +139,8 @@
   }
   const pointOn = (a, b, t, amp, phase, wl) => pointAt(a, pathFrame(a, b), t, amp, phase, wl);
 
-  function router(p, time, fg, accent, kind = "gateway", name = "Router", n = 1) {
+  const routerSize = (kind) => Math.max(8, Math.min(13, plan.sc * 2)) * (kind === "gateway" ? 1.15 : 1) * u;
+  function router(p, time, fg, accent, kind = "gateway", n = 1) {
     // radiating rings
     if (!reduce) {
       for (let k = 0; k < 4; k++) {
@@ -149,11 +150,10 @@
       }
     }
     // the router or an access point: a ring with a dot, the router's a little larger
-    const s = Math.max(8, Math.min(13, plan.sc * 2)) * (kind === "gateway" ? 1.15 : 1) * u;
+    const s = routerSize(kind);
     ctx.fillStyle = css("--card"); ctx.strokeStyle = fg; ctx.lineWidth = 2.5 * u;
     ctx.beginPath(); ctx.arc(p.x, p.y, s, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
     ctx.fillStyle = fg; ctx.beginPath(); ctx.arc(p.x, p.y, s * 0.36, 0, Math.PI * 2); ctx.fill();
-    if (rooms && n > 1) label(name, p.x, p.y + s + 15 * u, fg, css("--card"), font(500, 13));   // only one: no name needed
   }
 
   /* A walking figure. `gait` (0..1) is how much it is stepping right now and
@@ -308,7 +308,17 @@
     }
 
     // device labels: avoid stacking names on top of each other
-    const taken = Object.values(plan.radios).map((r) => ({ x: r.x - 26, y: r.y - 16, w: 52, h: 52 })).concat(roomBoxes);
+    const nR = Object.keys(plan.radios).length, apTags = [];
+    const taken = Object.values(plan.radios).map((r) => { const s = routerSize(r.kind) + 2 * u; return { x: r.x - s, y: r.y - s, w: s * 2, h: s * 2 }; }).concat(roomBoxes);
+    // access point tags: beside their marker, clear of the room names
+    if (rooms && nR > 1 && !window.MIRA_PLAIN) for (const r of Object.values(plan.radios)) {      // only one: no name needed
+      const w = apTagWidth(ctx, r.name, u), h = AP_TAG_H * u, s = routerSize(r.kind) + 4 * u;
+      const mid = view.z === 1 ? Math.min(W - 6 - w / 2, Math.max(6 + w / 2, r.x)) : r.x;
+      const spots = [[mid, r.y + s], [mid, r.y - s - h], [r.x + s + w / 2, r.y - h / 2], [r.x - s - w / 2, r.y - h / 2], [mid, r.y + s + h], [mid, r.y - s - 2 * h]];
+      const free = ([x, y]) => !taken.some((t) => x - w / 2 < t.x + t.w && x + w / 2 > t.x && y < t.y + t.h && y + h > t.y);
+      const [x, y] = spots.find(free) || spots[0];
+      taken.push({ x: x - w / 2, y, w, h }); apTags.push(() => apTag(ctx, r.name, x, y, u));
+    }
     function freeY(text, font, x, below, above) {
       ctx.font = font; const w = ctx.measureText(text).width + 6, hh = 14 * u;
       const tries = [below, above, below + hh, above - hh, below + hh * 2];
@@ -367,8 +377,7 @@
       if (!p.onDevice && names) label(name, p.x, p.y + hs + 15 * u, C.fg, C.card, font(400, 13));
     }
 
-    const nR = Object.keys(plan.radios).length;
-    if (!window.MIRA_PLAIN) for (const r of Object.values(plan.radios)) router(r, time, C.fg, C.spark, r.kind, r.name, nR);
+    if (!window.MIRA_PLAIN) for (const r of Object.values(plan.radios)) router(r, time, C.fg, C.spark, r.kind, nR);
 
     const fp = focusPoint();                                    // the device picked in the side panel
     if (fp) {
@@ -381,7 +390,7 @@
         ctx.beginPath(); ctx.arc(fp.x, fp.y, (10 + ph * 34) / view.z, 0, Math.PI * 2); ctx.stroke();
       }
     } else if (focus && performance.now() - focus.at > 3000) focus = null;   // not on this plan
-    for (const f of roomLabels) f();
+    for (const f of apTags.concat(roomLabels)) f();
 
     // figures where a positioning radar sees people; their rooms skip the status figure
     const placed = track(window.RadarPeople(s, plan.radar, plan.upm), time / 1000, plan.upm || 1);

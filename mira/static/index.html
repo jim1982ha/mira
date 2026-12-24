@@ -67,6 +67,7 @@ try{const t=localStorage.getItem('mira.theme');if(['auto','light','dark'].includ
         <li><i class="lg wave"></i>Thin blue line: the Wi-Fi between a device and its access point. Calm.</li>
         <li><i class="lg stir"></i>Thin amber line: its signal is changing, but not enough to count.</li>
         <li><i class="lg hot"></i>Thick orange line: the change counts as movement.</li>
+        <li><i class="lg ap" id="lgAp"></i>A small tag with a Wi-Fi mark: an access point, by its own name. A room's name is bold, with no tag.</li>
         <li><i class="lg dev"></i>A Wi-Fi device. A hexagon is a motion or presence sensor.</li>
         <li><i class="lg off"></i>Red outline: a device MIRA can't hear.</li>
         <li><i class="lg lane"></i>On the timeline: green is a room in use; the orange over it, half as high, is movement. Click or drag it to replay.</li>
@@ -98,7 +99,7 @@ try{const t=localStorage.getItem('mira.theme');if(['auto','light','dark'].includ
     <button id="dispBtn" class="btn" aria-expanded="false" aria-controls="dispMenu" title="What the floor plan shows">Display</button>
     <div id="dispMenu" class="menu right" hidden>
       <label class="dm-row dm-top"><span><b>Home only</b><small>just your home to look around: no rooms, devices or detection</small></span><input id="plainChk" type="checkbox" class="st-switch"></label>
-      <label class="dm-row"><span><b>Room names</b><small>with their state, and the access points</small></span><input id="roomsChk" type="checkbox" class="st-switch"></label>
+      <label class="dm-row"><span><b>Room names</b><small>with their state, and the access point tags</small></span><input id="roomsChk" type="checkbox" class="st-switch"></label>
       <label class="dm-row"><span><b>Device names</b><small>the name next to each device</small></span><input id="namesChk" type="checkbox" class="st-switch"></label>
       <label class="dm-row"><span><b>Waves</b><small>the Wi-Fi signal paths</small></span><input id="wavesChk" type="checkbox" class="st-switch"></label>
     </div>

@@ -1191,9 +1191,9 @@
 
     const pts = points();
     const taken = pts.map((p) => { const q = T(p.x, p.y); return { x: q.x - 11, y: q.y - 11, w: 22, h: 22 }; });
-    const freeY = (x, w, below, above) => {
+    const freeY = (x, w, below, above, h = 15) => {
       for (const y of [below, above, below + 16, above - 16, below + 32]) {
-        const r = { x: x - w / 2 - 4, y, w: w + 8, h: 15 };
+        const r = { x: x - w / 2 - 4, y, w: w + 8, h };
         if (!taken.some((t) => r.x < t.x + t.w && r.x + r.w > t.x && r.y < t.y + t.h && r.y + r.h > t.y)) { taken.push(r); return y; }
       }
       return below;
@@ -1212,6 +1212,7 @@
       if (big) { ctx.beginPath(); ctx.arc(s.x, s.y, 3.5, 0, Math.PI * 2); ctx.fillStyle = C.fg; ctx.fill(); }
       ctx.font = `${hv ? 600 : 400} 13px ${FONT}`; ctx.textAlign = "center";
       if (!hv && (mode === "rooms" || compact || p.away || !show.names)) continue;   // labels: off, other floors or phones, unless pointed at / picked
+      if (big) { apTag(ctx, p.label, s.x, freeY(s.x, apTagWidth(ctx, p.label), s.y + 13, s.y - 13 - AP_TAG_H, AP_TAG_H)); continue; }
       const lw = ctx.measureText(p.label).width, ly = freeY(s.x, lw, s.y + 12, s.y - 28);
       halo(p.label, s.x, ly + 12, C.fg, C.card);
     }
