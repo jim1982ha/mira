@@ -703,14 +703,19 @@ async function firstParts(root, going) {
   const first = Math.min(Math.ceil(parts.length * 0.5), parts.filter((p) => p.size > whole * 0.04).length) || parts.length;
   const behind = !!host.querySelector(".still"), all = behind ? parts.length + job.pics.length : first;
   const tell = () => say(`Preparing the 3D home… ${Math.min(99, Math.floor((100 * (job.next + (behind ? pics.size - job.pics.length : 0))) / all))}%`);
+  // A batch that takes long is made smaller, so the page stays alive, but never below a twentieth of the home:
+  // on a computer slow at every step, whatever the batch, two parts at a time took minutes.
+  const least = Math.ceil(parts.length / 20);
+  heavy.batches = 0; heavy.batching = 0;                         // for the log
   const more = async (upto) => {                                 // the next few parts, by themselves
     const some = parts.slice(job.next, Math.min(upto, job.next + job.n)); some.forEach(({ o }) => o.layers.enable(0));
     const t0 = performance.now(); draw(); some.forEach(({ o }) => o.layers.disableAll()); cardGiven(); openNext(job);
     do await nextFrame(); while (cardBusy() && going());
     const ms = performance.now() - t0;
-    job.next += some.length; job.n = Math.max(2, Math.min(300, Math.round(job.n * Math.min(3, Math.max(0.3, 90 / Math.max(1, ms)))))); tell();
+    job.next += some.length; job.n = Math.max(least, Math.min(300, Math.round(job.n * Math.min(3, Math.max(0.3, 90 / Math.max(1, ms)))))); tell();
+    heavy.batches++; heavy.batching += ms / 1000;
   };
-  await shaders(root, going); dropEarly(); if (!going()) return null;
+  const asking = performance.now(); await shaders(root, going); heavy.shaders = (performance.now() - asking) / 1000; dropEarly(); if (!going()) return null;
   while (job.next < first) { await more(first); if (!going()) return null; }
   // the last picture of the home is still there to look at: go on behind it, for a moment or until it is touched
   const until = performance.now() + 1000;

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.4.5
+
+- **The 3D home no longer takes minutes on a computer that is busy.** MIRA hands the home to the
+  graphics card in batches, and made them smaller when one was slow, down to two parts at a time:
+  hundreds of batches, and over three minutes at "Preparing the 3D home". There are now about
+  twenty at most.
+- **The log says where that time went**: the number of batches and how long they took.
+
 ## 0.4.4
 
 - **Room names in Home only.** The **Room names** switch of the **Display** menu now works there
