@@ -336,7 +336,8 @@ can be up to 80 MB.
   A room's box takes the colour of its state (orange for movement, green for in use), live
   and in replay.
 * **Display** menu: **Home only** turns MIRA into a plain viewer of your home, in 2D, 3D,
-  Visit and the wall view: no rooms, devices, figures, waves, timeline or panels.
+  Visit and the wall view: no devices, figures, waves, timeline or panels, and no room
+  names unless you turn on **Room names** there (every room drawn on the plan, its name only).
   Detection goes on behind it, and each browser remembers its choice. Below it: show or hide the room names (with their state; in 3D, names
   that would overlap take turns), the device names and the Wi-Fi waves. During
   replay the waves are dimmed so people stay visible.

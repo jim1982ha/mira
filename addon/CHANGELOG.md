@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.4
+
+- **Room names in Home only.** The **Room names** switch of the **Display** menu now works there
+  too: every room drawn on your plan, its name and nothing else, in 2D, 3D, Visit and the wall
+  view. It starts off, and is remembered apart from the one outside Home only.
+
 ## 0.4.3
 
 - **Every access point keeps its tag in 3D.** One close to a room's name was hidden; its tag now

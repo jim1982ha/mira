@@ -285,7 +285,7 @@
       if (A.walk > 0.02) { ctx.fillStyle = hexA(C.hot, (onPic ? 0.36 : 0.24) * A.walk); shape(r, x, y, w, h, rad); ctx.fill(); }
       if (A.stand > 0.02) { ctx.fillStyle = hexA(C.ok, (onPic ? 0.34 : 0.22) * A.stand); shape(r, x, y, w, h, rad); ctx.fill(); }
       const used = A.walk > 0.3 ? C.hot : A.stand > 0.3 ? C.ok : null;
-      if (used || !onPic) { ctx.lineWidth = (used ? 2.5 : 1.5) * u; ctx.strokeStyle = used || C.line; shape(r, x, y, w, h, rad); ctx.stroke(); }
+      if (used || !onPic) { ctx.lineWidth = (used ? 2.5 : 1.5) * u; ctx.strokeStyle = used || (window.MIRA_PLAIN ? C.mut : C.line); shape(r, x, y, w, h, rad); ctx.stroke(); }
       if (z === selected) {                                     // the room open in the panel
         ctx.lineWidth = 2.5 * u; ctx.strokeStyle = C.fg; ctx.setLineDash([7 * u, 5 * u]);
         shape(r, x + 2, y + 2, w - 4, h - 4, rad); ctx.stroke(); ctx.setLineDash([]);

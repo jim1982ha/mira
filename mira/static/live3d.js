@@ -301,7 +301,7 @@ function build() {
     const walls = new THREE.Mesh(wallGeo, wallMat); walls.position.set(c.x, WALL / 2 + 0.11, c.z); g.add(walls);  // clear of the floor top (0.08): no z-fighting
     const edgeMat = new THREE.LineBasicMaterial({ color: theme.line, transparent: true, opacity: 0.9 });
     const edges = new THREE.LineSegments(new THREE.EdgesGeometry(wallGeo), edgeMat); edges.position.copy(walls.position); g.add(edges);
-    if (M || rm.pts) { walls.visible = false; edges.visible = !!rm.unplaced; }
+    if (M || rm.pts || (window.MIRA_PLAIN && L.image)) { walls.visible = false; edges.visible = !!rm.unplaced; }
     const lab = label(z + (rm.unplaced ? " (not on plan)" : ""), "l3-room", true); lab.position.set(c.x - w / 2 + 0.3, WALL + 0.35, c.z - d / 2 + 0.2); lab.center.set(0, 1); g.add(lab);
     if (rm.pts) {
       const v = P(rm.label); lab.position.set(v.x, visit.ready ? 2.1 * M.k * M.perMeter : (M ? 2.6 * M.k * M.perMeter : WALL) + 0.35, v.z); lab.center.set(0.5, 0.5);
@@ -920,7 +920,7 @@ function frame(now) {
     R.floorMat.emissive.copy(e);
     if (R.floorMat.transparent) {                               // over a model or a picture: only a room in use is tinted
       R.floorMat.color.copy(T.spark).lerp(T.ok, A.stand).lerp(T.hot, A.walk);
-      R.floorMat.opacity = 0.02 + 0.5 * Math.max(A.walk, A.stand * 0.9);
+      R.floorMat.opacity = (window.MIRA_PLAIN ? 0 : 0.02) + 0.5 * Math.max(A.walk, A.stand * 0.9);
     }
     R.wallMat.color.copy(T.spark).lerp(T.hot, A.walk).lerp(T.ok, A.stand * (1 - A.walk));
     R.wallMat.opacity = 0.07 + 0.16 * Math.max(A.walk, A.stand * 0.7);

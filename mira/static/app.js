@@ -48,6 +48,7 @@ let turnOn = store.get("turn", matchMedia("(prefers-reduced-motion: reduce)").ma
 let namesOn = store.get("names", "off") === "on";             // device names on the plans
 let plainOn = store.get("plain", "off") === "on";             // "Home only": the plan and the 3D home, nothing about rooms, devices or detection
 let roomsOn = store.get("rooms", "on") === "on";              // room names (and state) on the plans
+let plainRooms = store.get("plainrooms", "off") === "on";     // the same switch in Home only, where it starts off: the names alone
 
 /* ---------------- formatting ---------------- */
 const fmtTime = (t) => new Date(t * 1000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
@@ -722,10 +723,14 @@ let threeLoading = false;
 window.MIRA.frozen = () => replay != null && !playing;
 function wavesMode() { return !wavesOn ? "off" : replay != null ? "dim" : "on"; }
 /* Home only: the views get the home without what is watched in it. A home that isn't drawn yet keeps
- * its rooms' outlines, or there would be nothing to see. */
+ * its rooms' outlines, or there would be nothing to see. With Room names on: every room drawn on the
+ * plan, watched or not, as a calm one (a staircase drawn on two floors keeps one name). */
 function homeOnly(d) {
   const L = d.layout || {}, drawn = L.image_url || L.model_url || Object.keys(L.rooms || {}).length;
-  const zones = drawn ? {} : Object.fromEntries(Object.keys(d.state.zones).map((z) => [z, { state: "empty", score: 0 }]));
+  const rooms = L.rooms || {}, ends = (L.floors || []).flatMap((f, i) => [` (${f.name})`, ` (Floor ${i + 1})`]);
+  const plain = (n) => { const e = ends.find((x) => n.endsWith(x)), short = e ? n.slice(0, -e.length) : n; return short in rooms ? n : short; };
+  const names = !drawn ? Object.keys(d.state.zones) : plainRooms ? Object.keys(rooms).map(plain) : [];
+  const zones = Object.fromEntries(names.map((z) => [z, { state: "empty", score: 0 }]));
   return { ...d, state: { ...d.state, zones, anchors: {}, csi: {}, radios: {} } };
 }
 function emit(d) {
@@ -822,7 +827,8 @@ function paintFloors(d) {
 function paintPlain() {
   window.MIRA_PLAIN = plainOn; document.body.classList.toggle("plain", plainOn);
   $("plainChk").checked = plainOn; $("infoBtn").disabled = plainOn;
-  for (const id of ["roomsChk", "namesChk", "wavesChk"]) $(id).disabled = plainOn;
+  for (const id of ["namesChk", "wavesChk"]) $(id).disabled = plainOn;
+  $("roomsSub").textContent = plainOn ? "the name of each room, nothing else" : "with their state, and the access point tags";
   $("visitRoom").hidden = plainOn;
 }
 $("plainChk").onchange = (e) => {
@@ -846,11 +852,15 @@ function paintNames() {
 }
 $("namesChk").onchange = (e) => { namesOn = e.target.checked; store.set("names", namesOn ? "on" : "off"); paintNames(); };
 function paintRooms() {
-  const on = roomsOn && !plainOn; window.MIRA_ROOMS = on; $("roomsChk").checked = roomsOn;
+  const on = plainOn ? plainRooms : roomsOn; window.MIRA_ROOMS = on; $("roomsChk").checked = on;
   if (window.liveRooms) window.liveRooms(on);
   if (window.live3dRooms) window.live3dRooms(on);
 }
-$("roomsChk").onchange = (e) => { roomsOn = e.target.checked; store.set("rooms", roomsOn ? "on" : "off"); paintRooms(); };
+$("roomsChk").onchange = (e) => {
+  const on = e.target.checked;
+  if (plainOn) { plainRooms = on; store.set("plainrooms", on ? "on" : "off"); } else { roomsOn = on; store.set("rooms", on ? "on" : "off"); }
+  paintRooms(); if (plainOn && last) emit(shown());
+};
 /* the 3D view's slow turn: struck through when off */
 function paintTurn() {
   window.MIRA_TURN = turnOn;                                     // the 3D view reads it when it loads
