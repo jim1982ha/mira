@@ -19,12 +19,13 @@ import * as THREE from "./vendor/three.module.min.js";
 export const EYE = 1.6;                                          // the eyes above the floor
 const SPEED = 0.018, GLIDE = 0.6;                                // m per 1/60 s of push; what is left of it at the next picture
 const LOOK = 0.004, WHEEL_LOOK = 0.0022, WHEEL = 0.0009, SWIPE = 0.0016, PINCH = 0.005;   // per pixel
+const ASIDE = [0, 0.35, -0.35, 0.7, -0.7, 1.05, -1.05, 1.4, -1.4];   // radians
 const TURN = 0.03, TILT_MAX = 1.4;                               // radians per 1/60 s; about 80 degrees up or down
 const STEP_CLEAR = 0.55, BODY_TOP = 1.55, BODY_R = 0.3;          // the body: clear of the steps, under the lintels
 const STEP_UP = 0.35;                                            // m: a stair or a doorstep is climbed, a sofa is walked by
 const DOWN_MOST = 0.25;                                          // m per 1/60 s: stairs are followed, not jumped
 
-/* What stops a visitor: walls and barriers, not furniture. By name, or tall and either thin (a wall)
+/* What stops a visitor at once: walls and barriers (furniture: clearMap). By name, or tall and either thin (a wall)
  * or long (a whole storey's walls in one piece). A railing is low: its name or material says it. */
 const BARRIER = /wall|partition|cloison|railing|balustrade|banister|newel|column|pillar|fence|window|glass|slid|baie|vitr/i;
 const FREE = /ground|floor|room_|terrain|grass|lawn|water|pool|sky|ceiling|plafond|toit|ramp|slope|stair|escalier|treppe|step|door|porte|curtain|rideau/i;
@@ -137,6 +138,99 @@ export function* walkIndex(root, holder, perMeter) {
   };
 }
 
+/* What stands on a storey, for whoever walks there: the visitor and the rooms' figures alike. Squares of
+ * 10 cm, and for each the heights that hold something, one bit per 10 cm from 90 cm under the storey's
+ * floor `y0`. What one walks through or upon (FREE: doors, curtains, steps) is apart: it stops no
+ * visitor, but a figure is not drawn in it. A generator, like walkIndex; in the same metres. */
+const LOW = -0.9, BIT = 0.1, BITS = 31, SIDE = 0.2;              // SIDE: how close the visitor's middle gets to furniture
+const bits = (from, to) => { let m = 0; for (let h = Math.max(0, Math.ceil((from - LOW) / BIT - 1e-6)); h < BITS && LOW + h * BIT <= to + 1e-6; h++) m |= 1 << h; return m; };
+export function* clearMap(root, holder, perMeter, y0) {
+  const toM = new THREE.Matrix4().makeScale(1 / perMeter, 1 / perMeter, 1 / perMeter).multiply(holder.matrixWorld.clone().invert());
+  const parts = [], all = new THREE.Box3(), box = new THREE.Box3(), y1 = y0 + LOW, y2 = y1 + BITS * BIT;
+  root.traverseVisible((o) => {
+    const g = o.geometry; if (!o.isMesh || o.isInstancedMesh || !g.attributes.position) return;
+    if (!g.boundingBox) g.computeBoundingBox();
+    const m = toM.clone().multiply(o.matrixWorld); box.copy(g.boundingBox).applyMatrix4(m);
+    if (!isFinite(box.min.x + box.max.x + box.min.y + box.max.y + box.min.z + box.max.z) || box.max.y < y1 || box.min.y > y2) return;
+    all.union(box); parts.push({ e: m.elements, pos: g.attributes.position, ix: g.index, free: FREE.test([o.name, o.userData.glbName].join(" ")) });
+  });
+  if (!parts.length) all.set(new THREE.Vector3(), new THREE.Vector3(1, 1, 1));
+  const x0 = all.min.x, z0 = all.min.z, w = all.max.x - x0, d = all.max.z - z0, cell = Math.max(0.1, Math.sqrt((w * d) / 1e6));
+  const nx = Math.floor(w / cell) + 1, nz = Math.floor(d / cell) + 1, hard = new Int32Array(nx * nz), soft = new Int32Array(nx * nz), flat = new Int32Array(nx * nz);
+  const T = new Float64Array(9); let work = 0;
+  for (const { e, pos, ix, free } of parts) for (let t = 0, n = Math.floor((ix || pos).count / 3); t < n; t++) {
+    if (++work > 1000) { work = 0; yield; }
+    for (let k = 0; k < 3; k++) {
+      const i = ix ? ix.getX(t * 3 + k) : t * 3 + k, x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+      T[k * 3] = e[0] * x + e[4] * y + e[8] * z + e[12]; T[k * 3 + 1] = e[1] * x + e[5] * y + e[9] * z + e[13]; T[k * 3 + 2] = e[2] * x + e[6] * y + e[10] * z + e[14];
+    }
+    if (Math.max(T[1], T[4], T[7]) < y1 || Math.min(T[1], T[4], T[7]) > y2) continue;
+    const ax = T[3] - T[0], ay = T[4] - T[1], az = T[5] - T[2], bx = T[6] - T[0], by = T[7] - T[1], bz = T[8] - T[2];
+    const cx = ay * bz - az * by, cy = az * bx - ax * bz, cz = ax * by - ay * bx, level = Math.abs(cy) > 0.9 * Math.hypot(cx, cy, cz);
+    const long = Math.sqrt(Math.max(ax * ax + ay * ay + az * az, bx * bx + by * by + bz * bz, (bx - ax) ** 2 + (by - ay) ** 2 + (bz - az) ** 2));
+    const N = Math.min(2000, Math.max(1, Math.ceil(long / (0.7 * Math.min(cell, BIT)))));   // points all over it, closer than the squares
+    const into = free ? soft : hard;
+    for (let i = 0; i <= N; i++) {
+      if ((work += (N - i) / 20) > 1000) { work = 0; yield; }
+      for (let j = 0; j <= N - i; j++) {
+        const u = i / N, v = j / N, h = Math.floor((T[1] + ay * u + by * v - y1) / BIT + 0.5); if (h < 0 || h >= BITS) continue;
+        const c = Math.floor((T[0] + ax * u + bx * v - x0) / cell) * nz + Math.floor((T[2] + az * u + bz * v - z0) / cell);
+        into[c] |= 1 << h; if (level) flat[c] |= 1 << h;
+      }
+    }
+  }
+  const reach = Math.ceil(SIDE / cell);
+  return {
+    /** How much stands in the way of a body at (x, z), its feet at `y`: 0 for none. */
+    inWay(x, z, y) {
+      const body = bits(y - y0 + 0.42, y - y0 + 1.5), p = Math.floor((x - x0) / cell), q = Math.floor((z - z0) / cell); let n = 0;
+      for (let a = -reach; a <= reach; a++) for (let b = -reach; b <= reach; b++) {
+        if (Math.hypot(x0 + (p + a + 0.5) * cell - x, z0 + (q + b + 0.5) * cell - z) <= SIDE && p + a >= 0 && q + b >= 0 && p + a < nx && q + b < nz && hard[(p + a) * nz + q + b] & body) n++;
+      }
+      return n;
+    },
+    /** A room (its box and outline): `ground`, its own floor's height over the storey's, and `way(a, b)`, where its figure
+     * walks instead of a-b: the clear straight stretch nearest to it, or `still` where there is most space. */
+    room(edge, inside) {
+      const p0 = Math.max(0, Math.floor((edge[0] - x0) / cell)), q0 = Math.max(0, Math.floor((edge[1] - z0) / cell));
+      const P = Math.min(nx, Math.ceil((edge[2] - x0) / cell)) - p0, Q = Math.min(nz, Math.ceil((edge[3] - z0) / cell)) - q0;
+      if (P < 1 || Q < 1) return { ground: 0, way: () => null };
+      const X = (p) => x0 + (p0 + p + 0.5) * cell, Z = (q) => z0 + (q0 + q + 0.5) * cell, on = (p, q) => (p0 + p) * nz + q0 + q;
+      // its floor: the highest level that much of the room has (a table is smaller)
+      const home = new Uint8Array(P * Q), has = new Array(BITS).fill(0); let squares = 0, floor = Math.round(-LOW / BIT);
+      for (let p = 0; p < P; p++) for (let q = 0; q < Q; q++) if (inside(X(p), Z(q))) { home[p * Q + q] = 1; squares++; for (let h = 0; h < 15; h++) if ((flat[on(p, q)] >> h) & 1) has[h]++; }
+      for (let h = 0; h < 15; h++) if (has[h] > 0.35 * squares) floor = h;
+      const up = LOW + floor * BIT, body = bits(up + 0.2, up + 1.6), under = bits(up - 0.2, up + 0.1);   // rugs and sills are stepped on; a square without a floor is a hole
+      const air = new Float32Array(P * Q), get = (p, q) => (p < 0 || q < 0 || p >= P || q >= Q ? 0 : air[p * Q + q]);   // metres to what is nearest
+      for (let p = 0; p < P; p++) for (let q = 0; q < Q; q++) { const c = on(p, q); air[p * Q + q] = home[p * Q + q] && !((hard[c] | soft[c]) & body) && ((hard[c] | soft[c]) & under || !has[floor]) ? 1e6 : 0; }
+      const far = 1.414 * cell, less = (p, q, s) => { const c = p * Q + q; if (air[c]) air[c] = Math.min(air[c], get(p - s, q) + cell, get(p, q - s) + cell, get(p - s, q - s) + far, get(p - s, q + s) + far); };
+      for (let p = 0; p < P; p++) for (let q = 0; q < Q; q++) less(p, q, 1);
+      for (let p = P - 1; p >= 0; p--) for (let q = Q - 1; q >= 0; q--) less(p, q, -1);
+      const at = (p, q) => new THREE.Vector3(X(0) + p * cell, y0, Z(0) + q * cell), hop = Math.max(2, Math.round(Math.sqrt(P * Q) / 60));
+      return { ground: Math.max(0, up), way(a, b) {
+        const mx = ((a.x + b.x) / 2 - X(0)) / cell, mz = ((a.z + b.z) / 2 - Z(0)) / cell, ux = b.x - a.x, uz = b.z - a.z, ul = Math.hypot(ux, uz) || 1;
+        for (const need of [0.4, 0.3]) {                         // with air around the arms, else just past
+          let best = null, top = -Infinity;
+          for (let p = 0; p < P; p += hop) for (let q = 0; q < Q; q += hop) {
+            const off = Math.hypot(p - mx, q - mz) * cell; if (get(p, q) < need || 2.6 - off <= top) continue;   // too far to beat the best
+            for (let k = 0; k < 12; k++) {
+              const dx = Math.cos((k * Math.PI) / 12), dz = Math.sin((k * Math.PI) / 12);
+              const run = (s) => { let l = 0; while (l * cell < 1.2 && get(Math.round(p + s * dx * (l + 0.5)), Math.round(q + s * dz * (l + 0.5))) >= need) l += 0.5; return l; };
+              const f = run(1), g = run(-1), long = (f + g) * cell, mark = long - off + (0.15 * Math.abs(dx * ux + dz * uz)) / ul;
+              if (long < 0.8 || mark <= top) continue;           // long, near, and along the signal if it can
+              top = mark; best = { a: at(p - g * dx, q - g * dz), b: at(p + f * dx, q + f * dz), still: false };
+            }
+          }
+          if (best) return best;
+        }
+        let spot = null, top = -Infinity;                        // no room to walk
+        for (let p = 0; p < P; p++) for (let q = 0; q < Q; q++) { const s = get(p, q), mark = Math.min(s, 0.4) - Math.hypot(p - mx, q - mz) * cell * 0.1; if (s && mark > top) { top = mark; spot = at(p, q); } }
+        return spot && { a: spot, b: spot.clone(), still: true };
+      } };
+    },
+  };
+}
+
 const FEET = [[0, 0], [BODY_R, 0], [-BODY_R, 0], [0, BODY_R], [0, -BODY_R]];
 const standable = (index, x, z, y) => FEET.every(([a, b]) => !index.filled(x + a, z + b, y + 0.05, y + EYE));
 /* A staircase: one lands before its first step, facing up. The first step: a surface a step above the
@@ -181,7 +275,7 @@ export function landing(index, room) {
   return { x: s.x, y, z: s.z, yaw };
 }
 
-/* The visitor. `ways`: { ready(), index(), rayAt(clientX, clientY) -> {o, d}, home(x, z): in a room of the plan }. */
+/* The visitor. `ways`: { ready(), index(), clear() -> the storey's clearMap or null, rayAt(clientX, clientY) -> {o, d}, home(x, z): in a room of the plan }. */
 export function createWalk(dom, ways) {
   const me = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0 };               // the feet; yaw 0 looks to the plan's top, turning right
   const push = { x: 0, z: 0 }, stick = { x: 0, y: 0 }, keys = new Set(), pts = new Map();
@@ -238,10 +332,16 @@ export function createWalk(dom, ways) {
     if (ways.home(x, z)) { goal = { x, z }; stuck = 0; }
   }
   const slide = (dx, dz) => {                                     // in short steps: never through a thin wall
-    const n = Math.max(1, Math.ceil(Math.hypot(dx, dz) / 0.1));
+    const n = Math.max(1, Math.ceil(Math.hypot(dx, dz) / 0.1)), map = ways.clear();
     for (let i = 0; i < n; i++) {
-      const was = { x: me.x, z: me.z }; me.x += dx / n; me.z += dz / n;
-      if (!ways.index().clear(me)) { me.x = was.x; me.z = was.z; return; }
+      const was = { x: me.x, z: me.z }, least = map ? map.inWay(was.x, was.z, me.y) : 0;
+      // straight on, else gliding along what stands there, turning no more than it takes
+      const ok = ASIDE.some((a) => {
+        const c = Math.cos(a), s = Math.sin(a), k = c / n; me.x = was.x + (dx * c - dz * s) * k; me.z = was.z + (dx * s + dz * c) * k;
+        if (!ways.index().clear(me)) return false;
+        const left = map ? map.inWay(me.x, me.z, me.y) : 0; return !left || left < least;   // caught in something: any way out
+      });
+      if (!ok) { me.x = was.x; me.z = was.z; return; }
     }
   };
   /* On what is under the feet: a step is climbed, a sofa or a table is not; down, however far. */

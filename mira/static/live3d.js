@@ -9,7 +9,7 @@ import * as THREE from "./vendor/three.module.min.js";
 import { createNav } from "./nav3d.js";
 import { CSS2DRenderer, CSS2DObject } from "./vendor/CSS2DRenderer.js";
 import { loadGLB } from "./glb.js";
-import { createWalk, walkIndex, landing, EYE } from "./walk3d.js";
+import { createWalk, walkIndex, clearMap, landing, EYE } from "./walk3d.js";
 
 const host = document.getElementById("live3d");
 const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -407,7 +407,10 @@ function build() {
 
   // figures (one per room, shown when needed), and a few for people placed by a radar
   const figures = {}, people = [];
-  const life = (F) => { if (M) F.root.scale.setScalar((1.8 * M.perMeter * M.k) / 1.67); return F; };  // 1.80 m tall in the model (its head tops at 1.67)
+  const life = (F) => {                                          // life size in the model, its feet on the floor (the ripples stay above the room's colour)
+    if (M) { F.unit = wpm; F.lift = 0.02 * wpm; F.root.scale.setScalar(wpm); for (const m of F.ripples) m.position.y = 0.1 + (0.08 - F.lift) / wpm; }
+    return F;
+  };
   for (const z of Object.keys(rooms)) figures[z] = life(makeFigure(g, theme));
   const radar = {};
   for (const name of Object.keys(L.fans || {})) radar[name] = { at: L.csi[name], r: window.RadarFacing(data.layout || {}, name, data.state.csi[name]) };
@@ -431,41 +434,67 @@ function build() {
   visitScene();
 }
 
+/* A person as a calm sign, not a mannequin: one flowing shape (each limb ends in the round the next
+ * one starts with), slender, 1.60 m so that it never looks down on the visitor, softly lit from
+ * within and a little see-through. Sizes in metres, the feet at 0. */
+const spun = (pts) => new THREE.LatheGeometry(new THREE.SplineCurve(pts.map(([r, y]) => new THREE.Vector2(r, y))).getPoints(36).map((p) => p.setX(Math.max(0, p.x))), 24);
+function taper(len, r1, r2) {                                    // from its joint at 0 down to the next, with round ends
+  const pts = [];
+  for (let i = 0; i <= 8; i++) { const a = -Math.PI / 2 + (i / 8) * (Math.PI / 2); pts.push(new THREE.Vector2(Math.cos(a) * r2, -len + Math.sin(a) * r2)); }
+  for (let i = 0; i <= 8; i++) { const a = (i / 8) * (Math.PI / 2); pts.push(new THREE.Vector2(Math.cos(a) * r1, Math.sin(a) * r1)); }
+  return new THREE.LatheGeometry(pts, 16);
+}
 function makeFigure(g, theme) {
-  const mat = new THREE.MeshStandardMaterial({ color: theme.fg, roughness: 0.5, transparent: true, opacity: 0 });
+  const mat = new THREE.MeshStandardMaterial({ color: theme.fg, roughness: 0.75, transparent: true, opacity: 0 });
+  const mask = new THREE.MeshBasicMaterial({ colorWrite: false, transparent: true });   // its near side first, unseen: see-through without showing its own limbs inside
   const root = new THREE.Group(); g.add(root);
-  const limb = (len, r) => { const p = new THREE.Group(); const m = new THREE.Mesh(new THREE.CapsuleGeometry(r, len, 4, 8), mat); m.position.y = -len / 2 - r; p.add(m); return p; };
-  const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.17, 0.42, 4, 10), mat); torso.position.y = 1.02; root.add(torso);
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.15, 20, 14), mat); head.position.y = 1.52; root.add(head);
-  const legL = limb(0.34, 0.075), legR = limb(0.34, 0.075), shinL = limb(0.32, 0.07), shinR = limb(0.32, 0.07);
-  legL.position.set(-0.09, 0.78, 0); legR.position.set(0.09, 0.78, 0);
-  shinL.position.y = -0.48; shinR.position.y = -0.48; legL.add(shinL); legR.add(shinR); root.add(legL, legR);
-  const armL = limb(0.28, 0.06), armR = limb(0.28, 0.06);
-  armL.position.set(-0.24, 1.3, 0); armR.position.set(0.24, 1.3, 0); root.add(armL, armR);
+  const part = (shape, to, x = 0, y = 0, z = 0) => {
+    const m = new THREE.Mesh(shape, mat), under = new THREE.Mesh(shape, mask);
+    m.renderOrder = 4; under.renderOrder = 3; m.add(under); m.position.set(x, y, z); to.add(m); return m;
+  };
+  const joint = (to, x, y) => { const p = new THREE.Group(); p.position.set(x, y, 0); to.add(p); return p; };
+  const ball = new THREE.SphereGeometry(1, 24, 16);
+  const torso = joint(root, 0, 0.8);
+  part(spun([[0, -0.07], [0.075, -0.06], [0.125, -0.01], [0.138, 0.06], [0.118, 0.17], [0.108, 0.26], [0.128, 0.37], [0.15, 0.45], [0.135, 0.52], [0.075, 0.565], [0.045, 0.6], [0.042, 0.66]]), torso).scale.z = 0.7;
+  const head = part(ball, torso, 0, 0.685, 0.01); head.scale.set(0.083, 0.115, 0.095);
+  const leg = (x) => {
+    const hip = joint(root, x, 0.82), knee = joint(hip, 0, -0.38);
+    part(taper(0.38, 0.076, 0.054), hip); part(taper(0.37, 0.054, 0.034), knee); part(ball, knee, 0, -0.4, 0.045).scale.set(0.037, 0.03, 0.095);
+    return [hip, knee];
+  };
+  const arm = (x) => {
+    const shoulder = joint(torso, x, 0.475), elbow = joint(shoulder, 0, -0.27);
+    part(taper(0.27, 0.046, 0.034), shoulder); part(taper(0.24, 0.034, 0.024), elbow); part(ball, elbow, 0, -0.275, 0.005).scale.set(0.022, 0.055, 0.032);
+    return [shoulder, elbow];
+  };
+  const [legL, shinL] = leg(-0.072), [legR, shinR] = leg(0.072), [armL, foreL] = arm(-0.158), [armR, foreR] = arm(0.158);
   const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: DOT, color: theme.hot, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }));
-  glow.scale.set(2.6, 3.2, 1); glow.position.y = 0.9; root.add(glow);
+  glow.scale.set(2.4, 3, 1); glow.position.y = 0.85; root.add(glow);
   const ripples = [];
   for (let i = 0; i < 3; i++) {
     const m = new THREE.Mesh(new THREE.RingGeometry(0.9, 1, 48), new THREE.MeshBasicMaterial({ color: theme.hot, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide }));
     m.rotation.x = -Math.PI / 2; m.position.y = 0.1; root.add(m); ripples.push(m);
   }
-  return { root, mat, legL, legR, shinL, shinR, armL, armR, glow, ripples, torso, head };
+  return { root, mat, legL, legR, shinL, shinR, armL, armR, foreL, foreR, glow, ripples, torso, head, lift: 0.08, unit: 1 };
 }
 
 /* ---------- animation ---------- */
-const track = window.PeopleTracker();
+const track = window.PeopleTracker(), WHITE = new THREE.Color(1, 1, 1);
+const PACE = 0.75, STRIDE = 1.2;                                 // an unhurried walk: metres a second, and per two steps
 /* Limbs, bob, colour and ripples of a figure. Positive x-rotation swings a limb backwards (towards -z). */
 function pose(F, g, phase, presence, gc, time, T, ripple) {
-  const sw = g * Math.sin(phase) * 0.5;
-  const knee = (ph) => g * Math.max(0, Math.cos(ph)) * 0.9;   // bend during each leg's swing
+  const sw = g * Math.sin(phase) * 0.38, breath = reduce ? 0 : (1 - g) * Math.sin(time / 1300);
+  const knee = (ph) => g * Math.max(0, Math.cos(ph)) * 0.7;   // bend during each leg's swing
   F.legL.rotation.x = -sw; F.legR.rotation.x = sw;
   F.shinL.rotation.x = knee(phase); F.shinR.rotation.x = knee(phase + Math.PI);
-  F.armL.rotation.x = sw * 0.8; F.armR.rotation.x = -sw * 0.8;
-  F.armL.rotation.z = -0.08; F.armR.rotation.z = 0.08;
-  F.root.position.y = 0.08 + g * (1 - Math.cos(2 * phase)) * 0.025;
-  F.torso.rotation.x = g * 0.06;                               // slight forward lean
-  F.mat.opacity = presence; F.mat.color.copy(gc);                // coloured by state: movement / still presence
-  F.glow.material.color.copy(gc); F.glow.material.opacity = 0.55 * presence;
+  F.armL.rotation.x = sw * 0.7; F.armR.rotation.x = -sw * 0.7;
+  F.armL.rotation.z = -0.09 - breath * 0.01; F.armR.rotation.z = 0.09 + breath * 0.01;
+  F.foreL.rotation.x = F.foreR.rotation.x = -0.12 - g * 0.18;    // elbows a little bent, forwards
+  F.root.position.y = F.lift + g * (1 - Math.cos(2 * phase)) * 0.012 * F.unit;
+  F.torso.rotation.x = g * 0.04; F.torso.rotation.z = breath * 0.012;   // slight forward lean; standing, it breathes
+  F.mat.opacity = presence * (visit.ready ? 0.86 : 0.95);
+  F.mat.color.copy(gc).lerp(WHITE, 0.12); F.mat.emissive.copy(gc).multiplyScalar(0.38);   // coloured by state: movement / still presence, never dark on its far side
+  F.glow.material.color.copy(gc); F.glow.material.opacity = (visit.ready ? 0.22 : 0.5) * presence;
   F.ripples.forEach((m, i) => {
     const p2 = ((time / 1100) + i / 3) % 1, r = 0.3 + p2 * 1.3;
     m.scale.set(r, r, r); m.material.color.copy(gc);
@@ -583,6 +612,24 @@ function* stepHeights(root, R, metre) {
     for (let a = i - 2; a <= i + 2; a++) for (let b = j - 2; b <= j + 2; b++) if (a >= 0 && b >= 0 && a < nx && b < nz && H[a * nz + b] > -Infinity) near.push(H[a * nz + b]);
     return near.length ? near.sort((p, q) => p - q)[near.length >> 1] : 0;
   };
+}
+/* What stands on the floor shown (walk3d.js), measured once the model is there, a little per frame:
+ * the figures walk round it, and so does the visitor. One map per storey, kept while the model is. */
+function findClear() {
+  if (!model.root || !model.holder.visible) return;
+  if (!model.clear || model.clear.of !== model.root) model.clear = { of: model.root, maps: {}, work: {} };
+  const { maps, work } = model.clear, i = world.L.floor.i; if (maps[i]) return;
+  model.holder.updateMatrixWorld(true);
+  if (!work[i]) work[i] = clearMap(model.root, model.holder, world.perMeter, storeyY(i));
+  const t0 = performance.now(), most = hand() ? 2 : 5; let step;
+  do step = work[i].next(); while (!step.done && performance.now() - t0 < most);
+  if (step.done) { maps[i] = step.value; delete work[i]; }
+}
+const clearHere = () => (model.clear && model.clear.of === model.root && model.clear.maps[world.L.floor.i]) || null;
+function clearRoom(z) {                                          // a room's part of it
+  const map = clearHere(); if (!map || world.L.stairs(z)) return null;
+  const kept = world.clear || (world.clear = {}), r = world.rooms[z].rect, a = toHome(world.P(r)).clone(), b = toHome(world.P({ x: r.x + r.w, y: r.y + r.h })).clone();
+  return kept[z] || (kept[z] = map.room([a.x, a.z, b.x, b.z], (x, z2) => within(r, onPlan(x, z2))));
 }
 /* The staircases' heights, once the model is there; a new scene (another floor) measures again. */
 function findSteps() {
@@ -816,7 +863,8 @@ const drawn = () => [...Object.entries(world.L.rooms).filter(([, r]) => !r.unpla
   ...Object.entries(world.L.extra).map(([n, r]) => ({ name: n.replace(/ \(Floor \d+\)$/, ""), zone: null, r }))];
 const within = (r, p) => (r.pts ? window.PresenceInPoly(p, r.pts) : p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h);
 const walk = createWalk(renderer.domElement, {
-  ready: () => visit.ready, index: () => visit.index, home: (x, z) => drawn().some(({ r }) => within(r, onPlan(x, z))),
+  ready: () => visit.ready, index: () => visit.index, clear: () => (visit.room && world.L.stairs(visit.room) ? null : clearHere()),   // on a staircase: its walls and railings only
+  home: (x, z) => drawn().some(({ r }) => within(r, onPlan(x, z))),
   rayAt(cx, cy) {
     const b = renderer.domElement.getBoundingClientRect(); ndc.set(((cx - b.left) / b.width) * 2 - 1, -((cy - b.top) / b.height) * 2 + 1);
     ray.setFromCamera(ndc, camera); return { o: toHome(ray.ray.origin), d: ray.ray.direction.clone() };
@@ -1007,7 +1055,7 @@ function frame(now) {
     const step = before.distanceTo(F.root.position);
     if (step > 1e-4 && p.moving) F.root.rotation.y = Math.atan2(F.root.position.x - before.x, F.root.position.z - before.z);
     else if (!p.moving) faceCamera(F, dt);
-    F.phase = (F.phase || 0) + (step / 0.95) * Math.PI * 2;
+    F.phase = (F.phase || 0) + (step / (STRIDE * F.unit)) * Math.PI * 2;
     F.gait = (F.gait || 0) + ((p.moving && !reduce ? 1 : 0) - (F.gait || 0)) * Math.min(1, dt * 6);
     pose(F, F.gait, F.phase, 1, p.moving ? T.hot : T.ok, time, T, p.moving ? 1 : 0);
   });
@@ -1015,20 +1063,27 @@ function frame(now) {
   for (const [z, F] of Object.entries(world.figures)) {
     const A = zoneAnim[z] || { walk: 0, stand: 0 };
     let presence = placedZones.has(z) ? 0 : Math.max(A.walk, A.stand);
-    if (visit.ready) presence *= Math.min(1, Math.max(0, Math.hypot(camera.position.x - F.root.position.x, camera.position.z - F.root.position.z) / world.metre - 0.5) / 0.6);   // not in the visitor's face
+    if (visit.ready) presence *= Math.min(1, Math.max(0, Math.hypot(camera.position.x - F.root.position.x, camera.position.z - F.root.position.z) / world.metre - 0.5) / 0.9);   // fades as the visitor comes near
     F.root.visible = presence > 0.02;
     if (!F.root.visible) continue;
     const way = window.FigureWalk(world.L, z, s), key = way.key;   // where layout.js says, as in 2D
-    const p0 = world.P(way.a, 0.08), p1 = world.P(way.b, 0.08);
+    let p0 = world.P(way.a, 0.08), p1 = world.P(way.b, 0.08), stay = false;
+    const floor = world.hasModel ? clearRoom(z) : null;
+    if (floor) {                                                 // in a model: round the furniture
+      if (!F.way || F.way.floor !== floor || F.way.key !== key) {
+        const w = floor.way(toHome(p0).clone(), toHome(p1).clone());
+        F.way = { floor, key, still: !!w && w.still, a: w ? toScene(w.a).setY(0.08) : p0, b: w ? toScene(w.b).setY(0.08) : p1 };
+      }
+      p0 = F.way.a; p1 = F.way.b; stay = F.way.still;
+    } else if (world.hasModel && !world.L.stairs(z)) { F.root.visible = false; F.key = null; continue; }   // still measuring: a moment
     const L = p0.distanceTo(p1) || 1;
     if (F.key !== key) { F.key = key; F.t = 0.5; F.dir = 1; F.pause = 0; F.phase = 0; F.gait = 0; F.root.position.copy(p0.clone().lerp(p1, 0.5)); }
     const dt = Math.min(0.05, Math.max(0, (time - (F.lastT || time)) / 1000)); F.lastT = time;
     let gaitTarget = 0;
-    if (A.walk > 0.5 && !reduce) {
+    if (A.walk > 0.5 && !reduce && !stay) {
       if (F.pause > 0) F.pause -= dt;
       else {
-        const dist = 0.95 * dt;                                  // m/s at plan scale
-        F.t += F.dir * dist / L; F.phase += (dist / 0.95) * Math.PI * 2; gaitTarget = 1;
+        F.t += (F.dir * PACE * F.unit * dt) / L; F.phase += ((PACE * dt) / STRIDE) * Math.PI * 2; gaitTarget = 1;
         if (F.t >= 1) { F.t = 1; F.dir = -1; F.pause = 0.7; } else if (F.t <= 0) { F.t = 0; F.dir = 1; F.pause = 0.7; }
       }
     }
@@ -1037,11 +1092,11 @@ function frame(now) {
     const target = p0.clone().lerp(p1, F.t);
     F.root.position.x += (target.x - F.root.position.x) * Math.min(1, dt * 12);
     F.root.position.z += (target.z - F.root.position.z) * Math.min(1, dt * 12);
-    const step = (world.stepAt || {})[z], ground = step ? Math.max(0, step(F.root.position.x, F.root.position.z)) : 0;   // on the step under the feet; seen from upstairs, at the top (what is below that floor is not drawn)
+    const step = (world.stepAt || {})[z], ground = step ? Math.max(0, step(F.root.position.x, F.root.position.z)) : floor ? floor.ground * world.metre : 0;   // on the step under the feet; seen from upstairs, at the top (what is below that floor is not drawn)
     F.ground = F.ground == null || F.groundKey !== key + !!step ? ground : F.ground + (ground - F.ground) * Math.min(1, dt * 8); F.groundKey = key + !!step;
     // heading: towards the end it walks to (forward is +z in the figure's space)
     const to = F.dir > 0 ? p1 : p0, from = F.dir > 0 ? p0 : p1;
-    const heading = A.walk > 0.5 ? Math.atan2(to.x - from.x, to.z - from.z)
+    const heading = A.walk > 0.5 && !stay ? Math.atan2(to.x - from.x, to.z - from.z)
       : Math.atan2(camera.position.x - F.root.position.x, camera.position.z - F.root.position.z);   // still: face the viewer
     let dh = heading - F.root.rotation.y; dh = Math.atan2(Math.sin(dh), Math.cos(dh));
     F.root.rotation.y += dh * Math.min(1, dt * (F.pause > 0 ? 5 : 8));
@@ -1061,6 +1116,7 @@ function frame(now) {
   }
   labels.render(scene, camera);
   if (now - (world.declutterAt || 0) > 150) { world.declutterAt = now; if (visit.ready) visitNames(); else declutter(); }
+  if (model.root && !model.job) findClear();
   if (model.root && free) findSteps();
   if (model.root && !model.job) findCrossings(still);
 }

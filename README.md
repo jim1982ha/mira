@@ -221,7 +221,7 @@ Wi-Fi. A picture of the plan is shown with less colour, so a room in use stands
 out. Each device is linked to its access point by a signal path; when someone
 crosses it, it swells, bends and turns orange. A thin **amber** path is changing, but not
 enough to count as movement. Sensors are hexagons. Each room
-shows a figure (1.80 m tall in a 3D model): **walking** when there's movement,
+shows a figure (1.60 m tall in a 3D model): **walking** when there's movement,
 **standing** when the room is still in use, nothing when it's empty. In 3D, the
 part of a path hidden behind a wall shows as a faint dashed line. Click the MIRA
 logo for what the drawing means.
@@ -238,7 +238,8 @@ touch, returns to now.
 
 Be clear about what this shows: signal strength can't locate a person inside
 a room or read their pose. The figure is a status indicator, drawn beside the
-sensor or camera that last saw someone, else on the most disturbed path. Real pose estimation needs CSI hardware.
+sensor or camera that last saw someone, else on the most disturbed path; in a 3D model, on the
+nearest clear floor, round the furniture. Real pose estimation needs CSI hardware.
 
 ### Settings (edit in the dashboard)
 
@@ -320,7 +321,7 @@ can be up to 80 MB.
 * **Visit** (beside 2D / 3D, with a 3D model): walk through your home, among the live
   figures, Wi-Fi paths and room colours, in replay too. You arrive in the open room, else
   in the living room; choose a room under the plan, a floor or a device to go there. Walls
-  stop you, stairs take you up, and the floor shown follows.
+  and furniture stop you, stairs take you up, and the floor shown follows.
   * drag to look around, double-click a spot to walk to it, or use the joystick;
   * wheel or trackpad: walk and sidestep, with Shift look around; on a touch screen, two
     fingers walk;

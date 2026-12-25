@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.4.6
+
+- **A gentler figure in 3D and Visit.** It is 1.60 m tall instead of 1.80 (your own eyes are at
+  1.60 m in Visit), slender, in one flowing shape with a neck, elbows and feet, softly lit and a
+  little see-through. It walks calmly, with its feet on the floor.
+- **It no longer walks through furniture.** MIRA measures what stands in each room of the 3D home,
+  and the figure walks on the clear floor nearest to where someone was detected. Where there is
+  no room to walk, it stands. On a staircase it still follows the steps.
+- **Neither do you, in Visit**: tables, sofas and the like now stop you as walls do, and you
+  glide along them. Doors, curtains and stairs let you through as before.
+
 ## 0.4.5
 
 - **The 3D home no longer takes minutes on a computer that is busy.** MIRA hands the home to the
