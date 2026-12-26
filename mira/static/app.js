@@ -769,6 +769,7 @@ function startVisit() {
   window.onVisitRoom("", null); $("visitRoom").firstElementChild.textContent = "Preparing the visit\u2026"; $("visitRoom").hidden = false;
   $("visitHint").textContent = VISIT_HOW; $("visitHint").hidden = store.get("visited", "") === "yes";
 }
+const hintRead = () => { $("visitHint").hidden = true; store.set("visited", "yes"); };
 window.onVisitRoom = (name, zone) => {
   visitZone = zone; $("visitRoom").hidden = plainOn; $("visitRoom").firstElementChild.textContent = name || "Outside the rooms"; $("visitRoom").disabled = !zone;
   $("visitRoom").title = zone ? `Details of ${zone}` : ""; if (last) paintVisit(shown());
@@ -791,14 +792,14 @@ $("visitRoom").onclick = () => { if (visitZone) openRoom(visitZone); };
     const b = base.getBoundingClientRect(), x = e.clientX - b.left - b.width / 2, y = e.clientY - b.top - b.height / 2, k = Math.min(1, R / (Math.hypot(x, y) || 1)); to(x * k, y * k);
   };
   const end = (e) => { if (e.pointerId === id) { id = null; to(0, 0); } };
-  base.addEventListener("pointerdown", (e) => { if (e.button) return; e.preventDefault(); id = e.pointerId; try { base.setPointerCapture(id); } catch (err) { /* followed anyway */ } move(e); $("visitHint").hidden = true; store.set("visited", "yes"); });
+  base.addEventListener("pointerdown", (e) => { if (e.button) return; e.preventDefault(); id = e.pointerId; try { base.setPointerCapture(id); } catch (err) { /* followed anyway */ } move(e); hintRead(); });
   base.addEventListener("pointermove", move);
   for (const k of ["pointerup", "pointercancel", "lostpointercapture"]) base.addEventListener(k, end);
 })();
-$("live3d").addEventListener("dblclick", () => { if (visiting) { $("visitHint").hidden = true; store.set("visited", "yes"); } });
+$("live3d").addEventListener("pointerdown", () => { if (visiting) hintRead(); }, true);   // the first touch: it has been read
 document.addEventListener("keydown", (e) => {
   if (!visiting) return;
-  if (/^(Arrow|Key[WASDQE]$)/.test(e.code)) { $("visitHint").hidden = true; store.set("visited", "yes"); }
+  if (/^(Arrow|Key[WASDQE]$)/.test(e.code)) hintRead();
   // Esc: back to the 3D view, once nothing lies over it (a dialog, a menu, the side panel close first)
   if (e.key !== "Escape" || (ptab && !document.body.classList.contains("wall")) || document.querySelector("dialog[open], .top .menu:not([hidden]), .suggest")) return;
   e.stopImmediatePropagation(); setView("3d");

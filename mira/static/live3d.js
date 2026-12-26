@@ -1157,6 +1157,9 @@ function resize() {
   labels.setSize(r.width, r.height);
   camera.aspect = r.width / r.height;
   camera.fov = visit.ready ? 51.6 : r.width < 600 ? 55 : 42;       // a visit: VESTA's 0.9 rad
+  // the wall view writes over the top of the picture: the middle of the view is the middle of what is left
+  const bar = document.body.classList.contains("wall") && !visit.ready ? document.querySelector("body > .top").getBoundingClientRect().bottom - r.top : 0;
+  if (bar > 0) camera.setViewOffset(r.width, r.height, 0, -bar / 2, r.width, r.height); else camera.clearViewOffset();
   camera.updateProjectionMatrix();
 }
 

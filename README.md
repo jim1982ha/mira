@@ -235,6 +235,7 @@ it. Opening MIRA at `…/#wall` starts in it. **Replay** there opens a rewind bu
 play / pause and the last 6 or 24 hours (as chosen beside the timeline) on one line,
 all rooms together, to drag along. **Back to live**, or 5 minutes paused without a
 touch, returns to now.
+In 3D and Visit the home fills the whole screen, with the words and buttons over it.
 
 Be clear about what this shows: signal strength can't locate a person inside
 a room or read their pose. The figure is a status indicator, drawn beside the
@@ -246,7 +247,7 @@ nearest clear floor, round the furniture. Real pose estimation needs CSI hardwar
 The sliders button opens **Settings**, a page of its own: every WiFi device by room
 (click one for its name, room and optional radar / CSI sensor), phones, the floor
 plan, and detection settings (calibration, how long a room stays occupied,
-threshold, source, poll interval, history). **Save** and **Discard** at the bottom
+threshold, source, poll interval, history). **Save** and **Discard** in the top bar
 wake up when something changed; *Back to the plan* leaves.
 Saving rewrites `config.yaml` (the old one is kept as `config.yaml.bak`) and
 Mira reloads in a few seconds, without a restart, and keeps what it learnt

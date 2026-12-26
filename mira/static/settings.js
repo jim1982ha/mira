@@ -14,11 +14,12 @@
   let said = false;                                            // a message stands in place of "No changes"
   const say = (t, bad) => { said = !!t; $("stMsg").textContent = t || ""; $("stMsg").classList.toggle("bad", !!bad); paintBar(); };
   addEventListener("mira:plan", () => { said = false; paintBar(); });   // the plan editor changed something
-  /* The bar at the bottom: whether something waits for Save, and its two buttons. */
+  /* In the top bar: whether something waits for Save, and its two buttons. */
   let saving = false;
   function paintBar() {
     const d = anyDirty(), can = planDirty() || (dirty && cfg && cfg.writable);     // the plan saves even when config.yaml is read-only
     if (!said) $("stMsg").textContent = d ? "Unsaved changes" : "No changes";
+    $("stMsg").classList.toggle("quiet", !said);                // a phone has no room for these two: the buttons tell
     $("stSave").disabled = saving || !can; $("stCancel").disabled = saving || !d;
   }
 

@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.4.7
+
+- **The wall view wastes no space.** In 3D and Visit the home now fills the whole screen, up to
+  its edges, with the words and buttons over it, on phones, tablets and computers.
+- **On a phone**, the state and the time share one line, with no empty space above, and the
+  buttons fit on one row (Replay is its icon alone). Held sideways, everything is on a single row.
+- **Settings: Save and Discard are in the top bar**, next to **Back to the plan**.
+- **Visit: the box that says how to move goes away at your first touch** of the picture or the
+  joystick, and does not come back.
+
 ## 0.4.6
 
 - **A gentler figure in 3D and Visit.** It is 1.60 m tall instead of 1.80 (your own eyes are at
