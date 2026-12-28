@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.3
+
+- **On a computer, the bottom bar is three pills too**: play, the timeline, and what to show (6 or
+  24 h, Rooms). With the rooms open, it is one block again.
+
 ## 0.5.2
 
 - **On a computer, the bottom bar is only the timeline**, so your home has more room. Its new

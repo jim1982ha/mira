@@ -1039,7 +1039,10 @@ function setReplay(t, ff = false) {
 }
 /* The replayed minute, as a line across the timeline and every room's own (app.css draws it at --ph). */
 function paintHead() {
-  if (replay != null) { const { start, end } = tlSpan(); document.querySelector(".app").style.setProperty("--ph", Math.max(0, Math.min(100, (100 * (replay - start)) / (end - start))).toFixed(2) + "%"); }
+  if (replay != null) {
+    const { start, end } = tlSpan(), at = Math.max(0, Math.min(1, (replay - start) / (end - start))), app = document.querySelector(".app").style;
+    app.setProperty("--ph", (100 * at).toFixed(2) + "%"); app.setProperty("--ph1", at.toFixed(4));   // the same as a number, where the line has margins
+  }
   drawStrip();
 }
 function jumpTo(t) {

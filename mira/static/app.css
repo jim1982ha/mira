@@ -201,7 +201,11 @@ body > .banner { position: relative; z-index: 15; margin: 8px 12px 0; border: 0;
   .timeline { border: 0; border-radius: var(--r-sheet) var(--r-sheet) 0 0; } .rooms { border-radius: 0 0 var(--r-sheet) var(--r-sheet); }
   body.plain .rooms, body.plain .timeline { display: none; }
   /* the rooms wait behind their button, unless there are none yet: the bar then says how to start */
-  body:not(.rooms-on) .rooms:not(:has(.none)) { display: none; } body:not(.rooms-on) .timeline:not(:has(+ .rooms .none)) { padding-block: 8px; border-radius: var(--r-sheet); }
+  body:not(.rooms-on) .rooms:not(:has(.none)) { display: none; } 
+  /* on its own, the timeline is three pills, as the top bar: play, the time, what to show. With the rooms under it, one block */
+  body:not(.rooms-on) .timeline:not(:has(+ .rooms .none)) { gap: 10px; padding: 0; border: 0; background: none; -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: none; pointer-events: none;
+    > * { display: flex; align-items: center; min-height: 56px; border-radius: 999px; pointer-events: auto; background: var(--glass-deep); -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur); box-shadow: var(--glass-shadow); }
+    > .tl-play { gap: 6px; padding: 6px; } .play.live { margin: 0; } > .tlane { display: block; padding: 7px 24px 5px; } > .tlane::after { top: 11px; left: calc(24px + (100% - 48px) * var(--ph1, 0)); } > .tl-opts { gap: 2px; padding: 6px; } }
   .timeline:has(+ .rooms .none) #roomsBtn { display: none; } #roomsBtn { border-color: transparent; background: none; } #roomsBtn:hover { background: var(--press); }
   .app.open .visit { right: calc(var(--pw, 360px) + 12px); }      /* the joystick stays clear of the side panel */
   body.visiting:not(.wall) .say h1 { font-size: 1.25rem; } body.visiting .say p { margin-top: 2px; }
@@ -271,6 +275,7 @@ body > .banner { position: relative; z-index: 15; margin: 8px 12px 0; border: 0;
 .labels3d.no-names .l3-dev, .labels3d.no-rooms .l3-room, .labels3d.no-rooms .l3-udr { display: none; }
 
 /* the timeline: the whole home on one line, and the replay */
+.tl-play, .tl-opts { display: contents; }
 .timeline { grid-area: tl; display: flex; align-items: center; gap: 16px; padding: 8px 20px 6px 14px; border-top: 1px solid var(--line); }
 .play { flex: none; display: grid; place-items: center; width: max(44px, var(--tap)); height: max(44px, var(--tap)); padding: 0; border: 0; border-radius: 999px; background: var(--accent); color: var(--accent-fg); cursor: pointer; }
 .play:hover { opacity: .85; }
