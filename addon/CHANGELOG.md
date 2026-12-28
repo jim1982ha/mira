@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.1
+
+- **On a computer, your home no longer covers the timeline, the rooms and the headline**, and clicks
+  on them work again: the picture was drawn over them.
+- **The headline has a glass card of its own**, readable whatever lies behind it.
+
 ## 0.5.0
 
 - **A new look: glass over your home.** The plan fills the screen, in 2D and 3D, on a soft coloured

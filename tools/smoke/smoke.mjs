@@ -26,7 +26,19 @@ page.on("console", (m) => { if (m.type() === "error") errs.push("console: " + m.
 page.on("pageerror", (e) => errs.push("page: " + e.message));
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const js = (f, ...a) => page.evaluate(f, ...a);
-const shot = async (name) => { await page.screenshot({ path: `${out}/${name}.png` }); console.log("·", name); };
+// a control the picture (or anything else) lies over can't be clicked, though a scripted click still works: look at what is on top
+const covered = () => js(() => [...document.querySelectorAll("body > .top button, #sheet :is(button, select, input, canvas), #visit button")].filter((e) => {
+  const r = e.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
+  if (!r.width || !e.checkVisibility({ visibilityProperty: true, opacityProperty: true }) || x < 0 || y < 0 || x > innerWidth || y > innerHeight) return false;
+  const box = e.closest(".rooms, .pbody, .pair"), c = box && box.getBoundingClientRect();
+  if (c && (y > c.bottom || y < c.top || x > c.right)) return false;                 // scrolled out of its list
+  const t = document.elementFromPoint(x, y);
+  return !t || !(e === t || e.contains(t) || t.contains(e) && t.tagName === "LABEL" || t.closest("button") && t.closest("button").contains(e));
+}).map((e) => e.id || e.textContent.trim().slice(0, 30)));
+const shot = async (name) => {
+  await page.screenshot({ path: `${out}/${name}.png` }); console.log("·", name);
+  if (await js(() => !document.querySelector("dialog[open]"))) for (const c of await covered()) errs.push(`${name}: something lies over "${c}"`);
+};
 
 try {
   await page.setViewport({ width: 1440, height: 900 });
@@ -48,6 +60,12 @@ try {
   await js(() => document.getElementById("panelClose").click());
   await js(() => document.querySelector('[data-view="3d"]').click()); await wait(6000);
   await shot("5-3d");
+  await page.mouse.move(700, 350); for (let i = 0; i < 9; i++) { await page.mouse.wheel({ deltaY: -120 }); await wait(80); }
+  await wait(1200); await shot("5-3d-close");                                        // the home now reaches every edge of the window
+  const at = await page.$eval(".rm", (e) => { const r = e.getBoundingClientRect(); return [r.left + 20, r.top + 20]; });
+  await page.mouse.click(...at); await wait(900);
+  if (await js(() => document.getElementById("panel").hidden)) errs.push("3D: a click on a room in the rooms bar opened nothing");
+  else await js(() => document.getElementById("panelClose").click());
   await js(() => document.querySelector('[data-view="2d"]').click());
   await js(() => dispatchEvent(new Event("mira:find-devices"))); await wait(6000);
   await shot("6-find-devices");
@@ -58,6 +76,7 @@ try {
   await js(() => document.getElementById("stBack").click());
   await page.setViewport({ width: 390, height: 844 }); await wait(2500);
   await shot("8-phone");
+  await js(() => MIRA.sheet.to("half")); await wait(700); await shot("8-phone-half");
 } catch (e) {
   errs.push("smoke: " + e.message);
 } finally {

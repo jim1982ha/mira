@@ -193,16 +193,14 @@ body > .banner { position: relative; z-index: 15; margin: 8px 12px 0; border: 0;
 @media (min-width: 1000px) {
   body:not(.wall) > .top { margin: 12px 12px 0; border: 0; background: none; }
   .app { position: relative; }
-  #sheet { position: absolute; inset: 0; display: grid; padding: 0 12px 12px; pointer-events: none; grid-template: "say" auto "." minmax(0, 1fr) "tl" auto "rooms" auto / minmax(0, 1fr); }
+  #sheet { position: absolute; z-index: 1; inset: 0; display: grid; padding: 0 12px 12px; pointer-events: none; grid-template: "say" auto "." minmax(0, 1fr) "tl" auto "rooms" auto / minmax(0, 1fr); }
   #sheet > :not(.say) { pointer-events: auto; }
-  body:not(.wall) .say { justify-self: start; max-width: 60%; text-shadow: 0 0 3px var(--card), 0 0 3px var(--card), 0 0 6px var(--card), 0 0 10px var(--card); }
+  body:not(.wall) .say { justify-self: start; max-width: 60%; margin-top: 10px; padding: 10px 20px 12px; border-radius: 22px; }
   body:not(.wall) .app.open .say { max-width: calc(100% - var(--pw) - 20px); }
   .panel { grid-area: 1 / 1 / 3 / 2; justify-self: end; width: var(--pw, 360px); margin: 10px 0; border-radius: var(--r-sheet); overflow: hidden; }
   .timeline { border: 0; border-radius: var(--r-sheet) var(--r-sheet) 0 0; } .rooms { border-radius: 0 0 var(--r-sheet) var(--r-sheet); }
   body.plain .rooms, body.plain .timeline { display: none; }
   .app.open .visit { right: calc(var(--pw, 360px) + 12px); }      /* the joystick stays clear of the side panel */
-  /* a visit: the room behind can be any colour, so the words get a card */
-  body.visiting:not(.wall) .say { margin: 12px 0 0; padding: 10px 18px 12px; border-radius: var(--r-box); background: var(--card); text-shadow: none; }
   body.visiting:not(.wall) .say h1 { font-size: 1.25rem; } body.visiting .say p { margin-top: 2px; }
 }
 .say { grid-area: say; padding: 16px 20px 10px; }
@@ -481,7 +479,7 @@ body.plain #infoBtn { cursor: default; background: none; }
 .visit-room, #visitHint, .stick, .live-zoom {
   background: var(--glass); -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur); box-shadow: var(--glass-shadow); }
 .menu, .suggest, body > .banner { background: var(--glass-deep); -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur); box-shadow: var(--glass-shadow), var(--lift); }
-@media (min-width: 1000px) { .panel, .timeline, .rooms { background: var(--glass-deep); -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur); box-shadow: var(--glass-shadow); }
+@media (min-width: 1000px) { .panel, .timeline, .rooms, body:not(.wall) .say { background: var(--glass-deep); -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur); box-shadow: var(--glass-shadow); }
   .timeline { box-shadow: 0 0 0 1px var(--rim); } .rooms { box-shadow: 0 0 0 1px var(--rim), 0 6px 24px rgba(10,16,15,.16); } }
 :is(.panel, .menu, #sheet) .grp { background: color-mix(in srgb, var(--fg) 7%, transparent); }
 :is(.panel, .menu, .suggest, #sheet, .ptabs, .visit-room, #visitHint, .timeline, .rooms, body > .banner, body > .top) { --mut: var(--glass-mut); --line: color-mix(in srgb, var(--fg) 16%, transparent); --chip: color-mix(in srgb, var(--fg) 9%, transparent); }
