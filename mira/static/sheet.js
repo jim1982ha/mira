@@ -1,0 +1,112 @@
+/* The page's glass layer: the sheet that pulls up over the plan (phones, small tablets), and how much
+ * of the plan the glass covers, so the 2D and 3D views keep the home in the middle of what is left.
+ *
+ * The sheet rests at three heights: "peek" (the home's state and the tabs), "half" and "full". The
+ * grabber or its header drags it; a tap or Enter on the grabber steps through them. On a tablet and on
+ * a phone held sideways it is a card on the left, and the home sits beside it when the screen is wide. From 1000 px up there is no sheet: the same parts
+ * are laid out by app.css. */
+window.MIRA = window.MIRA || {};
+MIRA.sheet = (() => {
+  const $ = (id) => document.getElementById(id), root = document.documentElement, body = document.body;
+  const el = $("sheet"), grab = $("grab"), top = document.querySelector("body > .top"), tabs = document.querySelector(".ptabs");
+  const small = matchMedia("(max-width: 999px)");
+  const STEPS = ["peek", "half", "full"];
+  let at = "peek", drag = null, back = null;
+  const has = (c) => body.classList.contains(c);
+  const on = () => small.matches && !has("wall") && !has("plain");
+
+  /* The heights, from what is on screen now: "peek" is as tall as the header and the tabs need. */
+  function heights() {
+    const head = has("p-open") ? document.querySelector(".pt") : document.querySelector(".say");
+    const peek = Math.ceil(grab.offsetHeight + head.offsetHeight + tabs.offsetHeight + 4);
+    const full = Math.max(peek, innerHeight - top.getBoundingClientRect().bottom - 8 - (parseFloat(getComputedStyle(el).bottom) || 0));
+    return { peek, half: Math.min(full, Math.max(peek + 120, Math.round(innerHeight * 0.5))), full };
+  }
+  function place(h) { el.style.setProperty("--sh", Math.round(h) + "px"); }
+  function to(step) {
+    at = step; body.dataset.sheet = at;
+    if (on()) place(heights()[at]);
+    const open = at !== "peek";
+    grab.setAttribute("aria-expanded", String(open));
+    grab.setAttribute("aria-label", at === "full" ? "Show less" : "Show more");
+    watchBack(); cover();
+  }
+  /* Android's Back (and Esc) lowers the sheet, or leaves a tab, before it leaves MIRA. */
+  function watchBack() {
+    const want = on() && (at !== "peek" || has("p-open"));
+    if (want && !back && window.CloseWatcher) {
+      try {
+        back = new CloseWatcher();
+        back.onclose = () => { back = null; if (has("p-open")) $("panelClose").click(); else to("peek"); watchBack(); };
+      } catch (e) { back = null; }
+    } else if (!want && back) { const b = back; back = null; b.onclose = null; b.destroy(); }
+  }
+
+  const grip = (e) => e.target.closest("#grab, .say, .pt") && !e.target.closest("button:not(#grab), select, input, a");
+  el.addEventListener("pointerdown", (e) => {
+    if (!on() || e.button || !grip(e)) return;
+    drag = { id: e.pointerId, y: e.clientY, h: el.offsetHeight, last: e.clientY, t: e.timeStamp, v: 0, moved: false };
+  });
+  addEventListener("pointermove", (e) => {
+    if (!drag || e.pointerId !== drag.id) return;
+    const dy = drag.y - e.clientY;
+    if (!drag.moved && Math.abs(dy) < 6) return;
+    if (!drag.moved) { drag.moved = true; el.classList.add("drag"); try { el.setPointerCapture(drag.id); } catch (err) { /* followed anyway */ } }
+    const dt = Math.max(1, e.timeStamp - drag.t); drag.v = 0.6 * drag.v + 0.4 * ((drag.last - e.clientY) / dt); drag.last = e.clientY; drag.t = e.timeStamp;
+    const H = heights(); place(Math.min(H.full, Math.max(H.peek - 24, drag.h + dy)));
+  });
+  const end = (e) => {
+    if (!drag || e.pointerId !== drag.id) return;
+    const d = drag; drag = null; el.classList.remove("drag");
+    if (!d.moved) return;
+    grab.dataset.quiet = String(Date.now());                      // the click that ends a drag is not a tap
+    const H = heights(), aim = el.offsetHeight + d.v * 180;         // where a flick would carry it
+    to(STEPS.reduce((a, b) => (Math.abs(H[b] - aim) < Math.abs(H[a] - aim) ? b : a)));
+  };
+  addEventListener("pointerup", end); addEventListener("pointercancel", end);
+  grab.addEventListener("click", () => { if (Date.now() - (+grab.dataset.quiet || 0) > 350) to(at === "peek" ? "half" : at === "half" ? "full" : "peek"); });
+
+  /* What the glass covers at each edge of the plan, in px. A sheet raised past half hides the plan anyway. */
+  let was = "", soon = 0;
+  const beside = () => innerWidth - document.querySelector(".tools").getBoundingClientRect().left;
+  function measure() {
+    const c = { top: 0, right: 0, bottom: 0, left: 0 }, box = document.querySelector(".planbox").getBoundingClientRect();
+    if (!box.height || box.top > 1) return c;                      // the plan has a place of its own (the wall view in 2D)
+    c.top = Math.max(0, top.getBoundingClientRect().bottom);
+    if (has("wall")) return c;
+    if (on()) {
+      const r = el.getBoundingClientRect(), h = heights();
+      if (getComputedStyle(el).getPropertyValue("--card-mode").trim() === "1" && innerWidth > innerHeight) { c.left = r.right; c.right = beside(); }
+      else {
+        c.bottom = innerHeight - (r.bottom - Math.min(h.half, h[at]));
+        if (innerHeight - c.top - c.bottom < 420) c.right = beside();   // little height left: the plan would lie under the buttons
+      }
+    } else if (!small.matches && !has("plain")) {
+      c.top = document.querySelector(".say").getBoundingClientRect().bottom;
+      c.bottom = innerHeight - document.querySelector(".timeline").getBoundingClientRect().top;
+    }
+    for (const k in c) c[k] = Math.round(c[k]);
+    if (innerHeight - c.top - c.bottom < 120) c.bottom = Math.max(0, innerHeight - c.top - 120);
+    return c;
+  }
+  function cover() {
+    clearTimeout(soon);
+    soon = setTimeout(() => {
+      const c = measure(), key = JSON.stringify(c);
+      if (key === was) return;
+      was = key; MIRA.cover = c;
+      const peek = on() ? innerHeight - (el.getBoundingClientRect().bottom - heights().peek) : c.bottom;
+      root.style.setProperty("--ct", c.top + "px"); root.style.setProperty("--cl", c.left + "px");
+      root.style.setProperty("--cb", (c.left ? 0 : Math.round(peek)) + "px");
+      dispatchEvent(new Event("mira:cover"));
+    }, 40);
+  }
+  const again = () => { if (on() && !drag) place(heights()[at]); watchBack(); cover(); };
+  const seen = new ResizeObserver(again);
+  for (const q of ["body > .top", ".say", ".timeline", ".pt", ".ptabs"]) seen.observe(document.querySelector(q));
+  addEventListener("resize", again); small.addEventListener("change", again);
+  new MutationObserver(again).observe(body, { attributes: true, attributeFilter: ["class"] });
+  MIRA.cover = { top: 0, right: 0, bottom: 0, left: 0 };
+  to("peek");
+  return { on, to, get at() { return at; }, raise() { if (on() && at === "peek") to("half"); } };
+})();

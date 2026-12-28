@@ -226,7 +226,14 @@ shows a figure (1.60 m tall in a 3D model): **walking** when there's movement,
 part of a path hidden behind a wall shows as a faint dashed line. Click the MIRA
 logo for what the drawing means.
 
-Drag the left edge of the side panel to resize it.
+The plan fills the window; glass buttons, the timeline and the rooms float over it. On a phone
+(or a small tablet) a sheet at the bottom shows the home's state and four tabs: **Rooms**,
+**Devices**, **Events**, **Week**. Drag it up or tap its handle to open it, half then full; drag it
+down, or Android's Back, to close it. The round buttons on the right are the **Display** menu, the
+3D view's slow turn and the wall view. Text follows the size set on the phone, and the glass turns
+solid when the phone asks for less transparency or more contrast.
+
+On a computer, drag the left edge of the side panel to resize it.
 
 **Wall view** (the last button of the top bar): the home's state in large letters
 ("Movement", "In use", "All quiet", "Nobody is home") with the rooms under it, the time and

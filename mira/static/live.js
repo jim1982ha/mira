@@ -62,9 +62,9 @@
     const { rooms, udr, pw, ph } = L, pos = L.anchors;
     if (data.layout && (data.layout.image || Object.keys(data.layout.rooms || {}).length)) cv.parentElement.style.setProperty("--plan-ar", ((pw + 4) / (ph + 6)).toFixed(3));   // phones: the box takes the plan's shape
     // fit plan into canvas
-    const pad = 14;
-    const sc = Math.min((W - pad * 2) / pw, (H - pad * 2) / ph);
-    const ox = (W - pw * sc) / 2, oy = (H - ph * sc) / 2;
+    const pad = 14, V = MIRA.cover, w = Math.max(80, W - V.left - V.right), h = Math.max(80, H - V.top - V.bottom);   // what the glass leaves free (sheet.js)
+    const sc = Math.min((w - pad * 2) / pw, (h - pad * 2) / ph);
+    const ox = V.left + (w - pw * sc) / 2, oy = V.top + (h - ph * sc) / 2;
     const T = (p) => ({ x: ox + p.x * sc, y: oy + p.y * sc });
     const R = (r) => {
       const o = { x: ox + r.x * sc, y: oy + r.y * sc, w: r.w * sc, h: r.h * sc, unplaced: r.unplaced };
@@ -510,6 +510,6 @@
   cv.addEventListener("pointerup", up); cv.addEventListener("pointercancel", up);
   cv.addEventListener("dblclick", () => setView(1, 0, 0));
   reset.addEventListener("click", () => setView(1, 0, 0));
-  new ResizeObserver(() => resize()).observe(cv);
+  new ResizeObserver(() => resize()).observe(cv); addEventListener("mira:cover", resize);
   requestAnimationFrame(frame);
 })();

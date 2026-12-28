@@ -23,7 +23,7 @@ let view = store.get("view", "2d");
  * people, names or states. For the same model, floor, theme and window shape, or not at all. */
 window.MIRA.still = (() => {
   const dark = () => { const t = document.documentElement.dataset.theme; return t === "dark" || (t !== "light" && matchMedia("(prefers-color-scheme: dark)").matches); };
-  const key = () => [store.get("model", ""), store.get("floor", 0), dark(), location.hash === "#wall"].join("|");
+  const key = () => [store.get("model", ""), store.get("floor", 0), dark(), location.hash === "#wall", "clear"].join("|");
   const saved = () => { try { const s = JSON.parse(store.get("still", "null")); return s && s.key === key() && Math.abs(s.w - $("live3d").clientWidth) < s.w * 0.04 ? s : null; } catch (e) { return null; } };
   const leave = () => { const im = $("live3d").querySelector(".still"); if (im) { im.classList.add("off"); setTimeout(() => im.remove(), 450); } };
   return {
@@ -34,9 +34,9 @@ window.MIRA.still = (() => {
     check() { const im = $("live3d").querySelector(".still"); if (im && im.dataset.key !== key()) leave(); },   // the home changed since
     leave, kept: () => !!saved(),
     keep(cv, w, h) {
-      const c = document.createElement("canvas"), k = Math.min(1, 1400 / cv.width); c.width = Math.round(cv.width * k); c.height = Math.round(cv.height * k);
-      const g = c.getContext("2d"); g.fillStyle = css("--card"); g.fillRect(0, 0, c.width, c.height); g.drawImage(cv, 0, 0, c.width, c.height);
-      const src = c.toDataURL("image/jpeg", 0.8);
+      const c = document.createElement("canvas"), webp = c.toDataURL("image/webp").startsWith("data:image/webp"), k = Math.min(1, (webp ? 1400 : 800) / cv.width); c.width = Math.round(cv.width * k); c.height = Math.round(cv.height * k);
+      c.getContext("2d").drawImage(cv, 0, 0, c.width, c.height);   // see-through round the home (Safari only makes a PNG: smaller)
+      const src = c.toDataURL(webp ? "image/webp" : "image/png", 0.8);
       if (src.length < 900000) store.set("still", JSON.stringify({ key: key(), w, h, src }));
     },
   };
@@ -83,16 +83,24 @@ const ICON_CLOSE = '<path d="m6.5 6.5 11 11M17.5 6.5l-11 11"/>';
 // calibrating: MIRA learns the Wi-Fi of the empty home
 $("calibBtn").innerHTML = SVG('<path d="M3 11.2 12 3.5l9 7.7"/><path d="M5.5 9.2v11.3h13V9.2"/><path d="M8.5 13.5a5 5 0 0 1 7 0"/><circle cx="12" cy="16.8" r="1.2" fill="currentColor"/>');
 $("lgAp").innerHTML = AP_MARK;
+document.querySelector("#dispBtn .ico").innerHTML = SVG('<path d="m12 3.5 9 4.8-9 4.8-9-4.8z"/><path d="m3.6 12.4 8.4 4.4 8.4-4.4M3.6 16.3l8.4 4.4 8.4-4.4"/>');
+const TAB_ICON = {
+  rooms: '<path d="M4 4h16v16H4zM4 12h7M11 4v5M11 12v8M15.5 12H20"/>',
+  devices: '<path d="M4.5 9.5a11 11 0 0 1 15 0M7.5 13a6.6 6.6 0 0 1 9 0"/><circle cx="12" cy="17" r="1.6" fill="currentColor"/>',
+  events: '<path d="M9 6h11M9 12h11M9 18h11"/><path d="M4.5 6h.01M4.5 12h.01M4.5 18h.01" stroke-width="2.6"/>',
+  week: '<path d="M4 5.5h16v14H4zM4 10h16M8.5 3.5v3.5M15.5 3.5v3.5"/>',
+};
+for (const [k, d] of Object.entries(TAB_ICON)) document.querySelector(`.ptabs [data-p="${k}"] .ico`).innerHTML = SVG(d);
 $("panelClose").innerHTML = $("legendClose").innerHTML = SVG(ICON_CLOSE);
 $("setBtn").innerHTML = SVG('<path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/>');
 function applyTheme(t) {
   if (!THEMES.includes(t)) t = "auto";
   document.documentElement.dataset.theme = t;
   $("themeBtn").innerHTML = THEME_ICON[t];
-  $("themeBtn").title = "Theme: " + t;
+  $("themeBtn").title = "Theme: " + t; $("themeBtn").setAttribute("aria-label", "Theme: " + t); $("dmTheme").textContent = "Theme: " + { auto: "as the phone", light: "light", dark: "dark" }[t];
   const dark = t === "dark" || (t === "auto" && matchMedia("(prefers-color-scheme: dark)").matches);
   document.querySelectorAll('meta[name="theme-color"]').forEach((m) => {
-    m.content = t === "auto" ? (m.media.includes("dark") ? "#15191A" : "#FFFFFF") : dark ? "#15191A" : "#FFFFFF";
+    m.content = (t === "auto" ? m.media.includes("dark") : dark) ? "#14264A" : "#CDE4F7";   // the top of --sky: Android's status bar joins the page
   });
   if (window.live3dRetheme) setTimeout(window.live3dRetheme, 30);
   setTimeout(() => { drawLanes(); renderAll(); }, 30);
@@ -363,7 +371,8 @@ function renderRoomBar(d) {
 function fitRooms() {
   const box = $("roomBar"), n = box.querySelectorAll(".rm").length, w = box.clientWidth;
   if (!n || !w) return;
-  const most = Math.max(1, Math.floor(w / (matchMedia("(max-width: 999px)").matches ? 104 : 74)));
+  if (matchMedia("(max-width: 999px)").matches) { box.classList.remove("tight", "tighter"); return; }   // the sheet: a list
+  const most = Math.max(1, Math.floor(w / 74));
   const cols = Math.ceil(n / Math.ceil(n / most)), wide = w / cols;
   box.style.setProperty("--cols", cols);
   box.classList.toggle("tight", wide < 104); box.classList.toggle("tighter", wide < 86);
@@ -648,7 +657,7 @@ const PANELS = { devices: "Devices", events: "Events", week: "Week" };
 let panelFrom = null;                    // what opened it: the keyboard goes back there
 function showPanel(p) {
   if (!ptab) panelFrom = document.activeElement;
-  ptab = p; $("panel").hidden = false;
+  ptab = p; $("panel").hidden = false; document.body.classList.add("p-open");
   if (p !== "room" && selRoom) deselectRoom();
   $("panel").dataset.p = p; sizePanel();
   $("panelTitle").textContent = p === "room" ? selRoom : PANELS[p];
@@ -658,18 +667,32 @@ function showPanel(p) {
   if (p === "events") loadEvents(true);
   if (p === "week") loadHeatmap();
   renderAll();
+  MIRA.sheet.raise();
 }
 function closePanel() {
   if (!ptab) return;
   const inside = $("panel").contains(document.activeElement);
-  ptab = null; $("panel").hidden = true; deselectRoom(); paintTabs(); renderAll();
+  ptab = null; $("panel").hidden = true; document.body.classList.remove("p-open"); deselectRoom(); paintTabs(); renderAll();
   if (inside && panelFrom && panelFrom.isConnected) panelFrom.focus({ preventScroll: true });
 }
 function paintTabs() {
   document.querySelector(".app").classList.toggle("open", !!ptab);
-  document.querySelectorAll(".ptabs button").forEach((b) => b.setAttribute("aria-expanded", String(b.dataset.p === ptab)));
+  document.querySelectorAll(".ptabs button").forEach((b) => {
+    const cur = b.dataset.p === ptab || (b.dataset.p === "rooms" && (!ptab || ptab === "room"));
+    if (b.dataset.p !== "rooms") b.setAttribute("aria-expanded", String(cur));
+    if (cur) b.setAttribute("aria-current", "true"); else b.removeAttribute("aria-current");
+  });
 }
-document.querySelectorAll(".ptabs button").forEach((b) => (b.onclick = () => (ptab === b.dataset.p ? closePanel() : showPanel(b.dataset.p))));
+/* The tabs: on a computer they open and close the side panel. On the phone's sheet one of them is always
+ * the current one: the other tabs raise the sheet, and the current one, tapped again, raises or lowers it. */
+document.querySelectorAll(".ptabs button").forEach((b) => (b.onclick = () => {
+  const p = b.dataset.p, S = MIRA.sheet, cur = b.hasAttribute("aria-current");
+  if (!S.on()) return ptab === p ? closePanel() : showPanel(p);
+  if (cur && ptab !== "room") return S.to(S.at === "peek" ? "half" : "peek");
+  if (p === "rooms") closePanel(); else showPanel(p);
+  S.raise();
+}));
+paintTabs();
 $("panelClose").onclick = closePanel;
 // Esc closes what is on top first: a dialog, a menu, a search being typed, then the panel
 document.addEventListener("keydown", (e) => {
@@ -870,9 +893,11 @@ function paintTurn() {
   b.title = say; b.setAttribute("aria-label", say); b.classList.toggle("off", !turnOn);
 }
 $("turnBtn").onclick = () => { turnOn = !turnOn; store.set("turn", turnOn ? "on" : "off"); paintTurn(); if (window.live3dTurn) window.live3dTurn(turnOn); };
+$("dmTheme").onclick = () => $("themeBtn").click();
+$("dmLegend").onclick = () => { $("dispMenu").hidden = true; $("dispBtn").setAttribute("aria-expanded", "false"); $("infoBtn").click(); };
 $("infoBtn").onclick = () => { const open = $("legend").hidden; $("legend").hidden = !open; $("infoBtn").setAttribute("aria-expanded", String(open)); fitPop($("legend")); };
 
-document.addEventListener("pointerdown", (e) => { if (!$("legend").hidden && !e.target.closest("#legend, #infoBtn")) closeLegend(); });
+document.addEventListener("pointerdown", (e) => { if (!$("legend").hidden && !e.target.closest("#legend, #infoBtn, #dmLegend")) closeLegend(); });
 $("legendClose").onclick = () => { closeLegend(); $("infoBtn").focus(); };
 document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("legend").hidden) { closeLegend(); $("infoBtn").focus(); } });
 
@@ -1048,7 +1073,7 @@ function drawTime(cv, runs, { hours = false, bands = [], thin = 1 } = {}) {
   const r = devicePixelRatio || 1, lane = hours ? h - 20 : h, { start, end } = tlSpan(), X = (t) => ((t - start) / (end - start)) * w;
   cv.width = Math.round(w * r); cv.height = Math.round(h * r);
   const c = cv.getContext("2d"); c.scale(r, r);
-  c.fillStyle = css("--chip"); c.fillRect(0, 0, w, lane);
+  c.globalAlpha = 0.1; c.fillStyle = css("--fg"); c.fillRect(0, 0, w, lane); c.globalAlpha = 1;
   for (const [a, b] of bands) { c.fillStyle = css("--accent"); c.globalAlpha = 0.12; c.fillRect(X(Math.max(a, start)), 0, Math.max(2, X(b) - X(Math.max(a, start))), lane); c.globalAlpha = 1; }
   laneBars(c, runs, X, w, lane, lane, thin);
   if (!hours) return;

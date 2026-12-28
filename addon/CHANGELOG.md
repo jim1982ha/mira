@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.5.0
+
+- **A new look: glass over your home.** The plan fills the screen, in 2D and 3D, on a soft coloured
+  background; the buttons, menus and panels are clear glass with lit edges over it.
+- **On a phone, a sheet to pull up**, as in Apple Maps: the home's state and four tabs (Rooms,
+  Devices, Events, Week) at the bottom, the rooms as tiles. Drag it, flick it or tap its handle.
+  Android's Back closes it. Held sideways, and on a tablet, it is a card on the left.
+- **On a computer, the top bar is a row of separate pills**, and your home shows between them.
+- **Every button that opens a menu shows a small triangle**, which turns while the menu is open.
+- **Every button is large enough for a finger** (48 points, what Android asks; the iPhone asks 44).
+- **Text follows the size chosen on your iPhone**, and the glass turns solid when the phone is set to
+  less transparency or more contrast.
+
 ## 0.4.7
 
 - **The wall view wastes no space.** In 3D and Visit the home now fills the whole screen, up to

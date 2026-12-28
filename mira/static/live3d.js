@@ -258,7 +258,7 @@ function build() {
   scene.fog = new THREE.Fog(theme.bg, 30, 90);
 
   // ground
-  const ground = new THREE.Mesh(new THREE.CircleGeometry(60, 64), new THREE.MeshBasicMaterial({ color: theme.bg, toneMapped: false }));   // the page's own colour: no edge around the home
+  const ground = new THREE.Mesh(new THREE.CircleGeometry(60, 64), new THREE.MeshBasicMaterial({ color: theme.bg, toneMapped: false, colorWrite: false }));   // hides what is under it, and lets the page's own colours through (app.css --sky)
   ground.rotation.x = -Math.PI / 2; ground.position.y = -0.06; ground.userData.ground = true; g.add(ground);
   const grid = new THREE.GridHelper(80, 80, theme.line, theme.line);
   grid.position.y = -0.03;
@@ -1157,9 +1157,10 @@ function resize() {
   labels.setSize(r.width, r.height);
   camera.aspect = r.width / r.height;
   camera.fov = visit.ready ? 51.6 : r.width < 600 ? 55 : 42;       // a visit: VESTA's 0.9 rad
-  // the wall view writes over the top of the picture: the middle of the view is the middle of what is left
-  const bar = document.body.classList.contains("wall") && !visit.ready ? document.querySelector("body > .top").getBoundingClientRect().bottom - r.top : 0;
-  if (bar > 0) camera.setViewOffset(r.width, r.height, 0, -bar / 2, r.width, r.height); else camera.clearViewOffset();
+  // the glass covers the picture's edges (sheet.js): the middle of the view is the middle of what is left, and what fitted still fits
+  const V = window.MIRA.cover, dx = V.right - V.left, dy = V.bottom - V.top;
+  if (!visit.ready && (dx || dy)) camera.setViewOffset(r.width, r.height, dx / 2, dy / 2, r.width, r.height); else camera.clearViewOffset();
+  if (!visit.ready && r.width >= 600) camera.fov = 2 * Math.atan(Math.tan(camera.fov * Math.PI / 360) * r.height / Math.max(120, r.height - V.top - V.bottom)) * 180 / Math.PI;
   camera.updateProjectionMatrix();
 }
 
@@ -1204,7 +1205,7 @@ renderer.domElement.addEventListener("pointerup", (e) => {
   const hit = ray.intersectObjects(Object.values(world.rooms).map((R) => R.floor))[0];
   if (hit && window.onRoomPick) window.onRoomPick(hit.object.userData.zone);
 });
-new ResizeObserver(resize).observe(host);
+new ResizeObserver(resize).observe(host); addEventListener("mira:cover", resize);
 resize();
 requestAnimationFrame(frame);
 if (window.__lastPresence) window.live3dUpdate(window.__lastPresence);

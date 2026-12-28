@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>MIRA</title>
 <meta name="description" content="MIRA: Motion & Indoor Radio Analytics. Device-free room presence from your UniFi Dream Router">
-<meta name="theme-color" media="(prefers-color-scheme: light)" content="#FFFFFF">
-<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#15191A">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#CDE4F7">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#14264A">
 <meta name="color-scheme" content="light dark">
 <!-- behind a password (a proxy's access list) the manifest needs it too, else the browser can't install MIRA -->
 <link rel="manifest" href="manifest.webmanifest" crossorigin="use-credentials">
@@ -57,7 +57,7 @@ try{const t=localStorage.getItem('mira.theme');if(['auto','light','dark'].includ
 <body>
 <header class="top">
   <div class="calwrap brandwrap">
-    <button id="infoBtn" class="brand" aria-expanded="false" aria-controls="legend" title="What the drawing means"><img src="favicon.svg" alt="" width="26" height="26"><span class="name">MIRA</span></button>
+    <button id="infoBtn" class="brand opens" aria-expanded="false" aria-controls="legend" title="What the drawing means"><img src="favicon.svg" alt="" width="26" height="26"><span class="name">MIRA</span></button>
     <div id="legend" class="menu legend" hidden>
       <button id="legendClose" class="btn bare icon" aria-label="Close" title="Close (Esc)"></button>
       <h3>Reading the plan</h3>
@@ -80,39 +80,43 @@ try{const t=localStorage.getItem('mira.theme');if(['auto','light','dark'].includ
   </div>
   <div class="pair" id="floorSeg" role="group" aria-label="Floor" hidden></div>
   <span class="grow"></span>
-  <button id="wallReplay" class="btn bare"></button>
+  <button id="wallReplay" class="btn bare" aria-label="Replay"></button>
   <div id="wallBar" class="wallbar" role="group" aria-label="Replay" hidden>
-    <button id="wallRew" class="btn bare icon"></button>
-    <button id="wallPlay" class="btn bare icon"></button>
+    <button id="wallRew" aria-label="Back 5 minutes" class="btn bare icon"></button>
+    <button id="wallPlay" aria-label="Play" class="btn bare icon"></button>
     <canvas id="wallStrip" tabindex="0" role="slider" aria-label="Replay time. Left and right arrows move by 5 minutes."></canvas>
     <span id="wallWhen" class="mut"></span>
     <button id="wallLive" class="btn">Back to live</button>
   </div>
   <button id="installBtn" class="btn" hidden aria-label="Install app">Install</button>
-  <nav class="seg ptabs" aria-label="Side panel">
-    <button data-p="devices" aria-expanded="false" aria-controls="panel">Devices<span id="devBadge" class="badge bad" hidden></span></button>
-    <button data-p="events" aria-expanded="false" aria-controls="panel">Events<span id="evBadge" class="badge" hidden></span></button>
-    <button data-p="week" aria-expanded="false" aria-controls="panel">Week</button>
+  <nav class="seg ptabs" aria-label="Sections">
+    <button data-p="rooms" class="p-only" aria-controls="sheet"><span class="ico"></span>Rooms</button>
+    <button data-p="devices" aria-expanded="false" aria-controls="panel"><span class="ico"></span>Devices<span id="devBadge" class="badge bad" hidden></span></button>
+    <button data-p="events" aria-expanded="false" aria-controls="panel"><span class="ico"></span>Events<span id="evBadge" class="badge" hidden></span></button>
+    <button data-p="week" aria-expanded="false" aria-controls="panel"><span class="ico"></span>Week</button>
   </nav>
-  <i class="vr"></i>
+  <div class="tools">
   <div class="dispwrap">
-    <button id="dispBtn" class="btn" aria-expanded="false" aria-controls="dispMenu" title="What the floor plan shows">Display</button>
+    <button id="dispBtn" class="btn opens" aria-expanded="false" aria-controls="dispMenu" title="What the floor plan shows"><span class="ico"></span><span class="txt">Display</span></button>
     <div id="dispMenu" class="menu right" hidden>
       <label class="dm-row dm-top"><span><b>Home only</b><small>just your home to look around: no devices or detection</small></span><input id="plainChk" type="checkbox" class="st-switch"></label>
       <label class="dm-row"><span><b>Room names</b><small id="roomsSub">with their state, and the access point tags</small></span><input id="roomsChk" type="checkbox" class="st-switch"></label>
       <label class="dm-row"><span><b>Device names</b><small>the name next to each device</small></span><input id="namesChk" type="checkbox" class="st-switch"></label>
       <label class="dm-row"><span><b>Waves</b><small>the Wi-Fi signal paths</small></span><input id="wavesChk" type="checkbox" class="st-switch"></label>
+      <div class="dm-more"><button id="dmTheme" type="button" class="mi">Theme</button><button id="dmLegend" type="button" class="mi">What the drawing means</button></div>
     </div>
   </div>
-  <button id="turnBtn" class="btn bare icon" hidden></button>
-  <i class="vr"></i>
+  <button id="turnBtn" aria-label="The 3D view turning by itself" class="btn bare icon" hidden></button>
+  <button id="wallBtn" class="btn bare icon" aria-label="Wall view" title="Wall view"></button>
+  </div>
+  <div class="sys">
   <div class="calwrap topcal">
-    <button id="calibBtn" class="btn bare icon" aria-expanded="false" aria-controls="calibMenu" aria-label="Calibrate" title="Calibrate"></button>
+    <button id="calibBtn" class="btn bare icon opens" aria-expanded="false" aria-controls="calibMenu" aria-label="Calibrate" title="Calibrate"></button>
     <div id="calibMenu" class="menu right" hidden></div>
   </div>
   <button id="themeBtn" class="btn bare icon" aria-label="Theme" title="Theme"></button>
   <button id="setBtn" class="btn bare icon" aria-label="Settings" title="Settings: devices, floor plan, detection"></button>
-  <button id="wallBtn" class="btn bare icon" aria-label="Wall view" title="Wall view"></button>
+  </div>
 </header>
 <div id="offline" class="banner bad" hidden>Can't reach MIRA. Showing the last data received.</div>
 <div id="error" class="banner bad" hidden></div>
@@ -122,26 +126,14 @@ try{const t=localStorage.getItem('mira.theme');if(['auto','light','dark'].includ
 </div>
 
 <main class="app">
+  <div id="sheet">
+    <button id="grab" type="button" class="p-only" aria-controls="sheet"><i></i></button>
   <section class="say" aria-label="Who is where">
     <div><h1 id="sayTitle" aria-live="polite">&nbsp;</h1><p id="sayDetail"></p><button id="statusPill" class="link notice" hidden></button></div>
     <time id="wallClock"></time>
   </section>
-
-  <section class="stage" aria-label="Floor plan">
-    <div class="planbox">
-      <canvas id="live" aria-label="Live floor plan. Tap a room for details."></canvas>
-      <div id="live3d" hidden></div>
-      <div id="replayTag" class="replaytag" hidden></div>
-      <div id="visit" class="visit" hidden>
-        <button id="visitRoom" type="button" class="visit-room"><b></b><span></span></button>
-        <p id="visitHint" hidden></p>
-        <div id="stick" class="stick" role="img" aria-label="Joystick: drag it to walk. With a keyboard: the arrow keys."><i></i></div>
-      </div>
-    </div>
-  </section>
-
   <section class="timeline" aria-label="Timeline and replay">
-    <button id="playBtn" class="play"></button>
+    <button id="playBtn" aria-label="Play" class="play"></button>
     <button id="liveBtn" class="play live" aria-label="Back to live" title="Back to live" disabled></button>
     <div class="tlane"><canvas id="lanes" tabindex="0" role="slider" aria-label="Replay time, the whole home. Left and right arrows move by 5 minutes." aria-valuetext="Live"></canvas></div>
     <select id="tlRange" aria-label="Timeline range"><option value="6">6 h</option><option value="24">24 h</option></select>
@@ -176,6 +168,21 @@ try{const t=localStorage.getItem('mira.theme');if(['auto','light','dark'].includ
       </section>
     </div>
   </aside>
+  </div>
+
+  <section class="stage" aria-label="Floor plan">
+    <div class="planbox">
+      <canvas id="live" aria-label="Live floor plan. Tap a room for details."></canvas>
+      <div id="live3d" hidden></div>
+      <div id="replayTag" class="replaytag" hidden></div>
+      <div id="visit" class="visit" hidden>
+        <button id="visitRoom" type="button" class="visit-room"><b></b><span></span></button>
+        <p id="visitHint" hidden></p>
+        <div id="stick" class="stick" role="img" aria-label="Joystick: drag it to walk. With a keyboard: the arrow keys."><i></i></div>
+      </div>
+    </div>
+  </section>
+
 </main>
 
 <dialog id="setDlg" class="setdlg" aria-label="Settings" tabindex="-1" autofocus>
@@ -240,19 +247,19 @@ try{const t=localStorage.getItem('mira.theme');if(['auto','light','dark'].includ
         <button id="peUndo" class="btn" title="Undo (Ctrl + Z)" disabled>Undo</button>
         <button id="peRedo" class="btn" title="Redo (Ctrl + Shift + Z)" disabled>Redo</button>
         <button id="peRuler" class="btn" aria-pressed="false" title="Set the plan's scale from a known distance">Set scale</button>
-        <div class="calwrap"><button id="peDispBtn" class="btn" aria-expanded="false" aria-controls="peDispMenu" title="What the plan shows">Display ▾</button>
+        <div class="calwrap"><button id="peDispBtn" class="btn opens" aria-expanded="false" aria-controls="peDispMenu" title="What the plan shows">Display</button>
           <div id="peDispMenu" class="menu right" hidden>
             <label class="dm-row"><span><b>Room names</b><small>each room's label</small></span><input id="peRoomsChk" type="checkbox" class="st-switch"></label>
             <label class="dm-row"><span><b>Device names</b><small>a device you point at or pick keeps its name</small></span><input id="peNamesChk" type="checkbox" class="st-switch"></label>
             <label class="dm-row"><span><b>Other floors</b><small>devices of the other floors, faded</small></span><input id="peAwayChk" type="checkbox" class="st-switch"></label>
           </div></div>
-        <div class="calwrap"><button id="peFloorMore" class="btn" aria-expanded="false" aria-controls="peFloorMenu">Floors ▾</button>
+        <div class="calwrap"><button id="peFloorMore" class="btn opens" aria-expanded="false" aria-controls="peFloorMenu">Floors</button>
           <div id="peFloorMenu" class="menu right" hidden>
             <button type="button" class="mi" data-act="addfloor">Add a floor<small>with its own picture and rooms</small></button>
             <button type="button" class="mi" data-act="rename">Rename the floor shown</button>
             <button type="button" class="mi danger" data-act="delfloor">Remove the floor shown<small>with its rooms and picture</small></button>
           </div></div>
-        <div class="calwrap"><button id="peImportMore" class="btn" aria-expanded="false" aria-controls="peImportMenu">Import ▾</button>
+        <div class="calwrap"><button id="peImportMore" class="btn opens" aria-expanded="false" aria-controls="peImportMenu">Import</button>
           <div id="peImportMenu" class="menu right" hidden>
             <div class="mh" id="peAssets"></div>
             <button type="button" class="mi" data-act="pic">Import a picture<small>PNG, JPEG or WebP of the plan</small></button>
@@ -337,7 +344,7 @@ try{const t=localStorage.getItem('mira.theme');if(['auto','light','dark'].includ
       <p class="lead">Everything MIRA knows about your home in one file, to keep or to move to another MIRA.</p>
       <div class="blk"><h3 class="band">Save a copy</h3>
         <div class="st-item"><span class="st-txt"><b>Include history</b><small>the timeline, events and week view</small></span>
-          <span class="st-ctl"><input id="bkHistory" type="checkbox" class="st-switch" checked aria-label="Include history"></span></div>
+          <label class="st-ctl tapbox"><input id="bkHistory" type="checkbox" class="st-switch" checked aria-label="Include history"></label></div>
         <div class="st-item"><span class="st-txt"><b>Download a backup</b><small>Devices, rooms, sensors, phones, detection settings, addresses, the floor plan with its image or 3D model,
           and the calibration, in one .zip file. Passwords and tokens are not in it: they stay in <span class="secrets-at">the .env file</span>.</small></span>
           <span class="st-ctl"><a id="bkExport" class="btn" href="api/export" download>Download</a></span></div></div>
@@ -381,6 +388,7 @@ try{const t=localStorage.getItem('mira.theme');if(['auto','light','dark'].includ
 <script src="v/__SHELL_HASH__/common.js"></script>
 <script src="v/__SHELL_HASH__/layout.js"></script>
 <script src="v/__SHELL_HASH__/live.js"></script>
+<script src="v/__SHELL_HASH__/sheet.js"></script>
 <script src="v/__SHELL_HASH__/app.js"></script>
 <script src="v/__SHELL_HASH__/planedit.js"></script>
 <script src="v/__SHELL_HASH__/settings.js"></script>
