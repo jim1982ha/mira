@@ -233,7 +233,8 @@ down, or Android's Back, to close it. The round buttons on the right are the **D
 3D view's slow turn and the wall view. Text follows the size set on the phone, and the glass turns
 solid when the phone asks for less transparency or more contrast.
 
-On a computer, drag the left edge of the side panel to resize it.
+On a computer, the bar at the bottom is the timeline; its **Rooms** button shows every room under it, and
+hides them again. They start hidden. Drag the left edge of the side panel to resize it.
 
 **Wall view** (the last button of the top bar): the home's state in large letters
 ("Movement", "In use", "All quiet", "Nobody is home") with the rooms under it, the time and

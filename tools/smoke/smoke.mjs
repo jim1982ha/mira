@@ -44,6 +44,8 @@ try {
   await page.setViewport({ width: 1440, height: 900 });
   await page.goto(url, { waitUntil: "load" }); await wait(5000);
   await shot("1-live");
+  if (await js(() => document.querySelector(".rooms").checkVisibility())) errs.push("the rooms bar should start hidden");
+  await js(() => document.getElementById("roomsBtn").click()); await wait(700); await shot("1-live-rooms");
   await js(() => document.querySelector(".rm")?.click()); await wait(2000);
   await shot("2-room");
   await js(() => document.querySelector('.ptabs [data-p="devices"]').click()); await wait(800);

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.2
+
+- **On a computer, the bottom bar is only the timeline**, so your home has more room. Its new
+  **Rooms** button shows every room under it, and hides them again. The rooms start hidden each time
+  the page opens.
+
 ## 0.5.1
 
 - **On a computer, your home no longer covers the timeline, the rooms and the headline**, and clicks

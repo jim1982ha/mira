@@ -378,6 +378,13 @@ function fitRooms() {
   box.classList.toggle("tight", wide < 104); box.classList.toggle("tighter", wide < 86);
 }
 new ResizeObserver(() => { fitRooms(); drawRoomLanes(); }).observe($("roomBar"));
+/* A computer: the rooms are put away under the timeline each time the page opens, and this button brings
+ * them out (app.css .rooms-on). A phone has them in its sheet. */
+$("roomsBtn").onclick = () => {
+  const on = document.body.classList.toggle("rooms-on");
+  $("roomsBtn").setAttribute("aria-expanded", String(on));
+  $("roomsBtn").title = on ? "Hide the rooms" : "Show every room under the timeline";
+};
 
 /* Stretches of time standing on the line `y`: full height while a room is in use, and over it, half as
  * high, its movement (someone who moves is there too), so it reads without colour. All the green
