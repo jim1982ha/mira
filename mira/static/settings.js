@@ -11,15 +11,15 @@
   const anyDirty = () => dirty || planDirty();
   let secretsAt = "the .env file";   // where passwords live: .env (Docker) or the add-on's options
   let MAC = "", ENT = "";   // input patterns, sent by the server (mira/options.py PATTERNS)
-  let said = false;                                            // a message stands in place of "No changes"
+  let said = false;                                            // a message stands in the bar
   const say = (t, bad) => { said = !!t; $("stMsg").textContent = t || ""; $("stMsg").classList.toggle("bad", !!bad); paintBar(); };
   addEventListener("mira:plan", () => { said = false; paintBar(); });   // the plan editor changed something
-  /* In the top bar: whether something waits for Save, and its two buttons. */
+  /* In the top bar, only while there is something to say: what waits for Save, and its two buttons. */
   let saving = false;
   function paintBar() {
     const d = anyDirty(), can = planDirty() || (dirty && cfg && cfg.writable);     // the plan saves even when config.yaml is read-only
-    if (!said) $("stMsg").textContent = d ? "Unsaved changes" : "No changes";
-    $("stMsg").classList.toggle("quiet", !said);                // a phone has no room for these two: the buttons tell
+    if (!said) $("stMsg").textContent = d ? "Unsaved changes" : "";
+    $("setBar").hidden = !dlg.open || !(said || d);
     $("stSave").disabled = saving || !can; $("stCancel").disabled = saving || !d;
   }
 
@@ -474,7 +474,7 @@
       return;
     }
     render(); show(tab || ((cfg.devices || []).length ? "devices" : "find"));   // no devices yet: start by finding some
-    if (!dlg.open) dlg.showModal();
+    if (!dlg.open) enter();
     clearInterval(bar); bar = setInterval(paintBar, 700);      // the plan editor's changes too
     loadEntities();
   }
@@ -568,15 +568,46 @@
     } catch (err) { box.className = "box bad"; box.textContent = err.message; bkData = null; }
   });
   const leave = async () => { if (!anyDirty() || await askMira("Discard your changes?", { ok: "Discard", cancel: "Keep editing", danger: true })) dlg.close(); };
-  $("stBack").onclick = leave;
-  dlg.addEventListener("cancel", (e) => { if (anyDirty()) { e.preventDefault(); leave(); } });
-  dlg.addEventListener("close", () => clearInterval(bar));
+  /* Settings is a page under the one top bar of MIRA: the logo and the last buttons stand where they always do, and
+   * what only serves the plan steps aside. So the window is not modal; what lies under it is put to sleep instead. */
+  const head = document.querySelector("body > .top"), under = document.querySelectorAll("body > main, body > .banner");
+  function enter() {
+    dlg.show(); document.body.classList.add("in-set"); under.forEach((e) => { e.inert = true; }); setBtnSays(true); watchBack(); paintBar();
+  }
+  const gear = $("setBtn").innerHTML;
+  function setBtnSays(on) {                                     // the button that opened Settings is the way back
+    const b = $("setBtn"), say = on ? "Back to the plan" : "Settings";
+    b.innerHTML = on ? `<span>‹ Back<span class="wide"> to the plan</span></span>` : gear; b.setAttribute("aria-label", say); b.title = on ? "Back to the plan (Esc)" : "Settings: devices, floor plan, detection";
+  }
+  dlg.addEventListener("close", () => {
+    clearInterval(bar); document.body.classList.remove("in-set"); under.forEach((e) => { e.inert = false; }); setBtnSays(false); said = false; paintBar();
+    if (back) { const b = back; back = null; b.onclose = null; b.destroy(); }
+  });
+  head.addEventListener("click", (e) => {                       // the logo leads home
+    if (dlg.open && e.target.closest("#infoBtn")) { e.stopPropagation(); leave(); }
+  }, true);
+  // Esc leaves, once nothing lies over the page; Android's Back too
+  let menuWas = false, back = null;
+  const asked = () => document.querySelector("dialog[open]:not(#setDlg)");
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape" || !dlg.open || asked()) return;
+    menuWas = !!document.querySelector(".menu:not([hidden]), .suggest");
+    e.preventDefault();                                         // else Esc would also close the page through the watcher below, whatever took the key
+  }, true);
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && dlg.open && !asked() && !menuWas) leave();
+  });
+  function watchBack() {
+    if (back || !window.CloseWatcher) return;
+    try { back = new CloseWatcher(); back.onclose = async () => { back = null; await leave(); if (dlg.open) watchBack(); }; } catch (e) { back = null; }
+  }
   // Discard: back to what is saved, on the same section
   $("stCancel").onclick = async () => {
     if (!(await askMira("Discard your changes?", { ok: "Discard", cancel: "Keep editing", danger: true }))) return;
     if (plan()) plan().discard();
     await open(cur); said = false; paintBar();
   };
+  const saidSaved = () => { say("Saved."); setTimeout(() => { if ($("stMsg").textContent === "Saved.") say(""); }, 4000); };
   const busy = (on) => { saving = on; paintBar(); };
 
   $("stSave").onclick = async () => {
@@ -592,7 +623,7 @@
       const ok = await plan().save();
       busy(false);
       if (!ok) { say("The floor plan was not saved.", true); show("plan"); return; }
-      say("Saved.");
+      saidSaved();
     }
     if (!dirty || !(cfg && cfg.writable)) return;
     busy(true); say("Saving…");
@@ -608,14 +639,14 @@
         if (s && s.config_version >= want) {
           if (s.error && s.error.startsWith("New settings")) throw new Error(s.error);
           if (window.onPresence) window.onPresence(s);
-          dirty = false; await open(cur); say("Saved."); return;
+          dirty = false; await open(cur); saidSaved(); return;
         }
       }
       dirty = false; say("Saved. MIRA is still applying the change.");
     } catch (e) { say(e.message, true); } finally { busy(false); }
   };
 
-  $("setBtn").onclick = () => open();
+  $("setBtn").onclick = () => (dlg.open ? leave() : open());
   if (new URLSearchParams(location.search).has("editplan")) setTimeout(() => open("plan"), 400);
   window.addEventListener("mira:find-devices", () => open("find"));
   if ($("stEditDevs")) $("stEditDevs").onclick = () => open("devices");

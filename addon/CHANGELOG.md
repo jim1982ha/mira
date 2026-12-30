@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.6.5
+
+- **One top bar everywhere**: in Settings the logo, the theme button and the way back stand where
+  they stand on the plan, and the name spells out what MIRA stands for. What only serves the plan
+  steps aside, and Discard and Save show only when something changed.
+- **Settings pages no longer repeat their name**: the menu on the left already says it.
+- **Settings are clear glass**, by day and by night: the waves show through its menu and cards.
+- **In the floor plan editor, the Devices / Rooms switch heads the panel it changes**, and the tools
+  sit right above the plan. Undo and Redo are icons.
+
 ## 0.6.4
 
 - **In the dark theme, buttons stand out**: lit from above with a soft gradient and a clear rim,

@@ -257,7 +257,7 @@ The sliders button opens **Settings**, a page of its own: every WiFi device by r
 (click one for its name, room and optional radar / CSI sensor), phones, the floor
 plan, and detection settings (calibration, how long a room stays occupied,
 threshold, source, poll interval, history). **Save** and **Discard** in the top bar
-wake up when something changed; *Back to the plan* leaves.
+wake up when something changed; *Back to the plan*, or the logo, leaves.
 Saving rewrites `config.yaml` (the old one is kept as `config.yaml.bak`) and
 Mira reloads in a few seconds, without a restart, and keeps what it learnt
 live: a calibration in progress carries on, rooms stay as they were, and the

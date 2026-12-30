@@ -103,6 +103,7 @@ function applyTheme(t) {
   });
   if (window.live3dRetheme) setTimeout(window.live3dRetheme, 30);
   setTimeout(() => { drawLanes(); renderAll(); }, 30);
+  dispatchEvent(new Event("mira:theme"));
 }
 $("themeBtn").onclick = () => {
   const t = THEMES[(THEMES.indexOf(document.documentElement.dataset.theme) + 1) % 3];

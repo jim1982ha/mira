@@ -1016,6 +1016,7 @@
       return true;
     } catch (err) { say("Couldn't save: " + err.message, true); return false; }
   }
+  addEventListener("mira:theme", () => { if (on() && ed) draw(); });
   if (setDlg) setDlg.addEventListener("close", () => { clearInterval(poll); ed = null; });
   window.MIRA_PLAN = {
     show: () => { if (!ed) open(); else requestAnimationFrame(resize); },   // the tab is shown

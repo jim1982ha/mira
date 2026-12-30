@@ -4,7 +4,7 @@
 //   cd tools/smoke && npm install      (once)
 //   node smoke.mjs [screenshot dir]     MIRA_URL overrides the address
 //
-// It only looks: it opens Settings and leaves with Back to the plan, and never presses Save,
+// It only looks: it opens Settings and leaves with the same button, and never presses Save,
 // Calibrate or anything else that acts on the home.
 //
 // Firefox on this machine is the snap: it can't read /tmp, so its profile lives under
@@ -76,7 +76,16 @@ try {
     await shot(`7-settings-${tab}`);
     if (tab === "plan" && await js(() => { const side = document.querySelector(".pe-side").getBoundingClientRect(); return [...document.querySelectorAll("#peDevHome .pe-foot .btn")].some((b) => b.getBoundingClientRect().bottom > side.bottom - 8); })) errs.push("plan editor: the buttons under the device list are cut off");
   }
-  await js(() => document.getElementById("stBack").click());
+  // the one top bar: the logo and the last button stand where they stand on the live page, and only what serves Settings is left
+  const bar = () => js(() => [document.getElementById("infoBtn").getBoundingClientRect().left, document.querySelector(".sys").getBoundingClientRect().right, document.getElementById("setBtn").getBoundingClientRect().top].map(Math.round).join());
+  const inSet = await bar(); if (await js(() => [...document.querySelectorAll(".ptabs, #viewSeg, #dispBtn, #calibBtn")].some((e) => e.checkVisibility()))) errs.push("the plan's own menus show in Settings");
+  await js(() => document.getElementById("setBtn").click()); await wait(500);
+  if (await js(() => document.getElementById("setDlg").open)) errs.push("the button of the top bar did not lead out of Settings");
+  if (await bar() !== inSet) errs.push(`the top bar moves between Settings (${inSet}) and the plan (${await bar()})`);
+  await js(() => document.getElementById("setBtn").click()); await wait(1200);
+  await js(() => document.querySelector('[data-st="plan"]').click()); await page.setViewport({ width: 1000, height: 700 }); await wait(500);
+  if (await js(() => !document.querySelector(".pe-side #peMode") || document.querySelector(".pe-bar").offsetHeight > 70)) errs.push("plan editor: the switch left its panel, or the tools take two rows");
+  await js(() => document.getElementById("setBtn").click());
   await page.setViewport({ width: 390, height: 844 }); await wait(2500);
   await shot("8-phone");
   await js(() => MIRA.sheet.to("half")); await wait(700); await shot("8-phone-half");

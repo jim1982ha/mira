@@ -57,7 +57,7 @@ try{const t=localStorage.getItem('mira.theme');if(['auto','light','dark'].includ
 <body>
 <header class="top">
   <div class="calwrap brandwrap">
-    <button id="infoBtn" class="brand opens" aria-expanded="false" aria-controls="legend" title="What the drawing means"><img src="favicon.svg" alt="" width="26" height="26"><span class="name">MIRA</span></button>
+    <button id="infoBtn" class="brand opens" aria-expanded="false" aria-controls="legend" title="What the drawing means"><img src="favicon.svg" alt="" width="26" height="26"><span class="name">MIRA</span><span class="name name-full"><b>M</b>otion &amp; <b>I</b>ndoor <b>R</b>adio <b>A</b>nalytics</span></button>
     <div id="legend" class="menu legend" hidden>
       <button id="legendClose" class="btn bare icon" aria-label="Close" title="Close (Esc)"></button>
       <h3>Reading the plan</h3>
@@ -95,6 +95,11 @@ try{const t=localStorage.getItem('mira.theme');if(['auto','light','dark'].includ
     <button id="wallLive" class="btn">Back to live</button>
   </div>
   <button id="installBtn" class="btn" hidden aria-label="Install app">Install</button>
+  <div id="setBar" class="setbar" hidden>
+    <span id="stMsg" class="st-msg" role="status"></span>
+    <button id="stCancel" class="btn" disabled>Discard</button>
+    <button id="stSave" class="btn primary" disabled>Save</button>
+  </div>
   <div class="tools">
   <div class="dispwrap">
     <button id="dispBtn" class="btn opens" aria-expanded="false" aria-controls="dispMenu" title="What the floor plan shows"><span class="ico"></span><span class="txt">Display</span></button>
@@ -194,16 +199,6 @@ try{const t=localStorage.getItem('mira.theme');if(['auto','light','dark'].includ
 </main>
 
 <dialog id="setDlg" class="setdlg" aria-label="Settings" tabindex="-1" autofocus>
-  <header class="top">
-    <div class="brand"><img src="favicon.svg" alt="" width="26" height="26"><span class="name"><b>M</b>otion &amp; <b>I</b>ndoor <b>R</b>adio <b>A</b>nalytics</span></div>
-    <div class="actions">
-      <span id="stMsg" class="st-msg" role="status"></span>
-      <button id="stCancel" class="btn" disabled>Discard</button>
-      <button id="stSave" class="btn primary" disabled>Save</button>
-      <i class="vr"></i>
-      <button id="stBack" class="btn" aria-label="Back to the plan"><span>Back<span class="wide"> to the plan</span></span></button>
-    </div>
-  </header>
   <div id="stRo" class="banner" hidden></div>
   <div class="st-main">
   <nav class="st-tabs" role="tablist" aria-label="Settings sections">
@@ -215,9 +210,8 @@ try{const t=localStorage.getItem('mira.theme');if(['auto','light','dark'].includ
     <span id="stVer" class="st-ver"></span>
   </nav>
   <div class="st-body">
-    <section data-stp="devices">
-      <div class="st-head"><h2>Devices<button type="button" class="help" aria-label="About the devices" aria-expanded="false"></button><span class="help-text" hidden>What watches each room: Wi-Fi devices, and motion or presence sensors. <span class="st-ha">HA</span> marks a name or room that comes from Home Assistant: change it there and MIRA follows within 10 minutes.<span data-iconkey="wifi presence motion csi ok"></span>A word instead of the tick says what is wrong.</span></h2>
-        <span class="st-btns"><button id="stAddDev" class="btn">Add device</button><button id="stAddSen" class="btn">Add sensor</button><button id="stFindDev" class="btn primary">Find devices</button></span></div>
+    <section data-stp="devices" aria-label="Devices">
+      <div class="st-head st-acts"><span class="st-btns"><button type="button" class="help" aria-label="About the devices" aria-expanded="false"></button><span class="help-text" hidden>What watches each room: Wi-Fi devices, and motion or presence sensors. <span class="st-ha">HA</span> marks a name or room that comes from Home Assistant: change it there and MIRA follows within 10 minutes.<span data-iconkey="wifi presence motion csi ok"></span>A word instead of the tick says what is wrong.</span><button id="stAddDev" class="btn">Add device</button><button id="stAddSen" class="btn">Add sensor</button><button id="stFindDev" class="btn primary">Find devices</button></span></div>
       <div id="stDevices"></div>
       <section class="blk"><h3 class="band">Phones<button type="button" class="help" aria-label="About phones" aria-expanded="false"></button><span class="help-text" hidden>They say whether someone is home. Turn off the private Wi-Fi address on each phone.</span><button id="stAddPhone" class="btn">Add phone</button></h3>
         <div id="stPhones" data-empty="No phone yet. Phones say whether someone is home."></div></section>
@@ -233,24 +227,23 @@ try{const t=localStorage.getItem('mira.theme');if(['auto','light','dark'].includ
       <div id="fdList"></div>
       <datalist id="fdRooms"></datalist>
     </section>
-    <section data-stp="detection" hidden>
-      <h2>Detection<button type="button" class="help" aria-label="About detection" aria-expanded="false"></button><span class="help-text" hidden>How MIRA decides that a room is in use. The usual values suit most homes.</span></h2>
+    <section data-stp="detection" aria-label="Detection" hidden>
       <div class="blk"><h3 class="band">Calibration</h3>
         <div class="st-item"><span class="st-txt"><span class="nm-i"><b>Learn the empty home</b><button type="button" class="help" aria-label="About learn the empty home" aria-expanded="false"></button><span class="help-text" hidden>Leave the rooms empty, from 10 minutes to 12 hours, so MIRA learns their quiet signal. Do it again after moving furniture or devices.</span></span></span>
           <span class="st-ctl st-btns"><select id="stCalRoom" aria-label="What to calibrate"></select><button id="stCalGo" type="button" class="btn">Calibrate</button></span></div></div>
       <div id="stOpts"></div>   <!-- drawn from the settings table (mira/options.py) -->
     </section>
-    <section data-stp="plan" class="pe-embed" hidden>
+    <section data-stp="plan" class="pe-embed pe-body" hidden>
+      <div class="pe-main">
       <div class="pe-bar">
         <input id="peFile" type="file" accept="image/png,image/jpeg,image/webp" hidden>
         <input id="peGlb" type="file" accept=".glb,model/gltf-binary" hidden>
-        <div class="pair" id="peMode" role="group" aria-label="What to edit"><button data-mode="devices" aria-pressed="true">Devices</button><button data-mode="rooms" aria-pressed="false">Rooms</button></div>
         <div id="peFloors" class="pair pe-floors" role="group" aria-label="Floor" hidden></div>
         <span class="grow"></span>
         <div class="pe-tools">
-        <button id="peUndo" class="btn" title="Undo (Ctrl + Z)" disabled><span class="ico"></span>Undo</button>
-        <button id="peRedo" class="btn" title="Redo (Ctrl + Shift + Z)" disabled><span class="ico"></span>Redo</button>
-        <button id="peRuler" class="btn" aria-pressed="false" title="Set the plan's scale from a known distance"><span class="ico"></span>Set scale</button>
+        <button id="peUndo" class="btn" title="Undo (Ctrl + Z)" aria-label="Undo" disabled><span class="ico"></span>Undo</button>
+        <button id="peRedo" class="btn" title="Redo (Ctrl + Shift + Z)" aria-label="Redo" disabled><span class="ico"></span>Redo</button>
+        <button id="peRuler" class="btn" aria-pressed="false" aria-label="Set scale" title="Set the plan's scale from a known distance"><span class="ico"></span>Set scale</button>
         <div class="calwrap"><button id="peDispBtn" class="btn opens" aria-expanded="false" aria-controls="peDispMenu" title="What the plan shows"><span class="ico"></span>Display</button>
           <div id="peDispMenu" class="menu right" hidden>
             <label class="dm-row"><span><b>Room names</b><small>each room's label</small></span><input id="peRoomsChk" type="checkbox" class="st-switch"></label>
@@ -276,7 +269,6 @@ try{const t=localStorage.getItem('mira.theme');if(['auto','light','dark'].includ
       </div>
       <div id="peOffer" class="pe-offer" hidden><span id="peOfferText"></span><button id="peOfferGo" class="btn">Apply</button><button id="peOfferNo" class="btn bare">Not now</button></div>
       <p id="peMsg" class="pe-msg" role="status"></p>
-      <div class="pe-body">
         <div class="pe-stage">
           <canvas id="peCanvas" aria-label="Floor plan editor"></canvas>
           <div class="pe-zoom" role="group" aria-label="Zoom">
@@ -288,8 +280,10 @@ try{const t=localStorage.getItem('mira.theme');if(['auto','light','dark'].includ
             <div class="st-btns"><button id="peRulerModel" class="btn" hidden>Use the 3D model's size</button><button id="peRulerSet" class="btn primary">Set</button></div>
           </div>
         </div>
+      </div>
         <div id="peSplit" class="split split-v pe-split" role="separator" aria-orientation="vertical" tabindex="0" aria-label="Resize the side panel" title="Drag to resize the side panel · double-click to hide or show it"></div>
         <aside class="pe-side">
+          <div class="pair pe-mode" id="peMode" role="group" aria-label="What to edit"><button data-mode="devices" aria-pressed="true">Devices</button><button data-mode="rooms" aria-pressed="false">Rooms</button></div>
           <div id="peDevHome" class="pe-home">
             <p class="mut">Drag a device to its place.<button type="button" class="help" aria-label="About the devices on the plan" aria-expanded="false"></button><span class="help-text" hidden>Or pick one in the list for its exact place.<span data-iconkey="wifi presence motion csi ap hand model auto hidden"></span>Scroll or pinch to zoom, drag the plan to move it. On a keyboard: + and −, and 0 for the whole plan.<br>A new device is added in Devices, with Find devices; it then shows here.</span></p>
             <input id="peDevFind" class="find" type="search" placeholder="Find a device" aria-label="Find a device" autocomplete="off">
@@ -340,11 +334,9 @@ try{const t=localStorage.getItem('mira.theme');if(['auto','light','dark'].includ
             <button id="peDelRoom" class="btn del">Delete room</button>
           </div>
         </aside>
-      </div>
     </section>
-    <section data-stp="backup" hidden>
-      <h2>Backup<button type="button" class="help" aria-label="About backups" aria-expanded="false"></button><span class="help-text" hidden>Everything MIRA knows about your home in one file, to keep or to move to another MIRA.</span></h2>
-      <div class="blk"><h3 class="band">Save a copy</h3>
+    <section data-stp="backup" aria-label="Backup" hidden>
+      <div class="blk"><h3 class="band">Save a copy<button type="button" class="help" aria-label="About backups" aria-expanded="false"></button><span class="help-text" hidden>Everything MIRA knows about your home in one file, to keep or to move to another MIRA.</span></h3>
         <div class="st-item"><span class="st-txt"><b>Include history</b><small>the timeline, events and week view</small></span>
           <label class="st-ctl tapbox"><input id="bkHistory" type="checkbox" class="st-switch" checked aria-label="Include history"></label></div>
         <div class="st-item"><span class="st-txt"><span class="nm-i"><b>Download a backup</b><button type="button" class="help" aria-label="About download a backup" aria-expanded="false"></button><span class="help-text" hidden>Devices, rooms, sensors, phones, detection settings, addresses, the floor plan with its image or 3D model, and the calibration, in one .zip file. Passwords and tokens are not in it: they stay in <span class="secrets-at">the .env file</span>.</span></span></span>
@@ -354,8 +346,8 @@ try{const t=localStorage.getItem('mira.theme');if(['auto','light','dark'].includ
           <span class="st-ctl"><label class="btn" for="bkFile">Choose file</label><input id="bkFile" type="file" accept=".zip,application/zip" hidden></span></div>
         <div id="bkCheck" class="box" hidden></div></div>
     </section>
-    <section data-stp="connections" hidden>
-      <h2>Connections<button type="button" class="help" aria-label="About the connections" aria-expanded="false"></button><span class="help-text" hidden>These addresses receive your passwords and tokens, so they can only be changed in <code id="stPath">config.yaml</code>. Passwords and tokens stay in <span class="secrets-at">the .env file</span>.</span></h2>
+    <section data-stp="connections" aria-label="Connections" hidden>
+      <p class="mut st-lead">Set in the configuration file, shown here.<button type="button" class="help" aria-label="About the connections" aria-expanded="false"></button><span class="help-text" hidden>These addresses receive your passwords and tokens, so they can only be changed in <code id="stPath">config.yaml</code>. Passwords and tokens stay in <span class="secrets-at">the .env file</span>.</span></p>
       <div id="stConn"></div>
     </section>
   </div>
