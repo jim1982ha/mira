@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.6.0
+
+- **A look of its own**: Wi-Fi waves behind clear glass, by day and by night, and the logo's blue on
+  what is chosen. Orange still means movement, green still means in use.
+- **On a computer, the headline and the panel share one column on the left**, and on a wide window
+  your home stays clear of them.
+- **Quieter lists**: no lines or grey bands, the whole row answers the mouse, and an arrow shows
+  which rows open.
+- **Settings are glass cards**, and most explanations sit behind an **(i)**: point at it, tap it or
+  reach it with the keyboard.
+- **In the floor plan editor, the device list is on the left.** Scroll or pinch to zoom, or press
+  + and − (0 shows the whole plan); **Fit** shows while you are zoomed in.
+- **Import > Sample plan works again**: it always failed.
+- **On a phone, the names of rooms that are not on the plan no longer overlap.**
+- **New colours on the installed app's start screens.** On an iPhone, they may only show after adding
+  MIRA to the Home Screen again.
+
 ## 0.5.3
 
 - **On a computer, the bottom bar is three pills too**: play, the timeline, and what to show (6 or
