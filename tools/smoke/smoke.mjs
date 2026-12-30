@@ -79,6 +79,15 @@ try {
   await page.setViewport({ width: 390, height: 844 }); await wait(2500);
   await shot("8-phone");
   await js(() => MIRA.sheet.to("half")); await wait(700); await shot("8-phone-half");
+  for (const [tab, x] of [["rooms", "sayClose"], ["devices", "panelClose"], ["events", "panelClose"], ["week", "panelClose"]]) {
+    await js((t) => { const b = document.querySelector(`.ptabs [data-p="${t}"]`); if (MIRA.sheet.at !== "half" || !b.hasAttribute("aria-current")) b.click(); }, tab); await wait(700);
+    if (await js((t) => MIRA.sheet.at !== "half" || !document.querySelector(`.ptabs [data-p="${t}"]`).hasAttribute("aria-current"), tab)) errs.push(`phone: the ${tab} tab opened nothing`);
+    await shot(`9-phone-${tab}`);
+    await page.click("#" + x); await wait(700);
+    const left = await js(() => [document.getElementById("sheet").offsetHeight, document.querySelector(".ptabs").offsetHeight, document.querySelectorAll(".ptabs [aria-current]").length]);
+    if (left[0] > left[1] + 2 || left[2]) errs.push(`phone: the close button of ${tab} left more than the bar (${left})`);
+  }
+  await shot("9-phone-shut");
 } catch (e) {
   errs.push("smoke: " + e.message);
 } finally {

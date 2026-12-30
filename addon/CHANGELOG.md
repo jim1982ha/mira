@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.1
+
+- **On a phone or a small tablet, every panel has a close button.** It leaves only the bar at the
+  bottom, so your home fills the screen; tap Rooms, Devices, Events or Week to open a panel again.
+
 ## 0.6.0
 
 - **A look of its own**: Wi-Fi waves behind clear glass, by day and by night, and the logo's blue on

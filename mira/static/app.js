@@ -91,7 +91,7 @@ const TAB_ICON = {
   week: '<path d="M4 5.5h16v14H4zM4 10h16M8.5 3.5v3.5M15.5 3.5v3.5"/>',
 };
 for (const [k, d] of Object.entries(TAB_ICON)) document.querySelector(`.ptabs [data-p="${k}"] .ico`).innerHTML = SVG(d);
-$("panelClose").innerHTML = $("legendClose").innerHTML = SVG(ICON_CLOSE);
+$("panelClose").innerHTML = $("sayClose").innerHTML = $("legendClose").innerHTML = SVG(ICON_CLOSE);
 $("setBtn").innerHTML = SVG('<path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/>');
 function applyTheme(t) {
   if (!THEMES.includes(t)) t = "auto";
@@ -685,7 +685,7 @@ function closePanel() {
 function paintTabs() {
   document.querySelector(".app").classList.toggle("open", !!ptab);
   document.querySelectorAll(".ptabs button").forEach((b) => {
-    const cur = b.dataset.p === ptab || (b.dataset.p === "rooms" && (!ptab || ptab === "room"));
+    const cur = !(MIRA.sheet.on() && MIRA.sheet.at === "shut") && (b.dataset.p === ptab || (b.dataset.p === "rooms" && (!ptab || ptab === "room")));
     if (b.dataset.p !== "rooms") b.setAttribute("aria-expanded", String(cur));
     if (cur) b.setAttribute("aria-current", "true"); else b.removeAttribute("aria-current");
   });
@@ -700,7 +700,15 @@ document.querySelectorAll(".ptabs button").forEach((b) => (b.onclick = () => {
   S.raise();
 }));
 paintTabs();
-$("panelClose").onclick = closePanel;
+// The close button: on the phone's sheet only the tabs stay; a computer has no sheet, its panel just goes
+function shut() {
+  if (!MIRA.sheet.on()) return closePanel();
+  const tab = document.querySelector(`.ptabs [data-p="${PANELS[ptab] ? ptab : "rooms"}"]`);
+  closePanel(); MIRA.sheet.to("shut"); tab.focus({ preventScroll: true });
+}
+$("panelClose").onclick = $("sayClose").onclick = shut;
+addEventListener("mira:panel-back", closePanel);        // Android's Back leaves a tab for the rooms
+addEventListener("mira:sheet", paintTabs);
 // Esc closes what is on top first: a dialog, a menu, a search being typed, then the panel
 document.addEventListener("keydown", (e) => {
   if (e.key !== "Escape" || !ptab || document.body.classList.contains("wall") || document.querySelector("dialog[open], .top .menu:not([hidden]), .suggest") || e.target.value) return;

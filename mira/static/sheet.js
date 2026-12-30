@@ -2,7 +2,8 @@
  * of the plan the glass covers, so the 2D and 3D views keep the home in the middle of what is left.
  *
  * The sheet rests at three heights: "peek" (the home's state and the tabs), "half" and "full". The
- * grabber or its header drags it; a tap or Enter on the grabber steps through them. On a tablet and on
+ * grabber or its header drags it; a tap or Enter on the grabber steps through them. Its close button
+ * leaves the tabs alone on screen ("shut"), and any tab opens it again. On a tablet and on
  * a phone held sideways it is a card on the left, and the home sits beside it when the screen is wide. From 1000 px up there is no sheet: the same parts
  * are laid out by app.css. */
 window.MIRA = window.MIRA || {};
@@ -20,24 +21,27 @@ MIRA.sheet = (() => {
     const head = has("p-open") ? document.querySelector(".pt") : document.querySelector(".say");
     const peek = Math.ceil(grab.offsetHeight + head.offsetHeight + tabs.offsetHeight + 4);
     const full = Math.max(peek, innerHeight - top.getBoundingClientRect().bottom - 8 - (parseFloat(getComputedStyle(el).bottom) || 0));
-    return { peek, half: Math.min(full, Math.max(peek + 120, Math.round(innerHeight * 0.5))), full };
+    return { shut: tabs.offsetHeight, peek, half: Math.min(full, Math.max(peek + 120, Math.round(innerHeight * 0.5))), full };
   }
+  const low = () => at === "peek" || at === "shut";
   function place(h) { el.style.setProperty("--sh", Math.round(h) + "px"); }
   function to(step) {
+    const turned = (at === "shut") !== (step === "shut");
     at = step; body.dataset.sheet = at;
+    if (turned) dispatchEvent(new Event("mira:sheet"));            // app.js marks the current tab, or none
     if (on()) place(heights()[at]);
-    const open = at !== "peek";
+    const open = !low();
     grab.setAttribute("aria-expanded", String(open));
     grab.setAttribute("aria-label", at === "full" ? "Show less" : "Show more");
     watchBack(); cover();
   }
   /* Android's Back (and Esc) lowers the sheet, or leaves a tab, before it leaves MIRA. */
   function watchBack() {
-    const want = on() && (at !== "peek" || has("p-open"));
+    const want = on() && (!low() || has("p-open"));
     if (want && !back && window.CloseWatcher) {
       try {
         back = new CloseWatcher();
-        back.onclose = () => { back = null; if (has("p-open")) $("panelClose").click(); else to("peek"); watchBack(); };
+        back.onclose = () => { back = null; if (has("p-open")) dispatchEvent(new Event("mira:panel-back")); else to("peek"); watchBack(); };
       } catch (e) { back = null; }
     } else if (!want && back) { const b = back; back = null; b.onclose = null; b.destroy(); }
   }
@@ -76,7 +80,7 @@ MIRA.sheet = (() => {
     if (has("wall")) return c;
     if (on()) {
       const r = el.getBoundingClientRect(), h = heights();
-      if (getComputedStyle(el).getPropertyValue("--card-mode").trim() === "1" && innerWidth > innerHeight) { c.left = r.right; c.right = beside(); }
+      if (getComputedStyle(el).getPropertyValue("--card-mode").trim() === "1" && innerWidth > innerHeight && at !== "shut") { c.left = r.right; c.right = beside(); }
       else {
         c.bottom = innerHeight - (r.bottom - Math.min(h.half, h[at]));
         if (innerHeight - c.top - c.bottom < 420) c.right = beside();   // little height left: the plan would lie under the buttons
@@ -97,7 +101,7 @@ MIRA.sheet = (() => {
       const c = measure(), key = JSON.stringify(c);
       if (key === was) return;
       was = key; MIRA.cover = c;
-      const peek = on() ? innerHeight - (el.getBoundingClientRect().bottom - heights().peek) : c.bottom;
+      const peek = on() ? innerHeight - (el.getBoundingClientRect().bottom - heights()[at === "shut" ? "shut" : "peek"]) : c.bottom;
       root.style.setProperty("--ct", c.top + "px"); root.style.setProperty("--cl", c.left + "px");
       root.style.setProperty("--cb", (on() && c.left ? 0 : Math.round(peek)) + "px");
       dispatchEvent(new Event("mira:cover"));
@@ -110,5 +114,5 @@ MIRA.sheet = (() => {
   new MutationObserver(again).observe(body, { attributes: true, attributeFilter: ["class"] });
   MIRA.cover = { top: 0, right: 0, bottom: 0, left: 0 };
   to("peek");
-  return { on, to, get at() { return at; }, raise() { if (on() && at === "peek") to("half"); } };
+  return { on, to, get at() { return at; }, raise() { if (on() && low()) to("half"); } };
 })();

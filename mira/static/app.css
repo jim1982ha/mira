@@ -582,7 +582,7 @@ body.wall .visit { inset: 0 env(safe-area-inset-right) env(safe-area-inset-botto
   body:not(.wall) > .top > .grow { flex: 1 1 0; min-width: 0; }
   #installBtn { position: absolute; top: calc(100% + 8px); left: calc(12px + env(safe-area-inset-left)); }
   body:not(.wall) > .banner { position: fixed; z-index: 15; top: calc(env(safe-area-inset-top) + 64px); left: 12px; right: calc(var(--tap) + 24px); margin: 0; }
-  body:not([data-sheet="peek"]) #installBtn { visibility: hidden; }
+  body:is([data-sheet="half"], [data-sheet="full"]) #installBtn { visibility: hidden; }
   body.plain:not(.wall) #sheet { display: none; } body.plain:not(.wall) .visit { bottom: env(safe-area-inset-bottom); }
 
   #sheet { --sb: calc(env(safe-area-inset-bottom) + 8px); --w: calc(100vw - 16px); }
@@ -594,7 +594,7 @@ body.wall .visit { inset: 0 env(safe-area-inset-right) env(safe-area-inset-botto
   body:not(.wall) #grab { position: relative; display: grid; place-items: center; flex: none; width: 100%; height: 22px; padding: 0; border: 0; background: none; cursor: grab; touch-action: none; }
   #grab::before { content: ""; position: absolute; inset: 0 25% -26px; } #grab i { width: 38px; height: 5px; border-radius: 3px; background: color-mix(in srgb, var(--fg) 38%, transparent); }
   body:not(.wall) .say, .pt { touch-action: none; user-select: none; -webkit-user-select: none; }
-  body:not(.wall) .say { flex: none; padding: 0 20px 10px; } body:not(.wall) .say h1 { font-size: 1.5rem; } .say p { margin-top: 2px; } .say .notice { position: relative; margin-top: 2px; }
+  body:not(.wall) .say { position: relative; flex: none; padding: 0 calc(var(--tap) + 14px) 10px 20px; } body:not(.wall) #sayClose { position: absolute; top: -8px; right: 10px; display: grid; } body:not(.wall) .say h1 { font-size: 1.5rem; } .say p { margin-top: 2px; } .say .notice { position: relative; margin-top: 2px; }
   body { font-size: 1rem; } #statusPill { min-height: var(--tap); } #lanes { height: 48px; margin: 0; } .tapbox { display: grid; place-items: center; min-width: var(--tap); min-height: var(--tap); }
   .timeline { flex: none; padding: 6px 16px; border: 0; transition: opacity .2s; } .play.live { margin-left: -6px; }
   #roomsBtn { display: none; }
@@ -604,10 +604,11 @@ body.wall .visit { inset: 0 env(safe-area-inset-right) env(safe-area-inset-botto
   .rm.hot { background: color-mix(in srgb, var(--hot) 40%, transparent); } .rm.ok { background: color-mix(in srgb, var(--ok) 40%, transparent); }
   .rm .st { order: 1; flex: none; margin: 1px 0 0; font-size: .875rem; } .rm .tlane { order: 2; padding-top: 8px; }
   .panel { position: static; flex: 1; min-height: 0; width: auto; background: none; } #splitPanel { display: none; }
-  .pt { min-height: 60px; padding: 0 10px 6px 20px; } .pt h2 { font-size: 1.25rem; } .panel:not([data-p="room"]) #panelClose { display: none; }
+  .pt { min-height: 60px; padding: 0 10px 6px 20px; } .pt h2 { font-size: 1.25rem; }
   .pbody { overscroll-behavior: contain; transition: opacity .2s; }
   body.p-open:not(.wall) :is(.say, .timeline, .rooms) { display: none; }
   body[data-sheet="peek"]:not(.wall) #sheet:not(.drag) :is(.timeline, .rooms, .pbody) { opacity: 0; visibility: hidden; }
+  body[data-sheet="shut"]:not(.wall) #sheet { padding: 0; } body[data-sheet="shut"]:not(.wall) #sheet > * { opacity: 0; visibility: hidden; }     /* closed: only the tabs, which open it again */
   .row1 { min-height: var(--tap); align-items: center; } .steps button { min-height: var(--tap); align-items: center; }
 
   .ptabs { position: fixed; z-index: 2; left: 8px; bottom: calc(env(safe-area-inset-bottom) + 8px); width: calc(100vw - 16px); height: 62px; margin: 0 !important; padding: 0 8px; gap: 2px; }
