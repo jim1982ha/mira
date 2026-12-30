@@ -83,11 +83,19 @@ try {
     await js((t) => { const b = document.querySelector(`.ptabs [data-p="${t}"]`); if (MIRA.sheet.at !== "half" || !b.hasAttribute("aria-current")) b.click(); }, tab); await wait(700);
     if (await js((t) => MIRA.sheet.at !== "half" || !document.querySelector(`.ptabs [data-p="${t}"]`).hasAttribute("aria-current"), tab)) errs.push(`phone: the ${tab} tab opened nothing`);
     await shot(`9-phone-${tab}`);
+    const size = () => js(() => { const r = document.getElementById("sheet").getBoundingClientRect(); return [r.left, r.top, r.width, r.height].map(Math.round).join(); });
+    const half = await size(), whole = () => js(() => [...document.querySelectorAll(".sheet-full")].find((b) => b.checkVisibility()).click());
+    await whole(); await wait(700); await shot(`9-phone-${tab}-whole`);
+    if (await size() !== "0,0,390,844") errs.push(`phone: ${tab} does not fill the screen (${await size()})`);
+    if (await js(() => !document.querySelector(".ptabs").checkVisibility({ visibilityProperty: true }))) errs.push(`phone: ${tab} on the whole screen has no tabs`);
+    await whole(); await wait(700); if (await size() !== half) errs.push(`phone: ${tab} did not come back as it was`);
     await page.click("#" + x); await wait(700);
     const left = await js(() => [document.getElementById("sheet").offsetHeight, document.querySelector(".ptabs").offsetHeight, document.querySelectorAll(".ptabs [aria-current]").length]);
     if (left[0] > left[1] + 2 || left[2]) errs.push(`phone: the close button of ${tab} left more than the bar (${left})`);
   }
   await shot("9-phone-shut");
+  await js(() => document.getElementById("setBtn").click()); await wait(700); await js(() => document.querySelector('[data-st="plan"]').click()); await wait(900); await shot("9-phone-plan");
+  if (await js(() => document.querySelector(".pe-tools").offsetHeight > 80 || document.querySelector(".pe-stage").getBoundingClientRect().top > 300)) errs.push("phone: the plan editor's buttons take more than their rows");
 } catch (e) {
   errs.push("smoke: " + e.message);
 } finally {

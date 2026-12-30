@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.6.2
+
+- **On a phone, a panel can fill the whole screen**: the button with two arrows, beside the close
+  button. Press it again, drag the panel down or use Android's Back, and it is as it was. The bar
+  with the four tabs stays, so you can go from one full page to another.
+- **The floor plan editor is made for a phone**: its buttons are one row of icons with their names,
+  the plan takes the full width, and each room's name stays inside its room.
+- **On a phone, Save and Discard only show when there is something to save.**
+
 ## 0.6.1
 
 - **On a phone or a small tablet, every panel has a close button.** It leaves only the bar at the

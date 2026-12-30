@@ -229,8 +229,8 @@ logo for what the drawing means.
 The plan fills the window; glass buttons, the timeline and the rooms float over it. On a phone
 (or a small tablet) a sheet at the bottom shows the home's state and four tabs: **Rooms**,
 **Devices**, **Events**, **Week**. Drag it up or tap its handle to open it, half then full; drag it
-down, or Android's Back, to lower it. Its close button leaves only the tabs, and any tab opens it
-again. The round buttons on the right are the **Display** menu, the
+down, or Android's Back, to lower it. The button with two arrows opens it over the whole screen, and puts
+it back as it was; the close button leaves only the tabs, and any tab opens it again. The round buttons on the right are the **Display** menu, the
 3D view's slow turn and the wall view. Text follows the size set on the phone, and the glass turns
 solid when the phone asks for less transparency or more contrast.
 

@@ -695,7 +695,7 @@ function paintTabs() {
 document.querySelectorAll(".ptabs button").forEach((b) => (b.onclick = () => {
   const p = b.dataset.p, S = MIRA.sheet, cur = b.hasAttribute("aria-current");
   if (!S.on()) return ptab === p ? closePanel() : showPanel(p);
-  if (cur && ptab !== "room") return S.to(S.at === "peek" ? "half" : "peek");
+  if (cur && ptab !== "room") return S.at === "full" ? S.smaller() : S.to(S.at === "peek" ? "half" : "peek");
   if (p === "rooms") closePanel(); else showPanel(p);
   S.raise();
 }));
@@ -711,8 +711,10 @@ addEventListener("mira:panel-back", closePanel);        // Android's Back leaves
 addEventListener("mira:sheet", paintTabs);
 // Esc closes what is on top first: a dialog, a menu, a search being typed, then the panel
 document.addEventListener("keydown", (e) => {
-  if (e.key !== "Escape" || !ptab || document.body.classList.contains("wall") || document.querySelector("dialog[open], .top .menu:not([hidden]), .suggest") || e.target.value) return;
-  closePanel(); e.stopImmediatePropagation();
+  const whole = MIRA.sheet.on() && MIRA.sheet.at === "full";
+  if (e.key !== "Escape" || !(ptab || whole) || document.body.classList.contains("wall") || document.querySelector("dialog[open], .top .menu:not([hidden]), .suggest") || e.target.value) return;
+  if (whole) { MIRA.sheet.smaller(); e.preventDefault(); } else closePanel();
+  e.stopImmediatePropagation();
 }, true);
 $("statusPill").onclick = () => { if (last && !last.state.attention && !last.state.calibrated) askCalibration(null); else showPanel("devices"); };
 $("findDevs").onclick = () => dispatchEvent(new Event("mira:find-devices"));

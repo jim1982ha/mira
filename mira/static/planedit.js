@@ -172,6 +172,14 @@
     say(""); recalcAuto(); renderFloors(); resize(); updatePanel(); undoButtons();
   }
   const undo = () => step(past, future), redo = () => { commit(); step(future, past); };
+  // a phone shows the tools as a row of icons with their word under (app.css)
+  for (const [id, d] of Object.entries({
+    peUndo: '<path d="M8.5 5 4 9.5 8.5 14"/><path d="M4.5 9.5H14a5 5 0 0 1 0 10h-3"/>', peRedo: '<path d="M15.5 5 20 9.5 15.5 14"/><path d="M19.5 9.5H10a5 5 0 0 0 0 10h3"/>',
+    peRuler: '<path d="M3 8.5h18v7H3zM7 8.5v3M11 8.5v4M15 8.5v3M19 8.5v3"/>', peDispBtn: '<path d="M2.5 12S6 5.8 12 5.8 21.5 12 21.5 12 18 18.2 12 18.2 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/>',
+    peFloorMore: '<path d="m12 3.5 9 4.8-9 4.8-9-4.8z"/><path d="m3.6 12.4 8.4 4.4 8.4-4.4M3.6 16.3l8.4 4.4 8.4-4.4"/>', peImportMore: '<path d="M12 4v10.5M7.5 10.5 12 15l4.5-4.5M4.5 15.5V20h15v-4.5"/>',
+  })) q(id).querySelector(".ico").innerHTML = SVG(d);
+  // a phone's list is under the plan: a pick there brings the plan back
+  const planInView = () => { const s = cv.parentElement; if (s.getBoundingClientRect().top < q("peCanvas").closest(".st-body").getBoundingClientRect().top) s.scrollIntoView({ block: "start", behavior: "smooth" }); };
   q("peUndo").onclick = undo; q("peRedo").onclick = redo;
   // a change is finished when the pointer lifts, a field is left or a button was pressed
   const later = () => setTimeout(commit, 0);
@@ -197,7 +205,8 @@
   function resize() {
     const r = cv.getBoundingClientRect(), dpr = Math.min(devicePixelRatio || 1, 2);
     cv.width = r.width * dpr; cv.height = r.height * dpr;
-    const pad = 16, [pw, ph] = ed.size;
+    const pad = r.width < 520 ? 10 : 16, [pw, ph] = ed.size;
+    cv.parentElement.style.setProperty("--ar", String(pw / ph));   // on a phone the stage is as tall as the plan (app.css)
     const sc = Math.min((r.width - pad * 2) / pw, (r.height - pad * 2) / ph);
     view = { dpr, sc, ox: (r.width - pw * sc) / 2, oy: (r.height - ph * sc) / 2, W: r.width, H: r.height };
     setZoom(zoom.z, zoom.x, zoom.y);
@@ -478,6 +487,7 @@
   q("peZones").addEventListener("click", (e) => {
     const b = e.target.closest("[data-room]"), d = e.target.closest("[data-draw]");
     if (b) { sel = +b.dataset.room; updatePanel(); } else if (d) startDrawing(d.dataset.draw);
+    if (b || d) planInView();
   });
   q("peRoomBack").onclick = () => { sel = null; updatePanel(); };
   function startDrawing(name = null) {
@@ -523,7 +533,7 @@
     return ed[kind] && ed[kind][key] ? "hand" : "auto";
   }
   q("peDevFind").addEventListener("input", () => renderDevs());
-  q("peDevs").addEventListener("click", (e) => { const b = e.target.closest("[data-pick]"); if (b) pickDev(b.dataset.pick); });
+  q("peDevs").addEventListener("click", (e) => { const b = e.target.closest("[data-pick]"); if (b) { pickDev(b.dataset.pick); planInView(); } });
   q("peDevBack").onclick = () => pickDev(null);
   /* Open one device's options (null: back to the list) and ring it on the plan. */
   function pickDev(id, paint = true) {
@@ -1128,6 +1138,18 @@
     if (ctx.textAlign === "center" && x > 0 && x < view.W) { const h = ctx.measureText(text).width / 2 + 4; x = Math.max(h, Math.min(view.W - h, x)); }
     ctx.lineWidth = 4; ctx.lineJoin = "round"; ctx.strokeStyle = card; ctx.strokeText(text, x, y); ctx.fillStyle = color; ctx.fillText(text, x, y);
   }
+  /* A room's name inside its room: on several lines, then smaller, then cut. */
+  function fitName(name, w, h) {
+    const wide = (t) => ctx.measureText(t).width;
+    for (const px of [14, 12, 11]) {
+      ctx.font = `600 ${px}px ${FONT}`;
+      const lines = [];
+      for (const word of name.split(" ")) { const l = lines.length - 1; if (l >= 0 && wide(lines[l] + " " + word) <= w) lines[l] += " " + word; else lines.push(word); }
+      if (lines.every((t) => wide(t) <= w) && (lines.length === 1 || lines.length * (px + 3) <= h)) return { lines, px };
+    }
+    let t = name; while (t.length > 1 && wide(t + "…") > w) t = t.slice(0, -1);
+    return { lines: [t === name ? t : t.trimEnd() + "…"], px: 11 };
+  }
   function draw() {
     if (!ed || !view) return;
     const C = { fg: cssv("--fg"), mut: cssv("--mut"), line: cssv("--line"), accent: cssv("--accent"), bg: cssv("--card"), card: cssv("--card"), spark: cssv("--spark") };
@@ -1153,16 +1175,16 @@
       if (r.pts) {
         const P = polyPts(r).map((p) => T(p.x, p.y));
         P.forEach((p, k) => (k ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y))); ctx.closePath();
-        ctx.font = `600 14px ${FONT}`;
         const lp = window.PresenceLabelPoint(polyPts(r), r), sp = T(lp.x, lp.y);
-        lx = sp.x - ctx.measureText(r.name || "(no name)").width / 2 - 9; ly = sp.y - 13;
+        lx = sp.x; ly = sp.y;
       } else ctx.rect(a.x, a.y, w, h);
       ctx.fillStyle = hexA(col, on ? 0.2 : rm ? 0.07 : 0.03); ctx.fill();
       ctx.strokeStyle = col; ctx.lineWidth = on ? 2.5 : rm ? 1.6 : 1; ctx.setLineDash(zone ? [] : [5, 4]); ctx.stroke(); ctx.setLineDash([]);
       if (on && r.pts) { ctx.strokeStyle = hexA(col, 0.5); ctx.lineWidth = 1; ctx.setLineDash([2, 3]); ctx.strokeRect(a.x, a.y, w, h); ctx.setLineDash([]); }
-      ctx.font = `600 14px ${FONT}`; ctx.textAlign = "left";
       if (show.rooms || on) {
-        halo(r.name || "(no name)", lx + 9, ly + 19, zone ? C.fg : C.mut, C.card);
+        const { lines, px } = fitName(r.name || "(no name)", w - 14, h - 8), lh = px + 3;
+        ctx.textAlign = r.pts ? "center" : "left";
+        lines.forEach((t, k) => halo(t, r.pts ? lx : lx + 9, r.pts ? ly + 5 + (k - (lines.length - 1) / 2) * lh : ly + 19 + k * lh, zone ? C.fg : C.mut, C.card));
       }
       if (on) for (const [cx, cy] of [[a.x, a.y], [b.x, a.y], [a.x, b.y], [b.x, b.y]]) {
         ctx.fillStyle = C.bg; ctx.strokeStyle = col; ctx.lineWidth = 2;

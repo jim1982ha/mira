@@ -130,6 +130,7 @@ try{const t=localStorage.getItem('mira.theme');if(['auto','light','dark'].includ
     <button id="grab" type="button" class="p-only" aria-controls="sheet"><i></i></button>
   <section class="say" aria-label="Who is where">
     <div><h1 id="sayTitle" aria-live="polite">&nbsp;</h1><p id="sayDetail"></p><button id="statusPill" class="link notice" hidden></button></div>
+    <button type="button" class="btn bare icon p-only sheet-full"></button>
     <button id="sayClose" type="button" class="btn bare icon p-only" aria-label="Close" title="Close"></button>
     <time id="wallClock"></time>
   </section>
@@ -154,6 +155,7 @@ try{const t=localStorage.getItem('mira.theme');if(['auto','light','dark'].includ
       <span class="pt-x" data-for="devices"><button id="stEditDevs" class="btn">Edit</button><button id="findDevs" class="btn">Add</button></span>
       <select id="evFilter" data-for="events" aria-label="Which room"></select>
       <div class="pair" id="hmRange" data-for="week" role="group" aria-label="Period"><button data-d="1" aria-pressed="false">Today</button><button data-d="7" aria-pressed="true">7 days</button></div>
+      <button type="button" class="btn bare icon p-only sheet-full"></button>
       <button id="panelClose" class="btn bare icon" aria-label="Close" title="Close (Esc)"></button>
     </div>
     <div class="pbody">
@@ -199,7 +201,7 @@ try{const t=localStorage.getItem('mira.theme');if(['auto','light','dark'].includ
       <button id="stCancel" class="btn" disabled>Discard</button>
       <button id="stSave" class="btn primary" disabled>Save</button>
       <i class="vr"></i>
-      <button id="stBack" class="btn">Back to the plan</button>
+      <button id="stBack" class="btn" aria-label="Back to the plan"><span>Back<span class="wide"> to the plan</span></span></button>
     </div>
   </header>
   <div id="stRo" class="banner" hidden></div>
@@ -245,22 +247,23 @@ try{const t=localStorage.getItem('mira.theme');if(['auto','light','dark'].includ
         <div class="pair" id="peMode" role="group" aria-label="What to edit"><button data-mode="devices" aria-pressed="true">Devices</button><button data-mode="rooms" aria-pressed="false">Rooms</button></div>
         <div id="peFloors" class="pair pe-floors" role="group" aria-label="Floor" hidden></div>
         <span class="grow"></span>
-        <button id="peUndo" class="btn" title="Undo (Ctrl + Z)" disabled>Undo</button>
-        <button id="peRedo" class="btn" title="Redo (Ctrl + Shift + Z)" disabled>Redo</button>
-        <button id="peRuler" class="btn" aria-pressed="false" title="Set the plan's scale from a known distance">Set scale</button>
-        <div class="calwrap"><button id="peDispBtn" class="btn opens" aria-expanded="false" aria-controls="peDispMenu" title="What the plan shows">Display</button>
+        <div class="pe-tools">
+        <button id="peUndo" class="btn" title="Undo (Ctrl + Z)" disabled><span class="ico"></span>Undo</button>
+        <button id="peRedo" class="btn" title="Redo (Ctrl + Shift + Z)" disabled><span class="ico"></span>Redo</button>
+        <button id="peRuler" class="btn" aria-pressed="false" title="Set the plan's scale from a known distance"><span class="ico"></span>Set scale</button>
+        <div class="calwrap"><button id="peDispBtn" class="btn opens" aria-expanded="false" aria-controls="peDispMenu" title="What the plan shows"><span class="ico"></span>Display</button>
           <div id="peDispMenu" class="menu right" hidden>
             <label class="dm-row"><span><b>Room names</b><small>each room's label</small></span><input id="peRoomsChk" type="checkbox" class="st-switch"></label>
             <label class="dm-row"><span><b>Device names</b><small>a device you point at or pick keeps its name</small></span><input id="peNamesChk" type="checkbox" class="st-switch"></label>
             <label class="dm-row"><span><b>Other floors</b><small>devices of the other floors, faded</small></span><input id="peAwayChk" type="checkbox" class="st-switch"></label>
           </div></div>
-        <div class="calwrap"><button id="peFloorMore" class="btn opens" aria-expanded="false" aria-controls="peFloorMenu">Floors</button>
+        <div class="calwrap"><button id="peFloorMore" class="btn opens" aria-expanded="false" aria-controls="peFloorMenu"><span class="ico"></span>Floors</button>
           <div id="peFloorMenu" class="menu right" hidden>
             <button type="button" class="mi" data-act="addfloor">Add a floor<small>with its own picture and rooms</small></button>
             <button type="button" class="mi" data-act="rename">Rename the floor shown</button>
             <button type="button" class="mi danger" data-act="delfloor">Remove the floor shown<small>with its rooms and picture</small></button>
           </div></div>
-        <div class="calwrap"><button id="peImportMore" class="btn opens" aria-expanded="false" aria-controls="peImportMenu">Import</button>
+        <div class="calwrap"><button id="peImportMore" class="btn opens" aria-expanded="false" aria-controls="peImportMenu"><span class="ico"></span>Import</button>
           <div id="peImportMenu" class="menu right" hidden>
             <div class="mh" id="peAssets"></div>
             <button type="button" class="mi" data-act="pic">Import a picture<small>PNG, JPEG or WebP of the plan</small></button>
@@ -269,6 +272,7 @@ try{const t=localStorage.getItem('mira.theme');if(['auto','light','dark'].includ
             <button type="button" class="mi danger" data-act="nopic">Remove the picture</button>
             <button type="button" class="mi danger" data-act="nomodel">Remove the 3D model</button>
           </div></div>
+        </div>
       </div>
       <div id="peOffer" class="pe-offer" hidden><span id="peOfferText"></span><button id="peOfferGo" class="btn">Apply</button><button id="peOfferNo" class="btn bare">Not now</button></div>
       <p id="peMsg" class="pe-msg" role="status"></p>
@@ -324,7 +328,7 @@ try{const t=localStorage.getItem('mira.theme');if(['auto','light','dark'].includ
             </div>
           </div>
           <div id="peRoomHome" hidden>
-            <p class="mut">Click a room to change it.</p>
+            <p class="mut">Pick a room to change it, here or on the plan.</p>
             <button id="peAddRoom" class="btn" aria-pressed="false">Draw a new room</button>
             <div id="peZones"></div>
           </div>

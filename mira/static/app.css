@@ -77,7 +77,7 @@ summary::-webkit-details-marker { display: none; }
 .btn:active:enabled, .pair button:active, .seg button:active, .menu .mi:active, .st-tabs button:active { background: var(--press); }
 .btn.primary:active:enabled, .btn.danger-fill:active { opacity: .8; background: var(--solid); } .btn.danger-fill:active { background: var(--bad); }
 :is(.rm, .row1, .st-line):active { background: var(--press); }
-.btn .ico, .seg .ico { display: none; }
+.btn .ico, .seg .ico { display: none; } .pe-tools { display: contents; }
 /* a button that opens a menu says so: the triangle of the drop-down lists, turned over while it is open */
 .opens::after { content: ""; flex: none; width: 0; height: 0; margin-left: 2px; border: 4.5px solid transparent; border-top: 5px solid currentColor; border-bottom: 0; opacity: .75; transition: rotate .2s; }
 .opens[aria-expanded="true"]::after { rotate: 180deg; } .opens:disabled::after { display: none; }
@@ -588,13 +588,17 @@ body.wall .visit { inset: 0 env(safe-area-inset-right) env(safe-area-inset-botto
   #sheet { --sb: calc(env(safe-area-inset-bottom) + 8px); --w: calc(100vw - 16px); }
   body:not(.wall) #sheet { position: fixed; z-index: 12; left: 8px; bottom: var(--sb); width: var(--w); height: var(--sh, 150px); padding-bottom: 64px; display: flex; flex-direction: column; overflow: hidden;
     border-radius: var(--r-sheet); background: var(--glass-deep); -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur); box-shadow: var(--glass-shadow); transition: height .38s cubic-bezier(.2, .9, .25, 1), background-color .3s; }
-  body[data-sheet="full"]:not(.wall) #sheet { background: color-mix(in srgb, var(--card) 86%, transparent); }     /* raised: it is there to be read */
+  /* the whole screen: a page, to be read; the bar with the tabs stays */
+  body[data-sheet="full"]:not(.wall) #sheet { left: 0; bottom: 0; width: 100vw; max-height: 100dvh; padding-top: env(safe-area-inset-top); padding-bottom: calc(env(safe-area-inset-bottom) + 72px); border-radius: 0; background: color-mix(in srgb, var(--card) 94%, transparent); box-shadow: none; }
+  body[data-sheet="full"]:not(.wall) #sheet.drag { border-radius: var(--r-sheet) var(--r-sheet) 0 0; }
+  body[data-sheet="full"]:not(.wall) > .top { visibility: hidden; } body[data-sheet="full"] .ptabs { visibility: visible; }
   #sheet.drag { transition: none !important; }
   body[data-sheet="full"] .tools { visibility: hidden; }
   body:not(.wall) #grab { position: relative; display: grid; place-items: center; flex: none; width: 100%; height: 22px; padding: 0; border: 0; background: none; cursor: grab; touch-action: none; }
   #grab::before { content: ""; position: absolute; inset: 0 25% -26px; } #grab i { width: 38px; height: 5px; border-radius: 3px; background: color-mix(in srgb, var(--fg) 38%, transparent); }
   body:not(.wall) .say, .pt { touch-action: none; user-select: none; -webkit-user-select: none; }
-  body:not(.wall) .say { position: relative; flex: none; padding: 0 calc(var(--tap) + 14px) 10px 20px; } body:not(.wall) #sayClose { position: absolute; top: -8px; right: 10px; display: grid; } body:not(.wall) .say h1 { font-size: 1.5rem; } .say p { margin-top: 2px; } .say .notice { position: relative; margin-top: 2px; }
+  body:not(.wall) .say { position: relative; flex: none; padding: 0 20px 10px; } body:not(.wall) .say h1 { padding-right: calc(2 * var(--tap) - 14px); }
+  body:not(.wall) .say > .btn { position: absolute; top: -9px; right: 6px; display: grid; } body:not(.wall) .say > .sheet-full { right: calc(6px + var(--tap)); } .pt .sheet-full { display: grid; margin-right: -8px; } body:not(.wall) .say h1 { font-size: 1.25rem; } .say p { margin-top: 2px; } .say .notice { position: relative; margin-top: 2px; }
   body { font-size: 1rem; } #statusPill { min-height: var(--tap); } #lanes { height: 48px; margin: 0; } .tapbox { display: grid; place-items: center; min-width: var(--tap); min-height: var(--tap); }
   .timeline { flex: none; padding: 6px 16px; border: 0; transition: opacity .2s; } .play.live { margin-left: -6px; }
   #roomsBtn { display: none; }
@@ -617,10 +621,11 @@ body.wall .visit { inset: 0 env(safe-area-inset-right) env(safe-area-inset-botto
   .ptabs button[aria-current] { color: var(--fg); font-weight: 600; background: color-mix(in srgb, var(--fg) 11%, transparent); box-shadow: inset 1px 1px 0 -.3px color-mix(in srgb, var(--edge) 55%, transparent), inset -1px -1px 0 -.3px color-mix(in srgb, var(--edge) 30%, transparent); } .ptabs button[aria-current] .ico { color: var(--brand); }
   .ptabs .badge { position: absolute; top: 2px; left: calc(50% + 9px); min-width: 18px; margin: 0; padding: 0 5px; border-radius: 9px; background: var(--fg); color: var(--card); font-size: .6875rem; line-height: 18px; text-align: center; } .ptabs .badge.bad { background: var(--bad); color: var(--card); }
 
+  .setdlg .actions .btn:disabled { display: none; }                          /* nothing to save: nothing to press */
   .setdlg .brand .name { display: none; }                                    /* the top bar's room goes to the message and the buttons */
   .st-main { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
   .st-tabs { flex-direction: row; margin: 0 12px 8px; padding: 4px; border-radius: 999px; overflow-x: auto; scrollbar-width: none; }
-  .st-tabs button { flex: none; min-height: var(--tap); padding: 0 14px; }
+  .st-tabs button { flex: none; min-height: var(--tap); padding: 0 13px; }
   .st-ver { flex: none; margin: 0; padding: 13px 12px 0; }
 }
 /* a tablet, a phone on its side: the sheet is a card on the left */
@@ -674,8 +679,23 @@ body.wall .visit { inset: 0 env(safe-area-inset-right) env(safe-area-inset-botto
 @media (max-width: 760px) {      /* the editor scrolls as a page: the plan first, its options below */
   .st-body:has(> .pe-embed:not([hidden])) { display: block; overflow-y: auto; }
   .pe-embed:not([hidden]), .pe-body, .pe-body.no-side { display: block; }
-  .pe-bar { padding: 6px 12px; } .pe-bar .grow { flex-basis: 100%; height: 0; } .pe-bar .menu.right { right: auto; left: 0; } .pe-bar .calwrap:last-child .menu { left: auto; right: 0; }
-  .pe-stage { height: max(300px, 50dvh); }
+  .pe-bar { padding: 0 12px 4px; gap: 8px; } .pe-bar .grow { display: none; } #peMode { flex: none; } .pe-floors { flex: 0 1 auto; min-width: 0; margin: 0 0 0 auto; flex-wrap: nowrap; overflow: auto hidden; scrollbar-width: none; } .pe-floors > * { flex: none; }
+  /* the tools: one bar, an icon and its word each, like the one at the bottom of the live page */
+  .pe-tools { position: relative; z-index: 5; display: flex; flex: 1 0 100%; padding: 4px; border-radius: 22px; background: var(--glass-deep); box-shadow: var(--glass-shadow); }
+  .pe-tools > * { position: static; flex: 1 1 0; min-width: 0; } .pe-tools .calwrap { display: grid; }
+  .pe-tools > .btn, .pe-tools .calwrap > .btn { position: relative; display: grid; justify-items: center; align-content: center; gap: 2px; width: 100%; min-height: 54px; padding: 4px 0; border: 0; border-radius: 18px; background: none; font-size: .75rem; white-space: nowrap; }
+  .pe-tools .btn[aria-expanded="true"], .pe-tools .btn[aria-pressed="true"] { background: var(--press); }
+  .pe-tools .ico { display: grid; } .pe-tools .ico svg { width: 22px; height: 22px; } .pe-tools .opens::after { position: absolute; top: 15px; left: calc(50% + 14px); margin: 0; border-width: 4px; border-bottom: 0; }
+  .pe-tools .menu.right { top: calc(100% + 8px); left: 0; right: 0; width: auto; }
+  .pe-stage { height: clamp(220px, calc(100vw / var(--ar, 1.5) + 4px), 60dvh); margin-bottom: 8px; }
   .pe-split { display: none; } .pe-body.no-side .pe-side { display: block; } .pe-side { overflow: visible; margin-right: 12px; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+@media (max-width: 760px) { .setdlg .wide { display: none; } }
+@media (max-width: 420px) {      /* a panel's own controls take a row under its name, beside the two buttons nothing fits */
+  .pt { flex-wrap: wrap; row-gap: 2px; } .pt h2 { flex: 1 0 calc(100% - 130px); } .pt > [data-for]:not([hidden]) { order: 1; } .pt > .pt-x { flex: 1 0 100%; padding-bottom: 6px; } .pt > select { flex: 1 0 calc(100% - 10px); max-width: calc(100% - 10px); margin-bottom: 6px; } .pt > .pair { margin-bottom: 6px; }
+}
+@media (min-width: 641px) and (max-width: 999px) {      /* the whole screen of a tablet: rows keep a width that reads well */
+  body[data-sheet="full"]:not(.wall) #sheet > :not(#grab) { width: 100%; max-width: 720px; margin-inline: auto; }
+  body[data-sheet="full"]:not(.wall) .ptabs { left: calc(50% - 175px); }
+}

@@ -2,7 +2,8 @@
  * of the plan the glass covers, so the 2D and 3D views keep the home in the middle of what is left.
  *
  * The sheet rests at three heights: "peek" (the home's state and the tabs), "half" and "full". The
- * grabber or its header drags it; a tap or Enter on the grabber steps through them. Its close button
+ * grabber or its header drags it; a tap or Enter on the grabber steps through them. "full" is the whole
+ * screen, as a page: its button (in both headers), the grabber, a drag down or Back put it back as it was. Its close button
  * leaves the tabs alone on screen ("shut"), and any tab opens it again. On a tablet and on
  * a phone held sideways it is a card on the left, and the home sits beside it when the screen is wide. From 1000 px up there is no sheet: the same parts
  * are laid out by app.css. */
@@ -12,7 +13,7 @@ MIRA.sheet = (() => {
   const el = $("sheet"), grab = $("grab"), top = document.querySelector("body > .top"), tabs = document.querySelector(".ptabs");
   const small = matchMedia("(max-width: 999px)");
   const STEPS = ["peek", "half", "full"];
-  let at = "peek", drag = null, back = null;
+  let at = "peek", before = "half", drag = null, back = null;
   const has = (c) => body.classList.contains(c);
   const on = () => small.matches && !has("wall") && !has("plain");
 
@@ -20,14 +21,22 @@ MIRA.sheet = (() => {
   function heights() {
     const head = has("p-open") ? document.querySelector(".pt") : document.querySelector(".say");
     const peek = Math.ceil(grab.offsetHeight + head.offsetHeight + tabs.offsetHeight + 4);
-    const full = Math.max(peek, innerHeight - top.getBoundingClientRect().bottom - 8 - (parseFloat(getComputedStyle(el).bottom) || 0));
+    const full = innerHeight;
     return { shut: tabs.offsetHeight, peek, half: Math.min(full, Math.max(peek + 120, Math.round(innerHeight * 0.5))), full };
   }
+  const icon = (d) => `<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
+  const LARGER = icon("M14 4.5h5.5V10M19.5 4.5l-6.5 6.5M10 19.5H4.5V14M4.5 19.5 11 13"), SMALLER = icon("M19 10.5h-5.5V5M13.5 10.5 20 4M5 13.5h5.5V19M10.5 13.5 4 20");
+  const smaller = () => to(before);
   const low = () => at === "peek" || at === "shut";
   function place(h) { el.style.setProperty("--sh", Math.round(h) + "px"); }
   function to(step) {
     const turned = (at === "shut") !== (step === "shut");
+    if (step === "full" && at !== "full") before = at === "peek" ? "peek" : "half";
     at = step; body.dataset.sheet = at;
+    for (const b of document.querySelectorAll(".sheet-full")) {
+      const whole = at === "full", say = whole ? "Make it smaller" : "Fill the screen";
+      b.innerHTML = whole ? SMALLER : LARGER; b.title = say; b.setAttribute("aria-label", say);
+    }
     if (turned) dispatchEvent(new Event("mira:sheet"));            // app.js marks the current tab, or none
     if (on()) place(heights()[at]);
     const open = !low();
@@ -41,7 +50,7 @@ MIRA.sheet = (() => {
     if (want && !back && window.CloseWatcher) {
       try {
         back = new CloseWatcher();
-        back.onclose = () => { back = null; if (has("p-open")) dispatchEvent(new Event("mira:panel-back")); else to("peek"); watchBack(); };
+        back.onclose = () => { back = null; if (at === "full") smaller(); else if (has("p-open")) dispatchEvent(new Event("mira:panel-back")); else to("peek"); watchBack(); };
       } catch (e) { back = null; }
     } else if (!want && back) { const b = back; back = null; b.onclose = null; b.destroy(); }
   }
@@ -68,7 +77,8 @@ MIRA.sheet = (() => {
     to(STEPS.reduce((a, b) => (Math.abs(H[b] - aim) < Math.abs(H[a] - aim) ? b : a)));
   };
   addEventListener("pointerup", end); addEventListener("pointercancel", end);
-  grab.addEventListener("click", () => { if (Date.now() - (+grab.dataset.quiet || 0) > 350) to(at === "peek" ? "half" : at === "half" ? "full" : "peek"); });
+  grab.addEventListener("click", () => { if (Date.now() - (+grab.dataset.quiet || 0) > 350) to(at === "peek" ? "half" : at === "half" ? "full" : before); });
+  for (const b of document.querySelectorAll(".sheet-full")) b.addEventListener("click", () => (at === "full" ? smaller() : to("full")));
 
   /* What the glass covers at each edge of the plan, in px. A sheet raised past half hides the plan anyway. */
   let was = "", soon = 0;
@@ -97,6 +107,7 @@ MIRA.sheet = (() => {
   }
   function cover() {
     clearTimeout(soon);
+    if (on() && at === "full" && was) return;                     // the plan is hidden: it waits as it was
     soon = setTimeout(() => {
       const c = measure(), key = JSON.stringify(c);
       if (key === was) return;
@@ -114,5 +125,5 @@ MIRA.sheet = (() => {
   new MutationObserver(again).observe(body, { attributes: true, attributeFilter: ["class"] });
   MIRA.cover = { top: 0, right: 0, bottom: 0, left: 0 };
   to("peek");
-  return { on, to, get at() { return at; }, raise() { if (on() && low()) to("half"); } };
+  return { on, to, smaller, get at() { return at; }, raise() { if (on() && low()) to("half"); } };
 })();
