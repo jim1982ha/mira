@@ -214,7 +214,7 @@
       zoom.y = Math.min(view.H * 0.5, Math.max(view.H * 0.5 - view.H * zoom.z, y));
     }
     if (zoom.z === 1) { zoom.x = 0; zoom.y = 0; }
-    const fit = q("peZoomFit"); if (fit) fit.disabled = zoom.z === 1;
+    const fit = q("peZoomFit"); if (fit) fit.hidden = zoom.z === 1;
   }
   const zoomAt = (px, py, f) => { const z = Math.min(8, Math.max(1, zoom.z * f)), k = z / zoom.z; setZoom(z, px - (px - zoom.x) * k, py - (py - zoom.y) * k); draw(); };
   const clampPt = (p) => ({ x: Math.min(ed.size[0], Math.max(0, p.x)), y: Math.min(ed.size[1], Math.max(0, p.y)) });
@@ -649,9 +649,14 @@
   }
   q("peDevsAll").addEventListener("click", () => { ed.hidden.clear(); renderDevs(); draw(); });
   q("peDevsNone").addEventListener("click", () => { for (const p of allPoints()) if (p.key !== picked) ed.hidden.add(p.kind + ":" + p.key); renderDevs(); draw(); });
-  q("peZoomIn").addEventListener("click", () => zoomAt(view.W / 2, view.H / 2, 1.5));
-  q("peZoomOut").addEventListener("click", () => zoomAt(view.W / 2, view.H / 2, 1 / 1.5));
-  q("peZoomFit").addEventListener("click", () => { setZoom(1, 0, 0); draw(); });
+  const zoomFit = () => { setZoom(1, 0, 0); draw(); };
+  q("peZoomFit").addEventListener("click", zoomFit);
+  document.addEventListener("keydown", (e) => {
+    if (!on() || !view || e.ctrlKey || e.metaKey || e.altKey || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName)) return;
+    if (e.key === "+" || e.key === "=") zoomAt(view.W / 2, view.H / 2, 1.5);
+    else if (e.key === "-") zoomAt(view.W / 2, view.H / 2, 1 / 1.5);
+    else if (e.key === "0") zoomFit();
+  });
   nameIn.addEventListener("input", () => { if (sel != null && ed.rooms[sel]) { ed.rooms[sel].name = nameIn.value; updatePanel(); } });
   q("peDelRoom").onclick = () => { if (sel != null) { ed.rooms.splice(sel, 1); sel = null; updatePanel(); } };
   dlg.addEventListener("keydown", (e) => {
@@ -897,9 +902,9 @@
   const loadSample = async () => {
     try {
       const lay = await (await fetch("api/layout/default", { cache: "no-store" })).json();
-      const auto = ed.auto; ed = fromLayout(lay); ed.auto = auto; sel = null; renderFloors();
+      const auto = ed.auto; ed = fromLayout(lay); ed.auto = auto; ed.hidden = new Set(); sel = null; renderFloors();
       ed.auto = autoPositions({ state: st, layout: lay });
-      resize(); ed.hidden = new Set(); updatePanel(); commit(); say("Sample plan loaded. Save to keep it.");
+      resize(); updatePanel(); commit(); say("Sample plan loaded. Save to keep it.");
     } catch (err) { say("Couldn't load the sample plan.", true); }
   };
 
@@ -1004,8 +1009,7 @@
   const rulerUpm = () => planUpm() || ed.size[0] / 20;          // no scale yet: guess a 20 m wide plan
   function rulerDefault() {
     const len = 5 * rulerUpm() * view.sc * zoom.z;              // 5 m on screen
-    const zb = q("peZoomFit").getBoundingClientRect(), cr = cv.getBoundingClientRect();
-    const right = view.W - 20, y = Math.min(view.H - 64, zb.top - cr.top - 22);
+    const right = view.W - 20, y = view.H - 78;                 // above the Fit button
     const b = inv(right, y), a = inv(Math.max(20, right - len), y);
     ed.ruler = { a, b };
   }
@@ -1090,7 +1094,7 @@
   }
   const hasPic = () => !!(pic().url || pic().file);
   const closeImport = menuOf("peImportMore", q("peImportMenu"), () => {
-    q("peAssets").textContent = [(hasPic() ? "Picture ✓" : "No picture") + (ed.floors.length ? ` (${floorName(ed.floor)})` : ""), ed.model ? "3D model ✓" : "no 3D model"].join(" · ");
+    q("peAssets").textContent = [(hasPic() ? "Picture" : "No picture") + (ed.floors.length ? ` (${floorName(ed.floor)})` : ""), ed.model ? "3D model" : "no 3D model"].join(" · ");
     q("peImportMenu").querySelector('[data-act="nopic"]').disabled = !hasPic();
     q("peImportMenu").querySelector('[data-act="nomodel"]').disabled = !ed.model;
   }, (a) => ({ pic: () => q("peFile").click(), glb: () => q("peGlb").click(), sample: loadSample, nopic: removePicture, nomodel: removeModel })[a]());
@@ -1120,7 +1124,8 @@
   });
 
   /* ---------- drawing ---------- */
-  function halo(text, x, y, color, card) {                       // text readable over a picture
+  function halo(text, x, y, color, card) {                       // text readable over a picture, and not cut by the edge its marker is near
+    if (ctx.textAlign === "center" && x > 0 && x < view.W) { const h = ctx.measureText(text).width / 2 + 4; x = Math.max(h, Math.min(view.W - h, x)); }
     ctx.lineWidth = 4; ctx.lineJoin = "round"; ctx.strokeStyle = card; ctx.strokeText(text, x, y); ctx.fillStyle = color; ctx.fillText(text, x, y);
   }
   function draw() {
@@ -1243,7 +1248,7 @@
       const start = body.classList.contains("no-side") ? 0 : side.offsetWidth, x0 = e.clientX;
       let want = start, frame = 0, moved = false;
       const apply = (keep) => set(want < MIN * 0.6 ? 0 : Math.min(max(), Math.max(MIN, want)), keep);
-      const move = (ev) => { if (ev.pointerId !== e.pointerId) return; want = start + x0 - ev.clientX; moved = moved || Math.abs(want - start) > 2; if (moved && !frame) frame = requestAnimationFrame(() => { frame = 0; apply(false); }); };
+      const move = (ev) => { if (ev.pointerId !== e.pointerId) return; want = start + ev.clientX - x0; moved = moved || Math.abs(want - start) > 2; if (moved && !frame) frame = requestAnimationFrame(() => { frame = 0; apply(false); }); };
       const up = (ev) => {
         if (ev.pointerId !== e.pointerId) return;
         removeEventListener("pointermove", move); removeEventListener("pointerup", up); removeEventListener("pointercancel", up); bar.removeEventListener("lostpointercapture", up);
@@ -1256,8 +1261,8 @@
     bar.addEventListener("keydown", (e) => {
       if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
       e.preventDefault();
-      const cur = body.classList.contains("no-side") ? 0 : side.offsetWidth, next = cur + (e.key === "ArrowLeft" ? 30 : -30);
-      set(next < MIN ? (e.key === "ArrowLeft" ? MIN : 0) : Math.min(max(), next));
+      const cur = body.classList.contains("no-side") ? 0 : side.offsetWidth, next = cur + (e.key === "ArrowRight" ? 30 : -30);
+      set(next < MIN ? (e.key === "ArrowRight" ? MIN : 0) : Math.min(max(), next));
     });
   })();
 })();

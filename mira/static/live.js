@@ -263,7 +263,7 @@
     // rooms without live status (kitchen, bathroom...)
     for (const [z, r] of Object.entries(plan.extra || {})) {
       if (!pic) {
-        ctx.fillStyle = C.card; shape(r, r.x + 2, r.y + 2, r.w - 4, r.h - 4, 2); ctx.fill();
+        ctx.fillStyle = hexA(C.card, 0.5); shape(r, r.x + 2, r.y + 2, r.w - 4, r.h - 4, 2); ctx.fill();
         ctx.lineWidth = 1; ctx.strokeStyle = window.MIRA_PLAIN ? C.mut : C.line; ctx.setLineDash(window.MIRA_PLAIN ? [] : [4, 4]); shape(r, r.x + 2, r.y + 2, r.w - 4, r.h - 4, 2); ctx.stroke(); ctx.setLineDash([]);
       }
       const ef = font(400, Math.max(12, Math.min(14, r.w / 8)));
@@ -280,7 +280,7 @@
       const onPic = pic && !r.unplaced;
       const p2 = onPic ? 2 : pad;
       const x = r.x + p2 / 2, y = r.y + p2 / 2, w = r.w - p2, h = r.h - p2, rad = 2;
-      if (!onPic) { ctx.fillStyle = C.card; shape(r, x, y, w, h, rad); ctx.fill(); }
+      if (!onPic) { ctx.fillStyle = hexA(C.card, 0.5); shape(r, x, y, w, h, rad); ctx.fill(); }
       // colour only where someone is: a calm room keeps the plan's own look
       if (A.walk > 0.02) { ctx.fillStyle = hexA(C.hot, (onPic ? 0.36 : 0.24) * A.walk); shape(r, x, y, w, h, rad); ctx.fill(); }
       if (A.stand > 0.02) { ctx.fillStyle = hexA(C.ok, (onPic ? 0.34 : 0.22) * A.stand); shape(r, x, y, w, h, rad); ctx.fill(); }
@@ -293,7 +293,12 @@
       const zs = s.zones[z] || {};
       const rs = ROOM_STATE[zs.state] || ROOM_STATE.learning, st = rs.cls ? rs.label : "";   // an empty room needs no word
       const f1 = font(600, Math.max(12, Math.min(16, w / 9))), f2 = font(500, Math.max(12, Math.min(14, w / 10)));
-      const nm = z + (r.unplaced ? " (not on plan)" : "");
+      let nm = z;
+      if (r.unplaced) {                                         // its box is narrow on a phone: the note goes first, then the name is cut
+        ctx.font = f1; const fits = (t) => ctx.measureText(t).width <= w - 14;
+        if (fits(z + " (not on plan)")) nm = z + " (not on plan)";
+        else if (!fits(z)) { while (nm.length > 1 && !fits(nm + "…")) nm = nm.slice(0, -1); nm += "…"; }
+      }
       if (!rooms) continue;                                     // names off: the room's colour says its state
       // room for both lines whatever the state, so the name holds still when someone comes in
       ctx.font = f1; const tw = ctx.measureText(nm).width; ctx.font = f2; const cw = Math.max(tw, ctx.measureText("Movement").width) + 4 * u, ch = 38 * u;

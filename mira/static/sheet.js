@@ -82,7 +82,9 @@ MIRA.sheet = (() => {
         if (innerHeight - c.top - c.bottom < 420) c.right = beside();   // little height left: the plan would lie under the buttons
       }
     } else if (!small.matches && !has("plain")) {
-      c.top = document.querySelector(".say").getBoundingClientRect().bottom;
+      // the headline and the panel stand in a column on the left; a small window gives it up only while the panel is open
+      const say = document.querySelector(".say").getBoundingClientRect();
+      if (innerWidth >= 1240 || has("p-open")) c.left = say.right; else c.top = say.bottom;
       c.bottom = innerHeight - document.querySelector(".timeline").getBoundingClientRect().top;
     }
     for (const k in c) c[k] = Math.round(c[k]);
@@ -97,7 +99,7 @@ MIRA.sheet = (() => {
       was = key; MIRA.cover = c;
       const peek = on() ? innerHeight - (el.getBoundingClientRect().bottom - heights().peek) : c.bottom;
       root.style.setProperty("--ct", c.top + "px"); root.style.setProperty("--cl", c.left + "px");
-      root.style.setProperty("--cb", (c.left ? 0 : Math.round(peek)) + "px");
+      root.style.setProperty("--cb", (on() && c.left ? 0 : Math.round(peek)) + "px");
       dispatchEvent(new Event("mira:cover"));
     }, 40);
   }

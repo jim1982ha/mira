@@ -18,10 +18,10 @@ SPLASH = os.path.join(ROOT, "splash")
 # Brand
 GRAD_A = (0.055, 0.647, 0.588)   # #0EA596 teal
 GRAD_B = (0.145, 0.388, 0.922)   # #2563EB blue
-LIGHT_BG = (0.965, 0.969, 0.976) # #F6F7F9
-DARK_BG = (0.059, 0.067, 0.082)  # #0F1115
-LIGHT_FG = (0.067, 0.094, 0.153)
-DARK_FG = (0.902, 0.910, 0.933)
+LIGHT_BG = (0.827, 0.894, 0.922) # #D3E4EB: --bg in app.css
+DARK_BG = (0.051, 0.180, 0.259)  # #0D2E42
+LIGHT_FG = (0.098, 0.110, 0.118)
+DARK_FG = (0.953, 0.961, 0.965)
 
 # iOS portrait splash screens: (px width, px height, css width, css height, dpr)
 SPLASHES = [

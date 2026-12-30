@@ -46,6 +46,30 @@ function apTag(ctx, text, x, y, u = 1) {
   }
   ctx.restore();
 }
+/* (i): what is not needed at every visit. The text follows its button, hidden; one pop-up shows it: on a
+ * tap or click, on focus by keyboard, and while a mouse rests on it. Escape, or a tap elsewhere, closes it. */
+const helpTip = (about, html) => `<button type="button" class="help" aria-label="About ${esc(about)}" aria-expanded="false"></button><span class="help-text" hidden>${html}</span>`;
+(function helpTips() {
+  let tip = null, from = null, pinned = false;
+  const close = () => { if (tip) tip.remove(); if (from) from.setAttribute("aria-expanded", "false"); tip = from = null; pinned = false; };
+  function open(b) {
+    if (from === b) return;
+    close(); from = b; b.setAttribute("aria-expanded", "true");
+    tip = document.createElement("div"); tip.className = "tip"; tip.setAttribute("role", "status"); tip.innerHTML = b.nextElementSibling.innerHTML;
+    (b.closest("dialog") || document.body).append(tip);
+    const r = b.getBoundingClientRect();
+    tip.style.left = Math.max(8, Math.min(r.left - 12, innerWidth - tip.offsetWidth - 8)) + "px";
+    window.fitPop(tip, b);
+  }
+  const at = (e) => e.target.closest && e.target.closest(".help");
+  document.addEventListener("click", (e) => { const b = at(e); if (b) { if (from === b && pinned) close(); else { open(b); pinned = true; } } else if (tip && !tip.contains(e.target)) close(); });
+  document.addEventListener("pointerover", (e) => { if (e.pointerType !== "mouse") return; const b = at(e); if (b) open(b); else if (tip && !pinned && !tip.contains(e.target)) close(); });
+  document.addEventListener("focusin", (e) => { const b = at(e); if (b && b.matches(":focus-visible")) open(b); });
+  document.addEventListener("focusout", (e) => { if (e.target === from && !pinned) close(); });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && tip) { e.preventDefault(); e.stopPropagation(); close(); } }, true);
+  document.addEventListener("scroll", (e) => { if (tip && !tip.contains(e.target)) close(); }, true);
+  addEventListener("resize", close);
+})();
 window.MIRA = { esc, css, hexA, sameRoom, sceneClock, waveAlpha, AP_MARK };   // for the 3D view (an ES module)
 
 /* The 3D model's file, asked for once: app.js starts it as the page opens, before the 3D view's

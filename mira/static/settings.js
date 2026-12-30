@@ -205,7 +205,7 @@
   const optEl = (key) => $("stOpt-" + key);
   const fmt = (v, o) => (v == null ? "" : String(+(v / o.scale).toFixed(2)));
   function optField(o, v) {
-    const id = `stOpt-${esc(o.key)}`, text = `<label class="st-txt" for="${id}"><b>${esc(o.label)}</b>${o.hint ? `<small>${esc(o.hint)}</small>` : ""}</label>`;
+    const id = `stOpt-${esc(o.key)}`, text = `<span class="st-txt"><span class="nm-i"><label for="${id}"><b>${esc(o.label)}</b></label>${o.hint ? helpTip(o.label, esc(o.hint)) : ""}</span></span>`;
     let ctl;
     if (o.kind === "bool") ctl = `<input id="${id}" type="checkbox" class="st-switch"${v ? " checked" : ""}>`;
     else if (o.kind === "choice") ctl = `<select id="${id}">${o.choices.map(([c, t]) => `<option value="${esc(c)}"${c === v ? " selected" : ""}>${esc(t)}</option>`).join("")}</select>`;
@@ -247,15 +247,15 @@
     $("stPhones").innerHTML = cfg.phones.map((p) => phoneRow(p)).join("");
     zonesList();
     $("stOpts").innerHTML = optGroups(cfg.options);
-    const c = cfg.connections, s = cfg.secrets, yes = (b) => b ? `<span class="st-ok">✓ set</span>` : `<span class="st-bad">✗ not set</span>`;
+    const c = cfg.connections, s = cfg.secrets, yes = (b) => b ? `<span class="st-ok">Set</span>` : `<span class="st-bad">Not set</span>`;
     // as an add-on, secrets are the add-on's options and Home Assistant is reached through the Supervisor
     const key = (label, env, opt) => `<b>${label}</b><small><code>${cfg.addon ? opt : env}</code></small>`, viaSup = cfg.addon && c.ha_url === "http://supervisor/core";
     const card = (title, rows) => block(title, rows.map(([k, v]) => `<div class="st-item"><span class="st-txt">${k[0] === "<" ? k : `<b>${k}</b>`}</span><span class="st-val">${v}</span></div>`).join(""));
     $("stConn").innerHTML = [
       card("UniFi", [["Gateway", `${esc(c.unifi_host)} · site ${esc(c.unifi_site)}`], ["User", esc(c.unifi_username || "–")], [key("Password", "UNIFI_PASSWORD", "unifi_password"), yes(s.UNIFI_PASSWORD)]]),
-      card("Home Assistant", viaSup ? [["Connection", `<span class="st-ok">✓ through the Supervisor</span>`]]
+      card("Home Assistant", viaSup ? [["Connection", `<span class="st-ok">Through the Supervisor</span>`]]
         : [["Address", esc(c.ha_url || "not set")], [key("Token", "HA_TOKEN", "ha_token"), yes(s.HA_TOKEN)]]),
-      card("MQTT", [["Broker", c.mqtt_enabled ? `${esc(c.mqtt_host)}:${esc(c.mqtt_port)}` : "off"], cfg.mqtt_from_addon ? ["Login", `<span class="st-ok">✓ from the Mosquitto add-on</span>`] : [key("Password", "MQTT_PASSWORD", "mqtt_password"), yes(s.MQTT_PASSWORD)]]),
+      card("MQTT", [["Broker", c.mqtt_enabled ? `${esc(c.mqtt_host)}:${esc(c.mqtt_port)}` : "off"], cfg.mqtt_from_addon ? ["Login", `<span class="st-ok">From the Mosquitto add-on</span>`] : [key("Password", "MQTT_PASSWORD", "mqtt_password"), yes(s.MQTT_PASSWORD)]]),
     ].join("");
     $("stPath").textContent = cfg.path;
     $("stVer").textContent = cfg.version ? "MIRA v" + cfg.version : "";
@@ -305,7 +305,7 @@
     out.className = "ent-chk"; out.innerHTML = "";
     if (!v || !ents) { if (v && entErr) out.textContent = "Can't check: " + entErr; return; }
     const hit = ents.find((e) => e.id === v);
-    if (hit) { out.classList.add("ok"); out.textContent = `✓ ${hit.name || "found"} · now ${hit.state}`; return; }
+    if (hit) { out.classList.add("ok"); out.textContent = `${hit.name || "Found"} · now ${hit.state}`; return; }
     const sug = suggest(v);
     out.classList.add("bad");
     out.innerHTML = "Not found in Home Assistant." + (sug.length ? " Did you mean " + sug.map((id) => `<button type="button" class="link" data-use="${esc(id)}">${esc(id)}</button>`).join(" or ") + "?" : "");

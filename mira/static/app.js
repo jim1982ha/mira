@@ -100,7 +100,7 @@ function applyTheme(t) {
   $("themeBtn").title = "Theme: " + t; $("themeBtn").setAttribute("aria-label", "Theme: " + t); $("dmTheme").textContent = "Theme: " + { auto: "as the phone", light: "light", dark: "dark" }[t];
   const dark = t === "dark" || (t === "auto" && matchMedia("(prefers-color-scheme: dark)").matches);
   document.querySelectorAll('meta[name="theme-color"]').forEach((m) => {
-    m.content = (t === "auto" ? m.media.includes("dark") : dark) ? "#14264A" : "#CDE4F7";   // the top of --sky: Android's status bar joins the page
+    m.content = (t === "auto" ? m.media.includes("dark") : dark) ? "#11394F" : "#E0ECF1";   // the top of --sky: Android's status bar joins the page
   });
   if (window.live3dRetheme) setTimeout(window.live3dRetheme, 30);
   setTimeout(() => { drawLanes(); renderAll(); }, 30);
@@ -656,7 +656,7 @@ function renderHeatmap() {
     }).join("");
   }
   $("heatmap").innerHTML = html;
-  $("hmHint").textContent = hmDays === 1 ? "Movement in each hour today; stronger means more." : `Movement in each hour of the day; stronger means more. From the ${hmData.days} day${hmData.days > 1 ? "s" : ""} with data in the last ${hmDays}.`;
+  $("hmHint").innerHTML = "Movement in each hour" + helpTip("the week", "Stronger means more movement." + (hmDays === 1 ? "" : ` From the ${Math.min(hmData.days, hmDays)} day${hmData.days > 1 ? "s" : ""} with data in the last ${hmDays}.`));
 }
 
 /* ---------------- the side panel ---------------- */
@@ -936,7 +936,7 @@ function sizePanel(px) {
     // the size follows the pointer from where it was grabbed (no jump on the first move)
     const start = $("panel").offsetWidth, from = e.clientX;
     bar.classList.add("drag"); document.body.classList.add("splitting");
-    const move = (ev) => { if (ev.pointerId === e.pointerId && Math.abs(ev.clientX - from) > 2) sizePanel(start + from - ev.clientX); };
+    const move = (ev) => { if (ev.pointerId === e.pointerId && Math.abs(ev.clientX - from) > 2) sizePanel(start + ev.clientX - from); };
     const up = (ev) => {
       if (ev.pointerId !== e.pointerId) return;
       for (const [k, f] of [["pointermove", move], ["pointerup", up], ["pointercancel", up]]) removeEventListener(k, f);
@@ -945,7 +945,7 @@ function sizePanel(px) {
     for (const [k, f] of [["pointermove", move], ["pointerup", up], ["pointercancel", up]]) addEventListener(k, f);
   });
   bar.addEventListener("keydown", (e) => {
-    const by = { ArrowLeft: 30, ArrowRight: -30 }[e.key];
+    const by = { ArrowLeft: -30, ArrowRight: 30 }[e.key];
     if (by) { e.preventDefault(); sizePanel($("panel").offsetWidth + by); }
   });
 })();
