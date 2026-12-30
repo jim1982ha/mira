@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.4
+
+- **In the dark theme, buttons stand out**: lit from above with a soft gradient and a clear rim,
+  where they were flat and darker than the page.
+
 ## 0.6.3
 
 - **In the floor plan editor, the buttons under the device list are no longer cut off**: the list

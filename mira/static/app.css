@@ -20,6 +20,8 @@
   /* behind the plan: radio waves of two senders crossing, as ripples in plaster. Blue and teal of the logo only: orange, green and red speak for the home */
   --sky: url("scene/light.jpg") center / cover no-repeat, var(--bg);
   --inner: #FFFFFF8C; --solid: linear-gradient(160deg, #2C77BF, #00599F 65%);      /* whatever is chosen, or asks to be pressed */
+  /* a button that waits: its face, its rim, and red words on it. By night it is lit from above, or it would look like a hole in the page */
+  --btn: var(--card); --btn-line: var(--line); --btn-bad: var(--bad);
   --col: 360px;                                                    /* the left column: the headline, and the panel under it */
   --r-field: 999px; --r-box: 18px; --r-sheet: 26px; --tap: 36px;
 }
@@ -32,6 +34,7 @@
     --edge: rgba(255,255,255,.62); --rim: rgba(0,0,0,.4); --glass: linear-gradient(150deg, var(--inner), transparent 45%), color-mix(in srgb, var(--card) 50%, transparent); --glass-deep: linear-gradient(150deg, var(--inner), transparent 45%), color-mix(in srgb, var(--card) 72%, transparent); --glass-mut: var(--mut);
     --blur: blur(12px) saturate(1.5) brightness(.72);
     --inner: #FFFFFF14; --solid: linear-gradient(160deg, #E6F2FF, #9DC2EA 65%);
+    --btn: linear-gradient(160deg, #4F7083, #29434F 75%); --btn-line: #FFFFFF52; --btn-bad: #FFCDD3;
   --sky: url("scene/dark.jpg") center / cover no-repeat, var(--bg);
   }
 }
@@ -42,6 +45,7 @@
   --edge: rgba(255,255,255,.62); --rim: rgba(0,0,0,.4); --glass: linear-gradient(150deg, var(--inner), transparent 45%), color-mix(in srgb, var(--card) 50%, transparent); --glass-deep: linear-gradient(150deg, var(--inner), transparent 45%), color-mix(in srgb, var(--card) 72%, transparent); --glass-mut: var(--mut);
   --blur: blur(12px) saturate(1.5) brightness(.72);
   --inner: #FFFFFF14; --solid: linear-gradient(160deg, #E6F2FF, #9DC2EA 65%);
+    --btn: linear-gradient(160deg, #4F7083, #29434F 75%); --btn-line: #FFFFFF52; --btn-bad: #FFCDD3;
   --sky: url("scene/dark.jpg") center / cover no-repeat, var(--bg);
 }
 
@@ -69,8 +73,8 @@ summary::-webkit-details-marker { display: none; }
 .grow { flex: 1; }
 
 /* ---------- controls ---------- */
-.btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: var(--tap); padding: 5px 15px; border: 1px solid var(--line); border-radius: 999px;
-  background: var(--card); color: var(--fg); font-weight: 500; line-height: 1.3; cursor: pointer; text-decoration: none; white-space: nowrap; }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: var(--tap); padding: 5px 15px; border: 1px solid var(--btn-line); border-radius: 999px;
+  background: var(--btn) border-box; color: var(--fg); font-weight: 500; line-height: 1.3; cursor: pointer; text-decoration: none; white-space: nowrap; }
 .btn:hover { border-color: var(--mut); }
 .btn.primary { background: var(--solid); border-color: var(--accent); color: var(--accent-fg); }
 .btn.bare { border-color: transparent; background: none; padding-inline: 8px; }
@@ -85,11 +89,11 @@ summary::-webkit-details-marker { display: none; }
 .opens[aria-expanded="true"]::after { rotate: 180deg; } .opens:disabled::after { display: none; }
 .btn.icon.opens { width: auto; min-width: var(--tap); padding-inline: 9px; }
 #turnBtn.off { color: var(--mut); }
-.btn.del { color: var(--bad); }
+.btn.del { color: var(--btn-bad); }
 .btn.danger-fill { background: var(--bad); border-color: var(--bad); color: var(--card); }
 .btn[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
 .btn:disabled { opacity: .4; cursor: default; }
-.btn:disabled:hover { border-color: var(--line); }
+.btn:disabled:hover { border-color: var(--btn-line); }
 .back { margin-left: -8px; }
 .link { min-height: calc(var(--tap) - 12px); border: 0; background: none; padding: 0; color: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; overflow-wrap: anywhere; text-align: start; }
 .seg { display: flex; gap: 18px; }
@@ -97,7 +101,7 @@ summary::-webkit-details-marker { display: none; }
 .seg button:hover { color: var(--fg); }
 .seg button:is([aria-pressed="true"], [aria-selected="true"], [aria-expanded="true"]) { color: var(--fg); font-weight: 500; border-color: var(--accent); }
 /* one of a few: a frame around the choices, the chosen one filled */
-.pair { display: flex; flex: none; padding: 2px; border: 1px solid var(--line); border-radius: 999px; }
+.pair { display: flex; flex: none; padding: 2px; border: 1px solid var(--btn-line); border-radius: 999px; }
 .pair button { min-height: calc(var(--tap) - 6px); min-width: var(--tap); padding: 0 12px; border: 0; border-radius: 999px; background: none; color: var(--mut); white-space: nowrap; cursor: pointer; }
 .pair button:hover { color: var(--fg); }
 .pair button[aria-pressed="true"] { background: var(--solid); color: var(--accent-fg); font-weight: 500; }
