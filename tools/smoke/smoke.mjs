@@ -74,6 +74,7 @@ try {
   for (const tab of ["devices", "plan", "detection", "connections"]) {
     await js((t) => document.querySelector(`[data-st="${t}"]`).click(), tab); await wait(1000);
     await shot(`7-settings-${tab}`);
+    if (tab === "plan" && await js(() => { const side = document.querySelector(".pe-side").getBoundingClientRect(); return [...document.querySelectorAll("#peDevHome .pe-foot .btn")].some((b) => b.getBoundingClientRect().bottom > side.bottom - 8); })) errs.push("plan editor: the buttons under the device list are cut off");
   }
   await js(() => document.getElementById("stBack").click());
   await page.setViewport({ width: 390, height: 844 }); await wait(2500);

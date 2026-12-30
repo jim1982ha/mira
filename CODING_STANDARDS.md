@@ -23,7 +23,8 @@ server already holds the inputs: move it to the module that owns the concept (`r
 Every list on every screen is groups of rows, with no lines between them: distance divides. A group's title is a quiet
 heading (`.grp`) in the side panels and the plan editor, or the title inside its glass card (`.band` on a `.blk`) in
 Settings. A row is a name, its detail in small under it, and its state or control on the right; the whole row answers the
-pointer. An explanation that isn't needed at every visit goes behind an (i) beside the name (`helpTip` in `common.js`).
+pointer. A detail that repeats from row to row (what a device is, how it was placed, that it works) is an icon (`devIcon` in
+`common.js`), explained in the title's (i). An explanation that isn't needed at every visit goes behind an (i) beside the name (`helpTip` in `common.js`).
 What is chosen, or asks to be pressed, is `--solid`. A change to that look is made in the shared classes and checked on
 every Settings page, every side panel and the plan editor, dark, light and on a phone.
 

@@ -32,7 +32,7 @@
   const typeOptions = (t, none) => (none ? `<option value="">No, only its Wi-Fi signal</option>` : "") +
     TYPES.map(([v, l]) => `<option value="${v}"${v === t ? " selected" : ""}>${l}</option>`).join("");
   /* One line saying what a sensor reads, shown while its settings are folded away. */
-  const senSummary = (sn) => { sn = sn || {}; const t = uiType(sn) || "motion";
+  const senSummary = (sn, t) => { sn = sn || {};
     if (t === "motion") return `Motion sensor · ${sn.moving_entity || sn.motion_entity || "no entity yet"}${sn.confirm ? " · needs a second sign" : ""}`;
     return [t === "csi" ? "Wi-Fi sensing board" : "Presence sensor", sn.motion_entity || sn.motion_topic || (t === "csi" && sn.score_entity) || "no entity yet",
       t === "radar" && sn.moving_entity && "+ moving", sn.target_entities && "+ positions", t === "radar" && sn.wifi_motion_entity && "+ Wi-Fi sensing"].filter(Boolean).join(" · "); };
@@ -127,16 +127,17 @@
       : `<label>Room<input data-f="zone" value="${esc(d.zone)}" list="stZoneList" maxlength="60" required></label>`;
     const v = known && status("anchors", d.mac);
     return `<div class="st-dev${open ? " open" : ""}" data-mac="${esc(d.mac)}">
-      ${headLine(d.name, v, senText(d.sensor), open)}
+      ${headLine(d.name, v, senIcon(d.sensor), open)}
       <div class="st-edit"><div class="st-fields">${name}${zone}${mac}
           <label>Also a sensor?<select data-f="kind">${typeOptions(type, true)}</select></label></div>
         ${d.sensor ? sensorBox(d.sensor, false) : ""}
         <div class="st-edit-foot"><span>${known ? `MAC ${esc(d.mac)}` : ""}</span><button type="button" class="btn del" data-rm>Remove from MIRA</button></div></div></div>`;
   }
-  // the closed line of a device or sensor: its name, how it does now, what it is
-  const headLine = (name, v, what, open) => `<button type="button" class="st-line" aria-expanded="${open}"><span class="st-name"><span class="nm">${esc(name || "New")}</span><small data-sum>${esc(what)}</small></span>
-      <span class="tag ${v && (v.level === "bad" || v.level === "warn") ? v.level : ""}">${v ? esc(v.level === "hot" || v.level === "stir" ? "Working" : v.label) : ""}</span><span class="pm"></span></button>`;
-  const senText = (sn) => (sn && sn.kind ? senSummary(sn) : "Wi-Fi signal");
+  // the closed line of a device or sensor: what it is (an icon), its name, how it does now (words only when it is not simply working)
+  const headLine = (name, v, what, open) => `<button type="button" class="st-line" aria-expanded="${open}">${what}<span class="nm">${esc(name || "New")}</span>
+      <span class="tag ${v && (v.level === "bad" || v.level === "warn") ? v.level : ""}">${!v ? "" : ["ok", "hot", "stir"].includes(v.level) ? devIcon("ok") : esc(v.label)}</span><span class="pm"></span></button>`;
+  const senIcon = (sn, t = uiType(sn)) => devIcon(t === "radar" ? "presence" : t || "wifi", t ? senSummary(sn, t) : undefined, "data-sum");
+  const showIcon = (dev) => { const box = dev.querySelector(".st-sensor"); dev.querySelector("[data-sum]").outerHTML = senIcon(readSensor(box), box ? box.dataset.type : ""); };
   // how the device does now, from the live state (app.js)
   function status(kind, key) {
     const s = typeof last !== "undefined" && last && last.state; if (!s) return null;
@@ -164,7 +165,7 @@
   const devEls = () => [...$("stDevices").querySelectorAll(".st-dev[data-mac]")], senEls = () => [...$("stDevices").querySelectorAll(".st-dev[data-sen]")];
   function senRow(s, open = false) {
     return `<div class="st-dev${open ? " open" : ""}" data-sen="1">
-      ${headLine(s.name, s.name ? status("csi", s.name) : null, senText(s.sensor || {}), open)}
+      ${headLine(s.name, s.name ? status("csi", s.name) : null, senIcon(s.sensor), open)}
       <div class="st-edit"><div class="st-fields"><label>Name<input data-f="name" value="${esc(s.name)}" maxlength="60" required></label>
         <label>Room<input data-f="zone" value="${esc(s.zone)}" list="stZoneList" maxlength="60" required></label></div>
         ${sensorBox(s.sensor, true, uiType(s.sensor) || "motion")}
@@ -173,7 +174,7 @@
   function phoneRow(p, open = false) {
     const home = typeof last !== "undefined" && last && (last.state.phones || {})[p.name];
     return `<div class="st-dev${open ? " open" : ""}" data-phone="1">
-      ${headLine(p.name, home == null ? null : { label: home ? "Home" : "Away" }, p.mac ? `MAC ${p.mac}` : "Phone", open)}
+      ${headLine(p.name, home == null ? null : { label: home ? "Home" : "Away" }, devIcon("phone"), open)}
       <div class="st-edit"><div class="st-fields"><label>Name<input data-f="name" value="${esc(p.name)}" maxlength="60" required></label>
         <label>MAC address<input data-f="mac" value="${esc(p.mac)}" required pattern="${MAC}" spellcheck="false" placeholder="aa:bb:cc:dd:ee:ff"></label></div>
         <div class="st-edit-foot"><span></span><button type="button" class="btn del" data-rm>Remove from MIRA</button></div></div></div>`;
@@ -452,7 +453,7 @@
       for (const [, keys] of EXTRAS) for (const k of keys) if (sug[k] && !f.sn[k]) merged[k] = sug[k];
       if (box) box.remove();
       f.dev.querySelector(".st-edit-foot").insertAdjacentHTML("beforebegin", sensorBox(merged, false, uiType(merged)));
-      f.dev.querySelector("[data-sum]").textContent = senText(merged);
+      showIcon(f.dev);
       say(`Added to ${(c.ha || {}).name || c.mac}. Press Save to apply.`);
     } else {
       const el = $("stDevices").querySelector(`.st-dev[data-mac="${CSS.escape(rm.dataset.fdRoom)}"] [data-f="zone"]`);
@@ -498,19 +499,18 @@
     dirty = true; said = false; paintBar();
     if (t.dataset.f === "zone") zonesList();
     if (dev && t.dataset.f === "name") dev.querySelector(".st-line .nm").textContent = t.value || "New";
-    if (dev && dev.dataset.phone && t.dataset.f === "mac") dev.querySelector("[data-sum]").textContent = `MAC ${t.value}`;
-    if (sb) dev.querySelector("[data-sum]").textContent = senText(readSensor(sb));   // the line says what it now reads
+    if (sb) showIcon(dev);   // the line says what it now reads
     if (disc && (t.dataset.f === "zone" || t.id === "stOpt-rooms_from_ha")) renderSync(); });
   dlg.addEventListener("change", (e) => {
     if (e.target.closest('[data-stp="backup"], [data-stp="plan"]')) return;
     const t = e.target;
     if (t.dataset.f === "kind" || t.dataset.t === "type") {   // sensor type: show only that type's fields
-      const dev = t.closest(".st-dev"), box = dev.querySelector(".st-sensor"), sum = dev.querySelector("[data-sum]");
+      const dev = t.closest(".st-dev"), box = dev.querySelector(".st-sensor");
       const keep = readSensor(box) || {}, standalone = t.dataset.t === "type";
       if (box) box.remove();
-      if (!t.value) { sum.textContent = senText(null); return; }
+      if (!t.value) { showIcon(dev); return; }
       dev.querySelector(".st-edit-foot").insertAdjacentHTML("beforebegin", sensorBox(keep, standalone, t.value));
-      sum.textContent = senText(readSensor(dev.querySelector(".st-sensor")));
+      showIcon(dev);
       dev.querySelector(`.st-sensor ${standalone ? "input" : "input, select"}`).focus();
       checkAll();
     }

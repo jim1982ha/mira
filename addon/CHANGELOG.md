@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.6.3
+
+- **In the floor plan editor, the buttons under the device list are no longer cut off**: the list
+  scrolls and they stay in view. The room list works the same way.
+- **Show all and Hide all are one button**: it says Show all while a device is hidden.
+- **The device lists in Settings show icons instead of small text**: what each device is, that it
+  works, and how it was placed on the plan. The **(i)** at the top says what each icon means; when
+  something is wrong with a device, words still say so.
+- **The room list of the floor plan says which rooms are watched**, and by how many devices. Rooms
+  without a device were marked "Label", which said little; they are now under "No device yet".
+- **Scroll bars belong to the look**: thin and rounded, without the dark track.
+
 ## 0.6.2
 
 - **On a phone, a panel can fill the whole screen**: the button with two arrows, beside the close

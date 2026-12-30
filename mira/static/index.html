@@ -216,7 +216,7 @@ try{const t=localStorage.getItem('mira.theme');if(['auto','light','dark'].includ
   </nav>
   <div class="st-body">
     <section data-stp="devices">
-      <div class="st-head"><h2>Devices<button type="button" class="help" aria-label="About the devices" aria-expanded="false"></button><span class="help-text" hidden>What watches each room: Wi-Fi devices, and motion or presence sensors. <span class="st-ha">HA</span> marks a name or room that comes from Home Assistant: change it there and MIRA follows within 10 minutes.</span></h2>
+      <div class="st-head"><h2>Devices<button type="button" class="help" aria-label="About the devices" aria-expanded="false"></button><span class="help-text" hidden>What watches each room: Wi-Fi devices, and motion or presence sensors. <span class="st-ha">HA</span> marks a name or room that comes from Home Assistant: change it there and MIRA follows within 10 minutes.<span data-iconkey="wifi presence motion csi ok"></span>A word instead of the tick says what is wrong.</span></h2>
         <span class="st-btns"><button id="stAddDev" class="btn">Add device</button><button id="stAddSen" class="btn">Add sensor</button><button id="stFindDev" class="btn primary">Find devices</button></span></div>
       <div id="stDevices"></div>
       <section class="blk"><h3 class="band">Phones<button type="button" class="help" aria-label="About phones" aria-expanded="false"></button><span class="help-text" hidden>They say whether someone is home. Turn off the private Wi-Fi address on each phone.</span><button id="stAddPhone" class="btn">Add phone</button></h3>
@@ -290,11 +290,11 @@ try{const t=localStorage.getItem('mira.theme');if(['auto','light','dark'].includ
         </div>
         <div id="peSplit" class="split split-v pe-split" role="separator" aria-orientation="vertical" tabindex="0" aria-label="Resize the side panel" title="Drag to resize the side panel · double-click to hide or show it"></div>
         <aside class="pe-side">
-          <div id="peDevHome">
-            <p class="mut">Drag a device to where it really is, or pick one here.<button type="button" class="help" aria-label="About moving around the plan" aria-expanded="false"></button><span class="help-text" hidden>Scroll or pinch to zoom, drag the plan to move it. On a keyboard: + and −, and 0 for the whole plan.</span></p>
+          <div id="peDevHome" class="pe-home">
+            <p class="mut">Drag a device to its place.<button type="button" class="help" aria-label="About the devices on the plan" aria-expanded="false"></button><span class="help-text" hidden>Or pick one in the list for its exact place.<span data-iconkey="wifi presence motion csi ap hand model auto hidden"></span>Scroll or pinch to zoom, drag the plan to move it. On a keyboard: + and −, and 0 for the whole plan.<br>A new device is added in Devices, with Find devices; it then shows here.</span></p>
             <input id="peDevFind" class="find" type="search" placeholder="Find a device" aria-label="Find a device" autocomplete="off">
-            <div id="peDevs"></div>
-            <div class="st-btns pe-devtools"><button id="peDevsAll" class="btn">Show all</button><button id="peDevsNone" class="btn">Hide all</button><button id="peReset" class="btn del" title="Forget every position set here">Reset positions</button></div>
+            <div id="peDevs" class="pe-list"></div>
+            <div class="st-btns pe-foot"><button id="peDevsAll" class="btn">Hide all</button><button id="peReset" class="btn del" title="Forget every position set here">Reset positions</button></div>
           </div>
           <div id="peDevBox" class="pe-sel" hidden>
             <button id="peDevBack" class="btn bare back">‹ All devices</button>
@@ -327,10 +327,10 @@ try{const t=localStorage.getItem('mira.theme');if(['auto','light','dark'].includ
               </div>
             </div>
           </div>
-          <div id="peRoomHome" hidden>
-            <p class="mut">Pick a room to change it, here or on the plan.</p>
-            <button id="peAddRoom" class="btn" aria-pressed="false">Draw a new room</button>
-            <div id="peZones"></div>
+          <div id="peRoomHome" class="pe-home" hidden>
+            <p class="mut">Pick a room to change it.<button type="button" class="help" aria-label="About the rooms on the plan" aria-expanded="false"></button><span class="help-text" hidden>Pick it here or on the plan. The number says how many devices watch the room.<br>A room with <b>no device yet</b> is only a name on the plan: MIRA can't tell whether someone is there. To watch it, give a device that room in Devices.<span data-iconkey="wifi draw"></span></span></p>
+            <div id="peZones" class="pe-list"></div>
+            <div class="st-btns pe-foot"><button id="peAddRoom" class="btn" aria-pressed="false">Draw a new room</button></div>
           </div>
           <div id="peRoomBox" class="pe-sel" hidden>
             <button id="peRoomBack" class="btn bare back">‹ All rooms</button>

@@ -46,6 +46,26 @@ function apTag(ctx, text, x, y, u = 1) {
   }
   ctx.restore();
 }
+const SVG = (d) => `<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+/* What a device is, where its place on the plan comes from and how it does: an icon each instead of a line of words,
+ * the same in every list of Settings. `say` is what the mouse and a screen reader get; iconKey explains them in an (i). */
+const DEV_ICON = {
+  wifi: ["Wi-Fi device", '<path d="M3.5 9.5a12.5 12.5 0 0 1 17 0M6.8 13.2a7.6 7.6 0 0 1 10.4 0"/><circle cx="12" cy="17.3" r="1.7" fill="currentColor"/>'],
+  presence: ["Presence sensor", '<circle cx="12" cy="7.5" r="2.7"/><path d="M7.5 19.5v-2.7a4.5 4.5 0 0 1 9 0v2.7"/><path d="M5 5.2a7.5 7.5 0 0 0 0 6.6M19 5.2a7.5 7.5 0 0 1 0 6.6"/>'],
+  motion: ["Motion sensor", '<circle cx="13.5" cy="4.8" r="1.9"/><path d="m9 20.5 2.6-5.2 2.9 2v3.2M11.6 15.3l1.1-5.6-3.6 1.5-1 3M12.7 9.7l2.3 2.6 3 .7"/>'],
+  csi: ["Wi-Fi sensing board", '<rect x="6.5" y="6.5" width="11" height="11" rx="2"/><path d="M9.5 6.5v-3M14.5 6.5v-3M9.5 20.5v-3M14.5 20.5v-3M6.5 9.5h-3M6.5 14.5h-3M20.5 9.5h-3M20.5 14.5h-3"/>'],
+  ap: ["Access point", '<rect x="3.5" y="13.5" width="17" height="6" rx="2"/><path d="M7 16.5h.01M17 13.5V9M13.9 6.9a4.4 4.4 0 0 1 6.2 0"/>'],
+  phone: ["Phone", '<rect x="7" y="3" width="10" height="18" rx="2.5"/><path d="M11 17.8h2"/>'],
+  hand: ["Place set by hand", '<path d="M12 21s6.5-5.6 6.5-11a6.5 6.5 0 0 0-13 0c0 5.4 6.5 11 6.5 11z"/><circle cx="12" cy="10" r="2.3"/>'],
+  model: ["Place from the 3D model", '<path d="m12 3 8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9"/>'],
+  auto: ["Placed by MIRA", '<path d="M11 4.5 12.8 10l5.7 2-5.7 2L11 19.5 9.2 14l-5.7-2 5.7-2zM18.5 3.5v4M16.5 5.5h4"/>'],
+  hidden: ["Hidden on the plan", '<path d="M4 4l16 16M9.8 6.1A9 9 0 0 1 12 5.8c6 0 9.5 6.2 9.5 6.2a17 17 0 0 1-2.9 3.5M6.2 7.8A16 16 0 0 0 2.5 12S6 18.2 12 18.2a9 9 0 0 0 4-.9"/>'],
+  draw: ["Draw it on the plan", '<path d="M4.5 19.5l1-4.2L16 4.8a1.8 1.8 0 0 1 2.6 0l.6.6a1.8 1.8 0 0 1 0 2.6L8.7 18.5zM14 6.8l3.2 3.2"/>'],
+  ok: ["Working", '<path d="m5 12.5 4.7 4.7L19 7.5"/>'],
+};
+const devIcon = (k, say = DEV_ICON[k][0], attr = "") => `<span class="di" role="img" aria-label="${esc(say)}" title="${esc(say)}" ${attr}>${SVG(DEV_ICON[k][1])}</span>`;
+const iconKey = (keys) => `<span class="di-key">${keys.map((k) => `<span class="di" aria-hidden="true">${SVG(DEV_ICON[k][1])}</span><span>${DEV_ICON[k][0]}</span>`).join("")}</span>`;
+document.querySelectorAll("[data-iconkey]").forEach((e) => { e.innerHTML = iconKey(e.dataset.iconkey.split(" ")); });
 /* (i): what is not needed at every visit. The text follows its button, hidden; one pop-up shows it: on a
  * tap or click, on focus by keyboard, and while a mouse rests on it. Escape, or a tap elsewhere, closes it. */
 const helpTip = (about, html) => `<button type="button" class="help" aria-label="About ${esc(about)}" aria-expanded="false"></button><span class="help-text" hidden>${html}</span>`;

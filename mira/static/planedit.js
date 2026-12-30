@@ -472,17 +472,23 @@
     if (r) {
       if (document.activeElement !== nameIn || nameIn.value.trim() !== r.name.trim()) nameIn.value = r.name;
       const upm = planUpm(), zone = watchedHere().get(r.name), n = Object.values(st.anchors).filter((a) => a.zone === zone).length;
-      q("peRoomNote").textContent = [upm ? `${(r.w / upm).toFixed(1)} × ${(r.h / upm).toFixed(1)} m.` : "", zone ? `${n} Wi-Fi device${n === 1 ? "" : "s"}.` : "No device watches it: it is a label.",
+      q("peRoomNote").textContent = [upm ? `${(r.w / upm).toFixed(1)} × ${(r.h / upm).toFixed(1)} m.` : "", zone ? `${n} Wi-Fi device${n === 1 ? "" : "s"}.` : "No device watches it yet: the plan only shows its name.",
         "Drag it to move it, or a corner to resize it."].filter(Boolean).join(" ");
     }
     renderRooms(); fillDev(); renderDevs(); paintOffer(); draw();
   }
-  // the rooms of the floor shown, then the rooms MIRA watches that are not drawn anywhere
+  // the rooms of the floor shown that devices watch, the watched ones not drawn anywhere, then those that are only a name
   function renderRooms() {
     const FL = planNow(), watched = watchedHere(), abc = (a, b) => a.localeCompare(b, undefined, { sensitivity: "base", numeric: true });
     const here = ed.rooms.map((r, i) => ({ r, i })).filter((x) => onFloor(x.r)).sort((a, b) => abc(a.r.name, b.r.name)), missing = Object.keys(st.zones).filter((z) => !FL.drawn(z)).sort(abc);
-    q("peZones").innerHTML = here.map(({ r, i }) => `<button type="button" class="row1 ${watched.has(r.name) ? "" : "off"}" data-room="${i}"><i class="mk"></i><span class="nm">${esc(r.name || "(no name)")}</span><span class="mut">${watched.has(r.name) ? "" : "Label"}</span></button>`).join("")
-      + (missing.length ? `<h4 class="grp">Not on the plan yet</h4>` + missing.map((z) => `<button type="button" class="row1" data-draw="${esc(z)}"><i class="mk"></i><span class="nm">${esc(z)}</span><span class="mut">Draw</span></button>`).join("") : "");
+    const points = allPoints(), many = (z) => points.filter((p) => p.zone === z).length;
+    const row = (attr, name, right) => `<button type="button" class="row1" ${attr}><span class="nm">${esc(name || "(no name)")}</span><span class="mut">${right}</span></button>`;
+    const count = (z) => { const n = many(z); return `${n}${devIcon("wifi", n === 1 ? "device" : "devices")}`; };
+    const group = (title, rows) => (rows.length ? `<h4 class="grp">${title}</h4>` + rows.join("") : "");
+    const drawn = (on) => here.filter(({ r }) => watched.has(r.name) === on);
+    q("peZones").innerHTML = group("Watched", drawn(true).map(({ r, i }) => row(`data-room="${i}"`, r.name, count(watched.get(r.name)))))
+      + group("Watched, not on the plan yet", missing.map((z) => row(`data-draw="${esc(z)}"`, z, count(z) + devIcon("draw"))))
+      + group("No device yet", drawn(false).map(({ r, i }) => row(`data-room="${i}"`, r.name, "")));
   }
   q("peZones").addEventListener("click", (e) => {
     const b = e.target.closest("[data-room]"), d = e.target.closest("[data-draw]");
@@ -509,16 +515,19 @@
     ed.heights[id] = Math.round(Math.min(50, Math.max(0, h + (a.y - b.y) / unit)) * 100) / 100;
   }
   const nameOf = (p) => p.label.split(" · ")[0];
-  const SRC_LABEL = { hand: "set by hand", model: "from the 3D model", auto: "placed by MIRA" };
+  // what it is, for its icon: a Wi-Fi device that is also a sensor shows as that sensor
+  const typeOf = (p) => { if (p.kind === "aps") return "ap"; const n = Object.values(st.csi || {}).find((x) => x.key === p.key || x.mac === p.key); return !n ? "wifi" : DEV_ICON[n.type] ? n.type : n.kind === "csi" ? "csi" : "presence"; };
   function renderDevs() {
     const all = allPoints(), many = ed.floors.length > 1, find = (q("peDevFind").value || "").trim().toLowerCase();
     const list = all.filter((p) => !find || [nameOf(p), p.zone || "", KIND_LABEL[p.kind]].join(" ").toLowerCase().includes(find))
       .sort((a, b) => nameOf(a).localeCompare(nameOf(b), undefined, { sensitivity: "base", numeric: true }));
     const line = (p) => {
       const id = p.kind + ":" + p.key, shown = !ed.hidden.has(id);
-      return `<button type="button" class="row1 ${shown ? "" : "off"}" data-pick="${esc(id)}"><i class="mk"></i><span class="nm">${esc(nameOf(p))}</span>
-        <span class="mut">${shown ? (many ? esc(floorName(ptFloor(p))) : "") : "Hidden"}</span><small>${KIND_LABEL[p.kind]}, ${SRC_LABEL[posSource(p.kind, p.key)]}</small></button>`;
+      return `<button type="button" class="row1 ${shown ? "" : "off"}" data-pick="${esc(id)}"><span class="nm">${devIcon(typeOf(p))}<span>${esc(nameOf(p))}</span></span>
+        <span class="mut">${many && shown ? esc(floorName(ptFloor(p))) : ""}${shown ? "" : devIcon("hidden")}${devIcon(posSource(p.kind, p.key))}</span></button>`;
     };
+    q("peDevsAll").textContent = all.some((p) => ed.hidden.has(p.kind + ":" + p.key)) ? "Show all" : "Hide all";
+    q("peDevsAll").disabled = q("peReset").disabled = !all.length;
     // by room, as everywhere else; the access points last
     const groups = [...new Set(list.map((p) => p.zone || ""))].sort(byName);
     q("peDevs").innerHTML = groups.map((z) => `<h4 class="grp">${esc(z || "Access points")}</h4>` + list.filter((p) => (p.zone || "") === z).map(line).join("")).join("") || `<p class="mut">${all.length ? "No device matches." : "No devices yet."}</p>`;
@@ -657,8 +666,12 @@
     if (ed.floors.length) putOnFloor(kind, key, ed.floor, p && p.zone);
     recalcAuto(); updatePanel(); say("");
   }
-  q("peDevsAll").addEventListener("click", () => { ed.hidden.clear(); renderDevs(); draw(); });
-  q("peDevsNone").addEventListener("click", () => { for (const p of allPoints()) if (p.key !== picked) ed.hidden.add(p.kind + ":" + p.key); renderDevs(); draw(); });
+  // one button: Show all while something is hidden, else Hide all
+  q("peDevsAll").addEventListener("click", () => {
+    const ids = allPoints().map((p) => p.kind + ":" + p.key);
+    if (ids.some((id) => ed.hidden.has(id))) ed.hidden.clear(); else ids.forEach((id) => ed.hidden.add(id));
+    renderDevs(); draw();
+  });
   const zoomFit = () => { setZoom(1, 0, 0); draw(); };
   q("peZoomFit").addEventListener("click", zoomFit);
   document.addEventListener("keydown", (e) => {
